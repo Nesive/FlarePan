@@ -1518,3 +1518,18 @@ html[data-skin="starship"] .admin-skin-current {
   background: rgba(0, 229, 255, 0.12);
   color: #00e5ff;
 }
+
+/* Logo 回首页（2026-12-17） */
+html[data-skin="starship"] .brand-home,
+html[data-skin="starship"] a.logo-chip {
+  text-decoration: none;
+  cursor: pointer;
+}
+html[data-skin="starship"] .brand-home:hover b { filter: drop-shadow(0 2px 20px rgba(0, 229, 255, 0.65)); }
+html[data-skin="starship"] a.logo-chip:hover { box-shadow: 0 0 26px rgba(0, 229, 255, 0.75); }
+html[data-skin="starship"] .brand-home:focus-visible,
+html[data-skin="starship"] a.logo-chip:focus-visible {
+  outline: 2px solid #00e5ff;
+  outline-offset: 3px;
+  border-radius: 12px;
+}

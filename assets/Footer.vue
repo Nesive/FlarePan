@@ -12,7 +12,8 @@
   background-color: transparent;
   font-size: 16px;
   border-radius: 0;
-  color: #8b949e;
+  color: #3f4750;
+  text-shadow: 0 1px 2px rgba(255,255,255,0.85), 0 0 12px rgba(255,255,255,0.7);
 
 }
 </style>

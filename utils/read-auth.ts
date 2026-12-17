@@ -995,6 +995,231 @@ export async function resolveSinkConfig(context, db) {
   return { base, token, usable };
 }
 
+
+// --- Short-link risk reduction (migration 0007) ---------------------
+// shortlink_cache: slug -> target/short_link for links Sink already
+// confirmed. The slug is deterministic per target, so a repeat copy
+// of the same target is served from D1 with ZERO Sink calls; only a
+// first-time target calls Sink, and its success is written here.
+// sink_delete_queue: Sink deletions that failed (share revoke, purge,
+// single short-link delete, folder delete) are queued and retried
+// opportunistically (shorten / health probe / admin shares) with
+// exponential backoff capped at 1h, replacing manual sinkFailures
+// cleanup. shortlink_probe: throttle state for the health probe.
+// Tables are also created lazily (once per isolate) so a deploy that
+// lands before the migration still works; migration 0007 is the
+// canonical schema.
+let shortlinkTablesReady = false;
+export async function ensureShortlinkTables(db) {
+  if (!db || shortlinkTablesReady) return;
+  await db.batch([
+    db.prepare(
+      'CREATE TABLE IF NOT EXISTS shortlink_cache ('
+      + 'slug TEXT PRIMARY KEY, target TEXT NOT NULL, '
+      + 'short_link TEXT NOT NULL, created_at INTEGER NOT NULL, '
+      + 'hits INTEGER NOT NULL DEFAULT 0)'
+    ),
+    db.prepare(
+      'CREATE TABLE IF NOT EXISTS sink_delete_queue ('
+      + 'short_code TEXT PRIMARY KEY, attempts INTEGER NOT NULL DEFAULT 0, '
+      + 'next_retry_at INTEGER NOT NULL, last_error TEXT, '
+      + 'created_at INTEGER NOT NULL)'
+    ),
+    db.prepare(
+      'CREATE TABLE IF NOT EXISTS shortlink_probe ('
+      + 'id INTEGER PRIMARY KEY, last_at INTEGER NOT NULL, '
+      + 'ok INTEGER NOT NULL, detail TEXT)'
+    ),
+  ]);
+  shortlinkTablesReady = true;
+}
+
+export async function getCachedShortlink(db, slug, target) {
+  if (!db) return null;
+  try {
+    await ensureShortlinkTables(db);
+    const row = await db
+      .prepare(
+        'SELECT slug, target, short_link, hits FROM shortlink_cache '
+        + 'WHERE slug = ?'
+      )
+      .bind(slug)
+      .first();
+    if (!row) return null;
+    if (row.target !== target) {
+      // Index-code links are origin-agnostic: the same /f/<code>
+      // target copied via pan.nesive.com or pan.nesive.cn is the
+      // same link, so a cache row from the sibling origin still hits.
+      let sameIndexPath = false;
+      try {
+        const a = new URL(row.target);
+        const b = new URL(target);
+        sameIndexPath = a.pathname === b.pathname
+          && /^\/f\/[fd][a-z0-9]{7}$/.test(a.pathname);
+      } catch { /* not URLs: mismatch stands */ }
+      if (!sameIndexPath) return null;
+    }
+    if (typeof row.short_link !== 'string'
+        || !row.short_link.startsWith('https://')) return null;
+    // Hit counter is the local evidence that repeats were served
+    // without Sink; best-effort, never fails the copy.
+    try {
+      await db
+        .prepare(
+          'UPDATE shortlink_cache SET hits = hits + 1 WHERE slug = ?'
+        )
+        .bind(slug)
+        .run();
+    } catch { /* counter only */ }
+    return { slug: row.slug, target: row.target,
+      shortLink: row.short_link, hits: (Number(row.hits) || 0) + 1 };
+  } catch {
+    return null;
+  }
+}
+
+export async function putCachedShortlink(db, slug, target, shortLink) {
+  if (!db) return;
+  try {
+    await ensureShortlinkTables(db);
+    await db
+      .prepare(
+        'INSERT INTO shortlink_cache '
+        + '(slug, target, short_link, created_at, hits) '
+        + 'VALUES (?, ?, ?, ?, 0) '
+        + 'ON CONFLICT(slug) DO UPDATE SET target = excluded.target, '
+        + 'short_link = excluded.short_link'
+      )
+      .bind(slug, target, shortLink, Math.floor(Date.now() / 1000))
+      .run();
+  } catch { /* cache is an optimization; Sink already confirmed */ }
+}
+
+export async function deleteCachedShortlink(db, slug) {
+  if (!db) return;
+  try {
+    await ensureShortlinkTables(db);
+    await db
+      .prepare('DELETE FROM shortlink_cache WHERE slug = ?')
+      .bind(slug)
+      .run();
+  } catch { /* best-effort */ }
+}
+
+export const SINK_BROWSER_UA =
+  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) '
+  + 'AppleWebKit/537.36 (KHTML, like Gecko) '
+  + 'Chrome/131.0.0.0 Safari/537.36';
+
+// Deletes one Sink short link. { ok: true } when Sink confirms (or
+// 404s: already gone, same end state), else { ok: false, status }.
+export async function deleteSinkShortlink(context, db, shortCode) {
+  const { base, token, usable } = await resolveSinkConfig(context, db);
+  if (!usable) return { ok: false, status: 'sink_not_configured' };
+  let res = null;
+  try {
+    res = await fetch(`${base}/api/link/delete`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+        // The Sink zone drops non-browser clients on API paths.
+        'User-Agent': SINK_BROWSER_UA,
+      },
+      body: JSON.stringify({ slug: shortCode }),
+      signal: AbortSignal.timeout(10000),
+    });
+  } catch {
+    return { ok: false, status: 'sink_unreachable' };
+  }
+  if (res.ok || res.status === 404) return { ok: true, status: '' };
+  return { ok: false, status: `sink_error_${res.status}` };
+}
+
+// Queues a failed Sink deletion for automatic retry and drops the
+// local cache row immediately, so a revoked link is never handed out
+// again from cache while Sink still holds it.
+export async function enqueueSinkDelete(db, shortCode, lastError) {
+  if (!db || !shortCode) return false;
+  try {
+    await ensureShortlinkTables(db);
+    const now = Math.floor(Date.now() / 1000);
+    await db.batch([
+      db.prepare(
+        'INSERT INTO sink_delete_queue '
+        + '(short_code, attempts, next_retry_at, last_error, created_at) '
+        + 'VALUES (?, 0, ?, ?, ?) '
+        + 'ON CONFLICT(short_code) DO UPDATE SET '
+        + 'last_error = excluded.last_error'
+      ).bind(shortCode, now + 60, String(lastError || ''), now),
+      db.prepare('DELETE FROM shortlink_cache WHERE slug = ?')
+        .bind(shortCode),
+      db.prepare('DELETE FROM share_shortlinks WHERE short_code = ?')
+        .bind(shortCode),
+    ]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// Retries due queue entries (bounded per call). Success removes the
+// queue row, cache row and share mapping; failure backs off
+// 60s * 2^attempts capped at 1h and stays queued (never dropped,
+// never needs manual cleanup). Never throws.
+export async function processSinkDeleteQueue(context, db, limit) {
+  const out = { tried: 0, deleted: 0, pending: 0 };
+  if (!db) return out;
+  try {
+    await ensureShortlinkTables(db);
+    const now = Math.floor(Date.now() / 1000);
+    const res = await db
+      .prepare(
+        'SELECT short_code, attempts FROM sink_delete_queue '
+        + 'WHERE next_retry_at <= ? ORDER BY next_retry_at LIMIT ?'
+      )
+      .bind(now, Math.min(Math.max(limit || 5, 1), 20))
+      .all();
+    for (const row of res.results || []) {
+      out.tried += 1;
+      const r = await deleteSinkShortlink(context, db, row.short_code);
+      if (r.ok) {
+        out.deleted += 1;
+        try {
+          await db.batch([
+            db.prepare(
+              'DELETE FROM sink_delete_queue WHERE short_code = ?'
+            ).bind(row.short_code),
+            db.prepare('DELETE FROM shortlink_cache WHERE slug = ?')
+              .bind(row.short_code),
+            db.prepare(
+              'DELETE FROM share_shortlinks WHERE short_code = ?'
+            ).bind(row.short_code),
+          ]);
+        } catch { /* next retry sees Sink 404 and cleans up */ }
+      } else {
+        const attempts = (Number(row.attempts) || 0) + 1;
+        const delay = Math.min(3600, 60 * (2 ** Math.min(attempts, 6)));
+        try {
+          await db
+            .prepare(
+              'UPDATE sink_delete_queue SET attempts = ?, '
+              + 'next_retry_at = ?, last_error = ? '
+              + 'WHERE short_code = ?'
+            )
+            .bind(attempts, now + delay, r.status, row.short_code)
+            .run();
+        } catch { /* stays due; retried next trigger */ }
+      }
+    }
+    const cnt = await db
+      .prepare('SELECT COUNT(*) AS c FROM sink_delete_queue')
+      .first();
+    out.pending = cnt ? Number(cnt.c) || 0 : 0;
+  } catch { /* queue processing must never fail the caller */ }
+  return out;
+}
+
 export async function regenerateShareCode(db, slug, codeHash) {
   if (!db) throw new Error('no_db');
   await db

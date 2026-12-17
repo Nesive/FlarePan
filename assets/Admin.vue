@@ -2,7 +2,7 @@
   <div class="admin-page">
     <!-- 登录页：整页表单，杜绝遮罩冒泡误关 -->
     <div v-if="view === 'login'" class="admin-login">
-      <h1>FlarePan 管理后台</h1>
+      <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png" alt="" />FlarePan 管理后台</a></h1>
       <p class="admin-sub">请登录后管理文件、受保护文件夹、分享、WebDAV、短链、账号与权限。</p>
       <div class="admin-form">
         <label>账号
@@ -29,7 +29,7 @@
     <!-- 控制台 -->
     <div v-else class="admin-console">
       <div class="admin-bar">
-        <h1>FlarePan 管理后台</h1>
+        <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png" alt="" />FlarePan 管理后台</a></h1>
         <span v-if="user" class="admin-who">当前账号：{{ user }}</span>
         <button @click="doLogout" class="admin-btn">退出</button>
       </div>
@@ -226,8 +226,6 @@
           <input v-model="newFolderName" placeholder="文件夹名称" />
           <button @click="mkdirItem">新建</button>
         </div>
-        <div v-if="actionError" class="admin-error">{{ actionError }}</div>
-        <div v-if="actionOk" class="admin-ok">{{ actionOk }}</div>
       </section>
 
       <!-- 受保护文件夹页：勾选即自动保存，无两步歧义；增加保护走文件夹选择器，不手输前缀 -->
@@ -703,6 +701,14 @@ pass = &lt;你的密码&gt;</pre>
         </main>
       </div>
     </div>
+    <!-- 操作反馈悬浮提示：必须是 .admin-page 的直接子元素。
+         不能放在 .admin-console 里——它带 backdrop-filter，会让
+         position:fixed 相对它定位、随页面滚动（2026-11-17 实测）。
+         放这里才能真正固定在视口顶部，文件列表再长也看得见。 -->
+    <div v-if="view === 'console' && (actionError || actionOk)" class="admin-toast" :class="actionError ? 'admin-toast-error' : 'admin-toast-ok'" role="alert">
+      <span>{{ actionError || actionOk }}</span>
+      <button class="admin-toast-close" @click="actionError = ''; actionOk = ''" aria-label="关闭">×</button>
+    </div>
     <!-- 文件夹选择器：受保护增加、分享、规则、移动四处共用，单选，确认才写回 -->
     <div
       v-if="pickerOpen"
@@ -824,6 +830,7 @@ export default {
     view: 'login',
     tab: 'overview',
     user: null,
+    isAdmin: false,
     loginUser: '',
     loginPass: '',
     loginError: '',
@@ -1098,6 +1105,22 @@ export default {
     },
   },
 
+  watch: {
+    // 操作反馈（删除/新建/复制短链等）改走顶部悬浮提示后，成功提示 5 秒
+    // 自动消失，错误提示 8 秒自动消失；用户也可点 × 立即关闭。
+    // 计时到时两条一起清，避免旧的成功提示在错误消失后又冒出来。
+    actionOk(val) {
+      if (!val) return;
+      clearTimeout(this._toastTimer);
+      this._toastTimer = setTimeout(() => { this.actionOk = ''; this.actionError = ''; }, 5000);
+    },
+    actionError(val) {
+      if (!val) return;
+      clearTimeout(this._toastTimer);
+      this._toastTimer = setTimeout(() => { this.actionOk = ''; this.actionError = ''; }, 8000);
+    },
+  },
+
   methods: {
     // 一键换装：dataset + localStorage + favicon 一次写完，当前页立即
     // 生效、不刷新。优先走 <head> 里的共享助手，未加载时本地兜底。
@@ -1131,6 +1154,7 @@ export default {
     goLogin(msg) {
       this.view = 'login';
       this.user = null;
+      this.isAdmin = false;
       if (msg) this.loginError = msg;
     },
 
@@ -1140,6 +1164,14 @@ export default {
         const data = await this.readJson(res);
         if (res.ok && data.loggedIn) {
           this.user = data.user;
+          this.isAdmin = !!data.isAdmin;
+          // 普通账号没有管理权限：不进控制台，直接在登录页明说，
+          // 别放进去再让 9 个栏目逐个报“加载失败”。
+          if (!this.isAdmin) {
+            this.view = 'login';
+            this.loginError = '当前账号没有管理员权限，请用管理员账号登录';
+            return;
+          }
           this.view = 'console';
           this.fetchFilesAdmin();
         } else {
@@ -1176,6 +1208,13 @@ export default {
           return;
         }
         this.user = data.user;
+        this.isAdmin = !!data.isAdmin;
+        // 普通账号没有管理权限：不进控制台，直接在登录页明说，
+        // 别放进去再让 9 个栏目逐个报“加载失败”。
+        if (!this.isAdmin) {
+          this.loginError = '当前账号没有管理员权限，请用管理员账号登录';
+          return;
+        }
         this.loginPass = '';
         this.view = 'console';
         this.tab = 'overview';
@@ -1259,6 +1298,10 @@ export default {
           this.goLogin('登录已失效，请重新登录');
           return;
         }
+        if (res.status === 403) {
+          this.overviewError = '没有管理员权限';
+          return;
+        }
         const data = await this.readJson(res);
         if (!res.ok) {
           this.overviewError = '加载失败，请重试';
@@ -1281,6 +1324,10 @@ export default {
         const res = await fetch('/api/admin/mounts');
         if (res.status === 401) {
           this.goLogin('登录已失效，请重新登录');
+          return;
+        }
+        if (res.status === 403) {
+          this.mountError = '没有管理员权限';
           return;
         }
         const data = await this.readJson(res);
@@ -1817,8 +1864,8 @@ export default {
           return;
         }
         this.actionOk = `已删除文件夹 ${pending.name}（${data.deleted || 0} 个对象）`
-          + (data.sinkFailures && data.sinkFailures.length
-            ? `，但 ${data.sinkFailures.length} 个短链未能撤销，请在短链管理里手动清理`
+          + (data.sinkQueued && data.sinkQueued.length
+            ? `，${data.sinkQueued.length} 个短链已加入自动重试删除队列`
             : '');
         // 删除后列表立即刷新：先乐观地把该文件夹从当前列表里拿掉，
         // 让它当场消失；再向服务端重拉一份权威列表对齐。
@@ -1876,9 +1923,14 @@ export default {
           return;
         }
         if (await copyTextToClipboard(data.shortLink)) {
-          this.actionOk = '短链已复制：' + data.shortLink;
+          this.actionOk = data.degraded
+            ? (data.warning || '短链服务暂不可用，已复制长链')
+              + '：' + data.shortLink
+            : '短链已复制：' + data.shortLink;
         } else {
-          this.openManualCopy('短链地址（请手动复制）：', data.shortLink);
+          this.openManualCopy(data.degraded
+            ? '长链地址（短链服务暂不可用，请手动复制）：'
+            : '短链地址（请手动复制）：', data.shortLink);
         }
       } catch (e) {
         this.actionError = '复制短链失败，请重试';
@@ -1894,6 +1946,10 @@ export default {
         const res = await fetch('/api/auth/protection');
         if (res.status === 401) {
           this.goLogin('登录已失效，请重新登录');
+          return;
+        }
+        if (res.status === 403) {
+          this.protError = '没有管理员权限';
           return;
         }
         const data = await this.readJson(res);
@@ -2288,6 +2344,10 @@ export default {
           this.goLogin('登录已失效，请重新登录');
           return;
         }
+        if (res.status === 403) {
+          this.davError = '没有管理员权限';
+          return;
+        }
         const data = await this.readJson(res);
         if (!res.ok) {
           this.davError = '加载失败，请重试';
@@ -2368,6 +2428,10 @@ export default {
         const res = await fetch('/api/admin/shorten-settings');
         if (res.status === 401) {
           this.goLogin('登录已失效，请重新登录');
+          return;
+        }
+        if (res.status === 403) {
+          this.shortenError = '没有管理员权限';
           return;
         }
         const data = await this.readJson(res);
@@ -2466,6 +2530,10 @@ export default {
           this.goLogin('登录已失效，请重新登录');
           return;
         }
+        if (res.status === 403) {
+          this.limitError = '没有管理员权限';
+          return;
+        }
         const data = await this.readJson(res);
         if (!res.ok) {
           this.limitError = '加载失败，请重试';
@@ -2536,6 +2604,10 @@ export default {
         const res = await fetch('/api/admin/shares');
         if (res.status === 401) {
           this.goLogin('登录已失效，请重新登录');
+          return;
+        }
+        if (res.status === 403) {
+          this.shareError = '没有管理员权限';
           return;
         }
         const data = await this.readJson(res);
@@ -2613,15 +2685,15 @@ export default {
         }
         const data = await res.json().catch(() => ({}));
         this.shareOk = '已撤销';
-        // 撤销本身已成功；短链同步删除失败只作提醒，不改撤销结果。
-        const failures = Array
-        .isArray(data.sinkFailures) ? data
-        .sinkFailures : [];
-        if (failures.length) {
-          const codes = failures.map((f) => f.shortCode).filter(Boolean);
+        // 撤销本身已成功；短链删除失败已入自动重试队列，只作提醒。
+        const queued = Array
+        .isArray(data.sinkQueued) ? data
+        .sinkQueued : [];
+        if (queued.length) {
+          const codes = queued.map((f) => f.shortCode).filter(Boolean);
           this.shareWarn = codes.length
-            ? `以下短链未能同步删除，请去 Sink 后台手动删除：${codes.join('、')}`
-            : '短链同步删除失败，请去 Sink 后台核对';
+            ? `以下短链已加入自动重试删除队列，无需手动处理：${codes.join('、')}`
+            : '短链已加入自动重试删除队列，无需手动处理';
         }
         await this.loadShares();
       } catch (e) {
@@ -2825,17 +2897,17 @@ export default {
         }
         const data = await this.readJson(res);
         if (!res.ok) {
-          const failures = Array.isArray(data.sinkFailures)
-            ? data.sinkFailures : [];
-          if (failures.length) {
-            this.shareWarn = '短链删除失败，请去 Sink 后台手动删除：'
-              + failures.map((f) => f.shortCode).filter(Boolean).join('、');
-          } else {
-            this.shareError = '删除短链失败，请重试';
-          }
+          this.shareError = '删除短链失败，请重试';
           return;
         }
-        this.shareOk = '短链已删除';
+        const queued = Array.isArray(data.sinkQueued)
+          ? data.sinkQueued : [];
+        if (queued.length) {
+          this.shareWarn = '短链已加入自动重试删除队列，无需手动处理：'
+            + queued.map((f) => f.shortCode).filter(Boolean).join('、');
+        } else {
+          this.shareOk = '短链已删除';
+        }
         await this.loadShareShortlinks(s);
         await this.loadShares();
       } catch (e) {
@@ -2865,13 +2937,13 @@ export default {
           return;
         }
         this.shareOk = `已清理 ${data.purgedCount || 0} 条过期分享`;
-        const failures = Array.isArray(data.sinkFailures)
-          ? data.sinkFailures : [];
-        if (failures.length) {
-          const codes = failures.map((f) => f.shortCode).filter(Boolean);
+        const queued = Array.isArray(data.sinkQueued)
+          ? data.sinkQueued : [];
+        if (queued.length) {
+          const codes = queued.map((f) => f.shortCode).filter(Boolean);
           this.shareWarn = codes.length
-            ? `以下短链未能同步删除，请去 Sink 后台手动删除：${codes.join('、')}`
-            : '短链同步删除失败，请去 Sink 后台核对';
+            ? `以下短链已加入自动重试删除队列，无需手动处理：${codes.join('、')}`
+            : '短链已加入自动重试删除队列，无需手动处理';
         }
         await this.loadShares();
       } catch (e) {
@@ -2907,15 +2979,18 @@ export default {
           return;
         }
         if (!res.ok || !data.shortLink) {
-          this.shareError = data.error === 'shorten_not_configured'
-            ? '短链未配置，请先在短链页签配置 Sink'
-            : (data.error ? `复制短链失败：${data.error}` : '复制短链失败，请重试');
+          this.shareError = data.error ? `复制短链失败：${data.error}` : '复制短链失败，请重试';
           return;
         }
         if (await copyTextToClipboard(data.shortLink)) {
-          this.shareOk = '短链已复制：' + data.shortLink;
+          this.shareOk = data.degraded
+            ? (data.warning || '短链服务暂不可用，已复制长链')
+              + '：' + data.shortLink
+            : '短链已复制：' + data.shortLink;
         } else {
-          this.openManualCopy('短链地址（请手动复制）：', data.shortLink);
+          this.openManualCopy(data.degraded
+            ? '长链地址（短链服务暂不可用，请手动复制）：'
+            : '短链地址（请手动复制）：', data.shortLink);
         }
         // 短链已生成并记入映射；详情区若正展开，刷新短链列表。
         if (this.shareExpanded[s.slug]) await this.loadShareShortlinks(s);
@@ -2968,15 +3043,18 @@ export default {
         }
         const data = await this.readJson(res);
         if (!res.ok || !data.shortLink) {
-          this.shareError = data.error === 'shorten_not_configured'
-            ? '短链未配置，请先在短链页签配置 Sink'
-            : (data.error ? `复制失败：${data.error}` : '复制失败，请重试');
+          this.shareError = data.error ? `复制失败：${data.error}` : '复制失败，请重试';
           return;
         }
         if (await copyTextToClipboard(data.shortLink)) {
-          this.shareOk = '带提取码的短链已复制：' + data.shortLink;
+          this.shareOk = data.degraded
+            ? (data.warning || '短链服务暂不可用，已复制长链')
+              + '：' + data.shortLink
+            : '带提取码的短链已复制：' + data.shortLink;
         } else {
-          this.openManualCopy('带提取码的短链（请手动复制）：', data.shortLink);
+          this.openManualCopy(data.degraded
+            ? '长链地址（短链服务暂不可用，请手动复制）：'
+            : '带提取码的短链（请手动复制）：', data.shortLink);
         }
       } catch (e) {
         this.shareError = '复制失败，请重试';
@@ -2991,6 +3069,10 @@ export default {
         const res = await fetch('/api/admin/accounts');
         if (res.status === 401) {
           this.goLogin('登录已失效，请重新登录');
+          return;
+        }
+        if (res.status === 403) {
+          this.acctError = '没有管理员权限';
           return;
         }
         const data = await this.readJson(res);
@@ -3182,6 +3264,10 @@ export default {
         const res = await fetch('/api/admin/permissions');
         if (res.status === 401) {
           this.goLogin('登录已失效，请重新登录');
+          return;
+        }
+        if (res.status === 403) {
+          this.permError = '没有管理员权限';
           return;
         }
         const data = await this.readJson(res);
@@ -3402,6 +3488,21 @@ export default {
   border-radius: 12px;
   box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
   padding: 28px 24px;
+}
+.admin-home-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+.admin-home-link img { height: 24px; width: 24px; }
+.admin-home-link:hover { opacity: 0.85; }
+.admin-home-link:focus-visible {
+  outline: 2px solid rgb(57, 144, 155);
+  outline-offset: 3px;
+  border-radius: 6px;
 }
 .admin-login h1,
 .admin-bar h1 {
@@ -3708,6 +3809,42 @@ export default {
   border-radius: 10px;
   padding: 10px 14px;
   margin: 12px 0;
+}
+.admin-toast {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: min(640px, calc(100vw - 32px));
+  padding: 12px 16px;
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+  font-size: 15px;
+  box-sizing: border-box;
+}
+.admin-toast-error {
+  color: #c00;
+  background: rgba(255, 235, 235, 0.97);
+  border: 1px solid rgba(204, 0, 0, 0.3);
+}
+.admin-toast-ok {
+  color: #1a7a1a;
+  background: rgba(235, 255, 235, 0.97);
+  border: 1px solid rgba(26, 122, 26, 0.3);
+}
+.admin-toast .admin-toast-close {
+  flex: 0 0 auto;
+  background: transparent;
+  border: none;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  color: inherit;
+  padding: 0 2px;
 }
 .admin-ok {
   color: #1a7a1a;

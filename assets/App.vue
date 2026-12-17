@@ -81,14 +81,14 @@
           </g>
         </svg>
         <div class="brand">
-          <a href="/" @click.prevent="goHome"><b>FLAREPAN</b></a>
+          <a class="brand-home" href="/" title="回到网盘首页" aria-label="回到网盘首页" @click.prevent="goHome"><b>FLAREPAN</b></a>
           <div class="sub">INTERSTELLAR · 星际航行者</div>
           <div class="tag">自托管 · 开源 · 深空航行中</div>
         </div>
       </div>
     </div>
     <div class="ctrl">
-      <div class="logo-chip">⌖</div>
+      <a class="logo-chip" href="/" title="回到网盘首页" aria-label="回到网盘首页" @click.prevent="goHome">⌖</a>
       <label class="ctrl-search">
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#8b949e" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
         <input
@@ -104,6 +104,8 @@
         class="app-title-container"
         style="display: flex; align-items: center;"
         href="/"
+        title="回到网盘首页"
+        aria-label="回到网盘首页"
         @click.prevent="goHome">
         <img
           src="/assets/homescreen.png"
@@ -321,7 +323,7 @@
               <div class="file-attr">
                 <span v-if="activeMount" class="dav-badge">{{ activeMountName }}</span>
                 <span v-if="activeDriveMount" class="dav-badge">Google Drive</span>
-                <span v-text="new Date(file.uploaded).toLocaleString()"></span>
+                <span v-text="new Date(file.uploaded).toLocaleString('zh-CN', { hour12: false })"></span>
                 <span v-text="fileSizeText(file)"></span>
               </div>
             </div>
@@ -411,6 +413,7 @@
         </g>
       </svg>
       <div class="empty-state-text">{{ emptyStateText }}</div>
+      <div class="empty-state-sub">{{ emptyStateSub }}</div>
     </div>
     <Dialog v-model="showContextMenu">
       <div
@@ -1021,7 +1024,7 @@ export default {
     // 前端版本戳：每次部署同步 bump（见 assets/version.json）。
     // 手机浏览器常把标签页留存数日不刷新，旧代码会让视频继续走新标签页；
     // 已加载的旧页在切回可见时发现版本不一致就自动重载，之后不再有旧代码。
-    appVersion: '20261117-14', // 注意：与 assets/version.json 的 version 必须同步改，两处不一致时前台挂载即循环 reload（2026-11-04 -21 教训）
+    appVersion: '20261217-05', // 注意：与 assets/version.json 的 version 必须同步改，两处不一致时前台挂载即循环 reload（2026-11-04 -21 教训）
     // 播放器挂在 App 根节点，文件夹切换、前进后退、PDF 浮层都不卸载它。
     playerQueue: [],
     playerStartIndex: 0,
@@ -1267,6 +1270,15 @@ export default {
     // 空态插画种类：search = 放大镜变体，nomount = 空文件夹 +
     // 小加号徽标（提示去添加挂载），folder = 空文件夹。
     // 插画主体共用（敞开的文件夹 + 漂浮的星点 + 虚线轨道）。
+    emptyStateSub() {
+      if (this.search) return '换个关键词试试，或清空搜索查看全部文件';
+      if (!this.davMounts.length && !this.driveMounts.length
+          && !this.activeLocationMount && !this.cwd) {
+        return '添加挂载后，这里会显示你的文件';
+      }
+      return '把文件拖到这里，或点上方 ＋ 上传';
+    },
+
     emptyStateKind() {
       if (this.search) return 'search';
       if (!this.davMounts.length && !this.driveMounts.length
@@ -1515,9 +1527,13 @@ export default {
             const ok = await copyTextToClipboard(data.shortLink);
             if (ok) {
               this.markCopied(key);
-              this.showToast('短链已复制');
+              this.showToast(data.degraded
+                ? (data.warning || '短链服务暂不可用，已复制长链')
+                : '短链已复制');
             } else {
-              this.openManualCopy('短链地址（请手动复制）：', data.shortLink);
+              this.openManualCopy(data.degraded
+                ? '长链地址（短链服务暂不可用，请手动复制）：'
+                : '短链地址（请手动复制）：', data.shortLink);
             }
             return;
           }
@@ -1831,6 +1847,12 @@ export default {
         })
         .then((files) => {
           if (seq !== this.fetchSeq || !files) return;
+          // 文件夹已改名：旧链接落到空列表时按别名跳到新位置。
+          if (files.aliasPrefix && files.aliasPrefix !== cwd
+              && !this.shareMode) {
+            this.cwd = files.aliasPrefix;
+            return;
+          }
           this.files = files.value || [];
           this.sortCurrentFiles();
           this.folders = files.folders || [];
@@ -2125,7 +2147,7 @@ export default {
       if (!m) return '';
       const isDrive = this.driveMounts.some((d) => d.id === m.id);
       const at = m.lastCheckedAt
-        ? new Date(m.lastCheckedAt).toLocaleString()
+        ? new Date(m.lastCheckedAt).toLocaleString('zh-CN', { hour12: false })
         : '';
       const timePart = at ? ' · 上次检查 ' + at : '';
       if (m.lastStatus === 'ok') {
@@ -2160,7 +2182,7 @@ export default {
 
     mountStatusLine(m) {
       const at = m.lastCheckedAt
-        ? new Date(m.lastCheckedAt).toLocaleString()
+        ? new Date(m.lastCheckedAt).toLocaleString('zh-CN', { hour12: false })
         : '';
       if (m.lastStatus === 'ok') return '已连接' + (at ? ' · 上次检查 ' + at : '');
       if (m.lastStatus === 'fail') {
@@ -2245,13 +2267,21 @@ export default {
       return mediaProxyUrl(mount, relPath, this.mountPasswordFor(mount));
     },
 
+    // 点 Logo 回网盘首页：我的网盘根目录（不清各位置的文件夹记忆，
+    // 位置标签切换时仍恢复上次文件夹）。分享页里整页跳回首页。
     goHome() {
+      if (this.shareMode) {
+        window.location.href = '/';
+        return;
+      }
+      const hadMount = !!(this.activeMountId || this.activeDriveMountId);
       this.exitMount();
       this.exitDriveMount();
-      // 回我的网盘：恢复上次离开时所在的文件夹（pan-cwd:local）；
-      // 没记过时回根目录（exit* 已拉过根列表，无需再动）。
-      const saved = this.readPlaceFolder('local');
-      if (saved && this.cwd !== saved) this.cwd = saved;
+      this.search = '';
+      if (this.cwd !== '') this.cwd = '';
+      else if (!hadMount) this.fetchFiles();
+      const scroller = this.$refs.mainScroll;
+      if (scroller) scroller.scrollTo({ top: 0 });
     },
 
     exitMount() {
@@ -4445,7 +4475,7 @@ export default {
         // 刷新后恢复；标题显示挂载名或当前目录。
         if (this.activeMount) {
           saveActiveRef(this.activeMountId, this.cwd);
-          document.title = `${this.cwd.replace(/.*\/(?!$)|\//g, '') || this.activeMount.name} - FlarePan文件库`;
+          document.title = `${this.cwd.replace(/.*\/(?!$)|\//g, '').replace(/^\/$/, '') || this.activeMount.name} - FlarePan文件库`;
           return;
         }
         // Drive 挂载内同样不写 ?p=：标题显示当前文件夹或挂载名。
@@ -4465,9 +4495,10 @@ export default {
             : url.searchParams.delete('p');
           window.history.pushState(null, '', url.toString());
         }
-        document.title = this.cwd.replace(/.*\/(?!$)|\//g, '') === '/'
+        const leaf = this.cwd.replace(/.*\/(?!$)|\//g, '');
+        document.title = (!leaf || leaf === '/')
             ? 'FlarePan文件库'
-            :`${this.cwd.replace(/.*\/(?!$)|\//g, '') || '/' } - FlarePan文件库`;
+            : `${leaf} - FlarePan文件库`;
       },
       immediate: true,
     },
@@ -4926,6 +4957,11 @@ export default {
   max-width: 68vw;
   height: auto;
   color: #39909b;
+}
+.empty-state-sub {
+  margin-top: 6px;
+  font-size: 13px;
+  opacity: 0.65;
 }
 .empty-state-text {
   font-size: 16px;

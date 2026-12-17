@@ -30,13 +30,22 @@ import {
 } from '@/utils/upload-limits';
 import {
   canWritePath,
+  deleteCachedShortlink,
   deleteShareShortlink,
+  deleteSinkShortlink,
+  enqueueSinkDelete,
   getPermissionsConfig,
   listShareShortlinks,
   requireAdminCookie,
-  resolveSinkConfig,
   validateUserPath,
 } from '@/utils/read-auth';
+import {
+  ensureIndexEntry,
+  moveIndexEntry,
+  moveIndexPrefix,
+  removeIndexEntry,
+  removeIndexPrefix,
+} from '@/utils/file-index';
 
 function json(body, status) {
   return new Response(JSON.stringify(body), {
@@ -184,62 +193,37 @@ async function countPrefixObjects(bucket, prefix) {
   return { count, truncated: false };
 }
 
-// Revoke one Sink short link. Returns { ok: true } when Sink confirms
-// (or 404s: the code is already gone, same end state), otherwise
-// { ok: false, status }. Mirrors the same function in
-// functions/api/admin/shares/[[slug]].ts.
-async function deleteOneSinkShortlink(context, db, shortCode) {
-  const { base, token, usable } = await resolveSinkConfig(context, db);
-  if (!usable) return { ok: false, status: 'sink_not_configured' };
-  let res = null;
-  try {
-    res = await fetch(`${base}/api/link/delete`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-        // Same bot-mitigation note as shorten.ts: the Sink zone drops
-        // non-browser clients on API paths.
-        'User-Agent':
-          'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-      },
-      body: JSON.stringify({ slug: shortCode }),
-      signal: AbortSignal.timeout(10000),
-    });
-  } catch {
-    return { ok: false, status: 'sink_unreachable' };
-  }
-  if (res.ok || res.status === 404) return { ok: true, status: '' };
-  return { ok: false, status: `sink_error_${res.status}` };
-}
-
 // Revoke every Sink short link recorded for the given share slugs.
-// Best-effort and never throws: failures are reported, never raised
-// (mirrors deleteShareShortlinks in [[slug]].ts).
+// Success removes mapping + cache; failure is queued in
+// sink_delete_queue for automatic retry instead of manual cleanup
+// (mirrors deleteShareShortlinks in shares/[[slug]].ts). Returns
+// the codes queued for retry; never throws.
 async function deleteSinkShortlinksForSlugs(context, db, slugs) {
-  const failures = [];
+  const queued = [];
   for (const slug of slugs) {
     let codes;
     try {
       codes = await listShareShortlinks(db, slug);
     } catch {
-      failures.push({ slug, status: 'mapping_read_failed' });
+      queued.push({ slug, status: 'mapping_read_failed' });
       continue;
     }
     if (codes === null) {
-      failures.push({ slug, status: 'mapping_read_failed' });
+      queued.push({ slug, status: 'mapping_read_failed' });
       continue;
     }
     for (const shortCode of codes) {
-      const r = await deleteOneSinkShortlink(context, db, shortCode);
+      const r = await deleteSinkShortlink(context, db, shortCode);
       if (r.ok) {
         await deleteShareShortlink(db, shortCode);
+        await deleteCachedShortlink(db, shortCode);
       } else {
-        failures.push({ shortCode, status: r.status });
+        await enqueueSinkDelete(db, shortCode, r.status);
+        queued.push({ shortCode, status: r.status, queued: true });
       }
     }
   }
-  return failures;
+  return queued;
 }
 
 export async function onRequestPost(context) {
@@ -276,6 +260,7 @@ export async function onRequestPost(context) {
     }
     await bucket.delete(key);
     await removeLedgerRow(db, key);
+    await removeIndexEntry(db, key);
     return json({ ok: true, key });
   }
 
@@ -284,7 +269,7 @@ export async function onRequestPost(context) {
   // EVERYTHING under it: all R2 objects, the D1 rows that point at
   // or under it (shares, permission rules, protected prefixes), and
   // the upload ledger rows. Shares under it also get their Sink
-  // short links revoked (best-effort, reported in sinkFailures).
+  // short links revoked (best-effort, reported in sinkQueued).
   // A folder that is itself a protected prefix is refused (403
   // protected_folder): remove it from the protected list first, so
   // a whole protected content folder cannot be wiped by one click.
@@ -335,7 +320,7 @@ export async function onRequestPost(context) {
     const keys = objects.map((o) => o.key);
     const affected = await findAffectedPrefixRows(
       db, folderKey, folderPrefix);
-    const sinkFailures = await deleteSinkShortlinksForSlugs(
+    const sinkQueued = await deleteSinkShortlinksForSlugs(
       context, db, affected.shareSlugs);
     try {
       const stmts = [];
@@ -356,6 +341,7 @@ export async function onRequestPost(context) {
       }
       if (stmts.length) await db.batch(stmts);
       await removeLedgerRows(db, keys);
+      await removeIndexPrefix(db, folderPrefix);
     } catch {
       return json({ error: 'db_update_failed', deleted }, 500);
     }
@@ -365,7 +351,7 @@ export async function onRequestPost(context) {
       deleted,
       sharesDeleted: affected.shareSlugs.length,
     };
-    if (sinkFailures.length) out.sinkFailures = sinkFailures;
+    if (sinkQueued.length) out.sinkQueued = sinkQueued;
     return json(out);
   }
 
@@ -380,6 +366,7 @@ export async function onRequestPost(context) {
     if (!existed) {
       await bucket.put(marker, new Uint8Array(0));
     }
+    await ensureIndexEntry(db, `${key}/`, 'folder');
     return json({ ok: true, key: `${key}/`, existed });
   }
 
@@ -438,6 +425,8 @@ export async function onRequestPost(context) {
     try {
       await renamePrefixRows(db, oldPrefix, newPrefix);
       await moveLedgerPrefix(db, oldPrefix, newPrefix);
+      await moveIndexPrefix(
+        db, oldPrefix, newPrefix, objects.map((o) => o.key));
     } catch {
       return json({ error: 'db_update_failed', copied }, 500);
     }
@@ -470,6 +459,7 @@ export async function onRequestPost(context) {
   });
   await bucket.delete(key);
   await moveLedgerKey(db, key, target);
+  await moveIndexEntry(db, key, target, 'file');
   return json({ ok: true, key, target });
 }
 

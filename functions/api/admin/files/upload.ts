@@ -23,6 +23,7 @@ import {
   requireAdminCookie,
   validateUserPath,
 } from '@/utils/read-auth';
+import { ensureIndexEntry } from '@/utils/file-index';
 
 function json(body, status) {
   return new Response(JSON.stringify(body), {
@@ -106,6 +107,8 @@ export async function onRequestPost(context) {
       },
     });
     await recordUpload(db, key, data.byteLength, identity, Date.now());
+    // Index code assigned at upload; an overwrite keeps its code.
+    await ensureIndexEntry(db, key, 'file');
     await sweepExpired(db, bucket, Date.now(), 50);
   } catch {
     // PUT, record, or sweep failed: roll back only residue from this

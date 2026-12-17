@@ -13,9 +13,9 @@
 //   custom codes are 4-8 alphanumeric chars. expiresIn:
 //   "permanent" | "7d" | "30d" (default "30d").
 // POST   /api/admin/shares { action: "purge_expired" } ->
-//   { purged: [slug], purgedCount, sinkFailures? }: deletes every
+//   { purged: [slug], purgedCount, sinkQueued? }: deletes every
 //   expired share and its recorded Sink short links (same cleanup
-//   and sinkFailures reporting as revoking one share).
+//   and sinkQueued reporting as revoking one share).
 // DELETE /api/admin/shares/<slug> -> { ok: true }; the link and the
 //   code die together, and outstanding grant cookies stop verifying
 //   because the row is gone. Revoking also deletes the share's Sink
@@ -25,7 +25,7 @@
 //   dies immediately and its slug cannot be revived from cache. Sink
 //   has no recycle bin, so there is nothing to restore afterwards.
 //   Sink cleanup never fails the revoke itself: any code that could
-//   not be deleted stays mapped and is reported in sinkFailures
+//   not be deleted stays mapped and is reported in sinkQueued
 //   [{ shortCode, status }] for manual cleanup in the Sink dashboard.
 // POST   /api/admin/shares/<slug> { action: "regenerate", code? } ->
 //   { slug, shareUrl, code }: the slug and link stay the same, the
@@ -45,7 +45,7 @@
 //   deletes only that one Sink short link plus its mapping row; the
 //   share, its other short links and its code are untouched. When the
 //   Sink delete fails the mapping is kept and the failure is reported
-//   as { ok: false, sinkFailures: [{ shortCode, status }] } with a
+//   as { ok: false, sinkQueued: [{ shortCode, status }] } with a
 //   502 — never a false success.
 //
 // One catch-all file serves the bare path, the per-share path and the
@@ -57,8 +57,11 @@
 import {
   countShareShortlinks,
   createShareRow,
+  deleteCachedShortlink,
   deleteShareRow,
   deleteShareShortlink,
+  deleteSinkShortlink,
+  enqueueSinkDelete,
   generateShareCode,
   getProtectionConfig,
   getShareRow,
@@ -165,57 +168,32 @@ async function handleDelete(context, db, slug) {
   const row = await getShareRow(db, slug);
   if (!row) return json({ error: 'share_not_found' }, 404);
   await deleteShareRow(db, slug);
-  const sinkFailures = await deleteShareShortlinks(context, db, slug);
-  return json(sinkFailures.length ? { ok: true, sinkFailures } : { ok: true });
+  const sinkQueued = await deleteShareShortlinks(context, db, slug);
+  return json(sinkQueued.length ? { ok: true, sinkQueued } : { ok: true });
 }
 
-// Deletes one Sink short link. Returns { ok: true } when Sink confirms
-// (or 404s: the code is already gone, same end state), otherwise
-// { ok: false, status } and the caller keeps the mapping row.
-async function deleteOneSinkShortlink(context, db, shortCode) {
-  const { base, token, usable } = await resolveSinkConfig(context, db);
-  if (!usable) return { ok: false, status: 'sink_not_configured' };
-  let res = null;
-  try {
-    res = await fetch(`${base}/api/link/delete`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-        // Same bot-mitigation note as shorten.ts: the Sink zone drops
-        // non-browser clients on API paths.
-        'User-Agent':
-          'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-      },
-      body: JSON.stringify({ slug: shortCode }),
-      signal: AbortSignal.timeout(10000),
-    });
-  } catch {
-    return { ok: false, status: 'sink_unreachable' };
-  }
-  if (res.ok || res.status === 404) return { ok: true, status: '' };
-  return { ok: false, status: `sink_error_${res.status}` };
-}
-
-// Deletes every Sink short link recorded for this share. Returns the
-// codes that could not be deleted (their mappings are kept, so the
-// failure stays visible for a later manual cleanup). The share itself
-// is already gone at this point, so this must never throw: every
-// failure mode is reported, never raised.
+// Deletes every Sink short link recorded for this share. Success
+// removes mapping + cache; failure is queued in sink_delete_queue
+// for automatic retry (backoff, triggered by shorten/health/admin
+// traffic) instead of manual cleanup, and the cache row is dropped
+// at once so the revoked link is never handed out again. Returns
+// the codes queued for retry. Never throws: the share is already
+// gone, so every failure mode is queued/reported, never raised.
 async function deleteShareShortlinks(context, db, slug) {
   const codes = await listShareShortlinks(db, slug);
   if (codes === null) return [{ shortCode: '', status: 'mapping_read_failed' }];
-  if (!codes.length) return [];
-  const failures = [];
+  const queued = [];
   for (const shortCode of codes) {
-    const r = await deleteOneSinkShortlink(context, db, shortCode);
+    const r = await deleteSinkShortlink(context, db, shortCode);
     if (r.ok) {
       await deleteShareShortlink(db, shortCode);
+      await deleteCachedShortlink(db, shortCode);
     } else {
-      failures.push({ shortCode, status: r.status });
+      await enqueueSinkDelete(db, shortCode, r.status);
+      queued.push({ shortCode, status: r.status, queued: true });
     }
   }
-  return failures;
+  return queued;
 }
 
 async function handlePostShare(context, db, slug) {
@@ -276,14 +254,18 @@ async function handleShortlinkDelete(context, db, slug, shortCode) {
   if (!rows.some((r) => r.shortCode === shortCode)) {
     return json({ error: 'share_shortlink_not_found' }, 404);
   }
-  const r = await deleteOneSinkShortlink(context, db, shortCode);
+  const r = await deleteSinkShortlink(context, db, shortCode);
   if (!r.ok) {
+    // Queued for automatic retry; the cache row is dropped now so
+    // the link stops being handed out while Sink still holds it.
+    await enqueueSinkDelete(db, shortCode, r.status);
     return json({
-      ok: false,
-      sinkFailures: [{ shortCode, status: r.status }],
-    }, 502);
+      ok: true,
+      sinkQueued: [{ shortCode, status: r.status, queued: true }],
+    });
   }
   await deleteShareShortlink(db, shortCode);
+  await deleteCachedShortlink(db, shortCode);
   return json({ ok: true });
 }
 
@@ -292,15 +274,15 @@ async function handlePurge(context, db) {
   const slugs = await listExpiredShareSlugs(db, now);
   if (slugs === null) return json({ error: 'share_config_corrupt' }, 500);
   const purged = [];
-  const sinkFailures = [];
+  const sinkQueued = [];
   for (const slug of slugs) {
     await deleteShareRow(db, slug);
-    const failures = await deleteShareShortlinks(context, db, slug);
-    for (const f of failures) sinkFailures.push(f);
+    const queued = await deleteShareShortlinks(context, db, slug);
+    for (const f of queued) sinkQueued.push(f);
     purged.push(slug);
   }
   const body = { purged, purgedCount: purged.length };
-  if (sinkFailures.length) body.sinkFailures = sinkFailures;
+  if (sinkQueued.length) body.sinkQueued = sinkQueued;
   return json(body);
 }
 

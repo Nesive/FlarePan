@@ -19,9 +19,18 @@
 // merged (deduped). Absent tag/tags/comment leaves the old
 // { url, slug } upsert untouched, so existing callers are unaffected.
 // Response: { "shortLink": "https://short.example/<slug>", "slug", "target",
-// "status" }
+// "status", "cached" } — a repeat copy of the same target is served
+// from the D1 shortlink_cache with zero Sink calls (cached: true).
+// When Sink is unreachable/unconfigured/erroring, the response is
+// still 200 with the long link: { "shortLink": <long target>,
+// "degraded": true, "warning": "短链服务暂不可用，已复制长链",
+// "reason": ... } so copying never fails because Sink is down.
 //
-// Slug policy: the first 12 characters of a 5-bit encoding of the
+// Slug policy (files/folders): the object's stable index code
+// (utils/file-index.ts, e.g. f7k3m9xq) IS the slug, and the Sink
+// target is the stable long link /f/<code>, so renames/moves never
+// break the short link. Share/root targets keep the old policy:
+// the first 12 characters of a 5-bit encoding of the
 // SHA-256 of the absolute target URL, over Sink's nanoid alphabet
 // (no confusing 0/1/l/o). The same target always yields the same slug,
 // and Sink upsert returns the existing link for a taken slug — the proxy
@@ -29,6 +38,13 @@
 // rather than silently returning a wrong chain on collision.
 
 import { sha256Hex } from '@/utils/read-auth';
+import {
+  ensureIndexEntry,
+  getIndexByCode,
+  resolveAlias,
+  setIndexShortSlug,
+  INDEX_CODE_RE,
+} from '@/utils/file-index';
 import {
   authRequiredResponseNoChallenge,
   canReadPath,
@@ -38,9 +54,13 @@ import {
   getProtectionConfig,
   getReadIdentity,
   getShareRow,
+  getCachedShortlink,
   getShortenSettings,
   isProtectedPath,
+  processSinkDeleteQueue,
+  putCachedShortlink,
   recordShareShortlink,
+  SINK_BROWSER_UA,
 } from '@/utils/read-auth';
 
 const SINK_ALPHABET = '23456789abcdefghjkmnpqrstuvwxyz';
@@ -138,7 +158,21 @@ function normalizeTarget(target, origin) {
       if (decoded.some((s) => s === '')) return null;
       const key = decoded.join('/');
       if (key.startsWith('_$flaredrive$/')) return null;
-      return { url: `${origin}/raw/${encodeKey(key)}`, protectedPath: key };
+      return {
+        url: `${origin}/raw/${encodeKey(key)}`,
+        protectedPath: key,
+        indexKind: 'file',
+        indexKey: key,
+      };
+    }
+    if (target.startsWith('/f/')) {
+      const code = target.slice('/f/'.length);
+      if (!INDEX_CODE_RE.test(code)) return null;
+      return {
+        url: `${origin}/f/${code}`,
+        protectedPath: '',
+        indexCode: code,
+      };
     }
     if (target.startsWith('/s/')) {
       const rest = target.slice('/s/'.length);
@@ -185,6 +219,8 @@ function normalizeTarget(target, origin) {
           ? `${origin}/?p=${encoded}${encoded.endsWith('%2F') ? '' : '/'}`
           : `${origin}/`,
         protectedPath: prefix,
+        indexKind: prefix ? 'folder' : null,
+        indexKey: prefix || null,
       };
     }
     return null;
@@ -255,6 +291,40 @@ export async function onRequest(context) {
   if (!db) return configCorruptResponse();
   const config = await getProtectionConfig(db);
   if (config.corrupted) return configCorruptResponse();
+
+  // Index-code resolution: file/folder targets are shortened by
+  // their stable index code, with /f/<code> as the Sink target, so
+  // the short link survives renames/moves. A target naming a
+  // previous path resolves through the alias table to the same code.
+  let indexEntry = null;
+  if (normalized.indexCode) {
+    indexEntry = await getIndexByCode(db, normalized.indexCode);
+    if (!indexEntry) return json({ error: 'not_found' }, 404);
+    normalized.protectedPath = indexEntry.key;
+  } else if (normalized.indexKind && normalized.indexKey) {
+    const bucket = context.env['BUCKET'] || null;
+    let exists = true;
+    if (bucket) {
+      if (normalized.indexKind === 'file') {
+        exists = !!(await bucket.head(normalized.indexKey));
+      } else {
+        const page = await bucket.list({
+          prefix: normalized.indexKey, limit: 1 });
+        exists = page.objects.length > 0;
+      }
+    }
+    if (exists) {
+      indexEntry = await ensureIndexEntry(
+        db, normalized.indexKey, normalized.indexKind);
+    } else {
+      indexEntry = await resolveAlias(db, normalized.indexKey);
+      if (!indexEntry) return json({ error: 'not_found' }, 404);
+      normalized.protectedPath = indexEntry.key;
+    }
+  }
+  if (indexEntry) {
+    normalized.url = `${origin}/f/${indexEntry.code}`;
+  }
   if (isProtectedPath(normalized.protectedPath, config.protected)) {
     const permConfig = await getPermissionsConfig(db);
     const rules = permConfig.corrupted ? [] : permConfig.rules;
@@ -268,13 +338,65 @@ export async function onRequest(context) {
     }
   }
 
-  // Short-link configuration: the admin-managed D1 settings win when
-  // fully configured; otherwise fall back to the deployment's Pages
-  // secrets. Neither set -> shorten_not_configured below.
   const adminShorten = await getShortenSettings(db);
   if (!adminShorten.enabled) {
     return json({ error: 'shortlink_disabled' }, 403);
   }
+  let slug = indexEntry
+    ? (indexEntry.shortSlug || indexEntry.code)
+    : await deterministicSlug(normalized.url);
+
+  // Opportunistic delete-queue retry (bounded, after the response):
+  // failed Sink deletions from share revokes heal themselves without
+  // a cron, triggered by ordinary copy traffic.
+  if (context.waitUntil) {
+    context.waitUntil(processSinkDeleteQueue(context, db, 5));
+  }
+
+  const recordShare = async () => {
+    if (!normalized.shareSlug) return;
+    const shareRow = await getShareRow(db, normalized.shareSlug);
+    if (shareRow) {
+      await recordShareShortlink(db, normalized.shareSlug, slug,
+        normalized.url.includes('?code=') ? 'with_code' : 'plain');
+    }
+  };
+  // Degraded success: hand back the long link with an explicit
+  // warning instead of a 502, so copying always works.
+  const degraded = (reason) => json({
+    shortLink: normalized.url,
+    longLink: normalized.url,
+    indexCode: indexEntry ? indexEntry.code : null,
+    slug,
+    target: normalized.url,
+    status: 'degraded',
+    degraded: true,
+    cached: false,
+    reason,
+    warning: '短链服务暂不可用，已复制长链',
+  });
+
+  // Local cache first: a repeat copy of the same target returns the
+  // Sink-confirmed short link with ZERO Sink calls, even while Sink
+  // is unreachable or its config was removed.
+  const cached = await getCachedShortlink(db, slug, normalized.url);
+  if (cached) {
+    await recordShare();
+    return json({
+      shortLink: cached.shortLink,
+      longLink: normalized.url,
+      indexCode: indexEntry ? indexEntry.code : null,
+      slug,
+      target: normalized.url,
+      status: 'cached',
+      cached: true,
+      hits: cached.hits,
+    });
+  }
+
+  // Short-link configuration: the admin-managed D1 settings win when
+  // fully configured; otherwise fall back to the deployment's Pages
+  // secrets. Neither set -> degraded long link below.
   let base;
   let token;
   if (adminShorten.configured) {
@@ -292,77 +414,95 @@ export async function onRequest(context) {
   const isLoopback =
     base.startsWith('http://127.0.0.1') || base.startsWith('http://localhost');
   if ((!base.startsWith('https://') && !isLoopback) || !token) {
-    // Sink is not wired up yet: report honestly, never fake a link.
-    return json({ error: 'shorten_not_configured' }, 503);
+    return degraded('shorten_not_configured');
   }
 
-  const slug = await deterministicSlug(normalized.url);
   // Tag/comment passthrough (v23): only sent when the caller supplied
   // them, so existing callers get the exact old { url, slug } upsert.
   // Note: when the slug already exists Sink returns the stored link
   // unchanged, so tags/comment only land on freshly created links.
-  const upsertBody = { url: normalized.url, slug };
-  if (meta.tags) upsertBody.tags = meta.tags;
-  if (meta.comment !== undefined) upsertBody.comment = meta.comment;
-  let sinkRes;
-  try {
-    sinkRes = await fetch(`${base}/api/link/upsert`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-        // The Sink zone's bot mitigation drops non-browser clients
-        // (default script UAs get 403 on public paths and dropped
-        // connections on API paths); a browser UA keeps this
-        // server-to-server call passing as a normal client.
-        'User-Agent':
-          'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-      },
-      body: JSON.stringify(upsertBody),
-      signal: AbortSignal.timeout(10000),
-    });
-  } catch {
-    return json({ error: 'sink_unreachable' }, 502);
-  }
-  if (!sinkRes.ok) {
-    return json({ error: 'sink_error', status: sinkRes.status }, 502);
-  }
-  let data;
-  try {
-    data = await sinkRes.json();
-  } catch {
-    return json({ error: 'sink_bad_response' }, 502);
-  }
-  if (!data
-  || !data.link
-  || data.link.url !== normalized.url
-  || !data.shortLink) {
-    // The slug was already taken by a different target: never return a
-    // chain that points somewhere else.
-    return json({ error: 'slug_target_mismatch' }, 502);
-  }
-  // Share targets only: remember which Sink short code belongs to this
-  // share, so revoking the share can delete it from Sink. The stored
-  // code is the deterministic slug sent in the upsert request, which
-  // is also the key Sink's delete endpoint takes. Best-effort: a
-  // mapping failure must never fail the shorten itself (the caller
-  // still gets a working link); the row is simply absent, and a later
-  // revoke then leaves that short link for manual cleanup in Sink.
-  // Only existing shares are recorded, so stray /s/ targets never
-  // leave orphan mappings behind. targetKind (migration 0006) records
-  // whether the short link points at the plain share URL or a
-  // with-code URL, so the admin management view can tell them apart.
-  if (normalized.shareSlug) {
-    const shareRow = await getShareRow(db, normalized.shareSlug);
-    if (shareRow) {
-      await recordShareShortlink(db, normalized.shareSlug, slug,
-        normalized.url.includes('?code=') ? 'with_code' : 'plain');
+  const sameTarget = (url) => {
+    if (url === normalized.url) return true;
+    // Index-code target copied via the sibling origin (.com/.cn)
+    // is the same link; Sink may hold either origin.
+    if (!indexEntry) return false;
+    try {
+      return new URL(url).pathname === `/f/${indexEntry.code}`;
+    } catch {
+      return false;
+    }
+  };
+  const attemptUpsert = async (candidate) => {
+    const upsertBody = { url: normalized.url, slug: candidate };
+    if (meta.tags) upsertBody.tags = meta.tags;
+    if (meta.comment !== undefined) upsertBody.comment = meta.comment;
+    let sinkRes;
+    try {
+      sinkRes = await fetch(`${base}/api/link/upsert`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+          // The Sink zone's bot mitigation drops non-browser clients
+          // (default script UAs get 403 on public paths and dropped
+          // connections on API paths); a browser UA keeps this
+          // server-to-server call passing as a normal client.
+          'User-Agent': SINK_BROWSER_UA,
+        },
+        body: JSON.stringify(upsertBody),
+        signal: AbortSignal.timeout(10000),
+      });
+    } catch {
+      return { reason: 'sink_unreachable' };
+    }
+    if (!sinkRes.ok) return { reason: `sink_error_${sinkRes.status}` };
+    let data;
+    try {
+      data = await sinkRes.json();
+    } catch {
+      return { reason: 'sink_bad_response' };
+    }
+    if (!data || !data.link || !data.shortLink) {
+      return { reason: 'sink_bad_response' };
+    }
+    if (!sameTarget(data.link.url)) return { mismatch: true };
+    return { data };
+  };
+  let attempt = await attemptUpsert(slug);
+  if (attempt.mismatch && indexEntry && slug === indexEntry.code) {
+    // The index code is already taken in Sink by a different target
+    // (e.g. a manually created link). Never return a wrong chain:
+    // fall back to code + one extra symbol and record it as this
+    // object's short_slug, so future copies reuse it directly.
+    for (const extra of SINK_ALPHABET) {
+      const candidate = indexEntry.code + extra;
+      attempt = await attemptUpsert(candidate);
+      if (attempt.data) {
+        slug = candidate;
+        await setIndexShortSlug(db, indexEntry.code, candidate);
+        break;
+      }
+      if (!attempt.mismatch) break;
     }
   }
+  if (!attempt.data) {
+    return degraded(attempt.mismatch
+      ? 'slug_target_mismatch' : attempt.reason);
+  }
+  const data = attempt.data;
+  // First success lands in the local cache; repeats are zero-call.
+  await putCachedShortlink(db, slug, normalized.url, data.shortLink);
+  // Share targets only: remember which Sink short code belongs to
+  // this share, so revoking the share can delete it from Sink.
+  // Best-effort (see recordShareShortlink); only existing shares.
+  await recordShare();
   return json({
     shortLink: data.shortLink,
+    longLink: normalized.url,
+    indexCode: indexEntry ? indexEntry.code : null,
     slug,
     target: normalized.url,
     status: data.status || 'ok',
+    cached: false,
   });
 }

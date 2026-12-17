@@ -12,6 +12,10 @@ import {
   sweepExpired,
   takeReservation,
 } from '@/utils/upload-limits';
+import {
+  ensureIndexEntry,
+  removeIndexEntry,
+} from '@/utils/file-index';
 
 export async function onRequestPostCreateMultipart(context) {
   const [bucket, path] = parseBucketPath(context);
@@ -104,6 +108,7 @@ export async function onRequestPostCompleteMultipart(context) {
         });
       }
       await recordUpload(db, path, object.size, identity, Date.now());
+      await ensureIndexEntry(db, path, 'file');
       await sweepExpired(db, bucket, Date.now(), 50);
     }
     return new Response(null, {
@@ -266,6 +271,7 @@ export async function onRequestPut(context) {
       });
     }
     await recordUpload(db, path, obj.size, identity, Date.now());
+    await ensureIndexEntry(db, path, 'file');
     await sweepExpired(db, bucket, Date.now(), 50);
   }
   const { key, size, uploaded } = obj;
@@ -288,5 +294,6 @@ export async function onRequestDelete(context) {
 
   await bucket.delete(path);
   await removeLedgerRow(context.env['DB'] || null, path);
+  await removeIndexEntry(context.env['DB'] || null, path);
   return new Response(null, { status: 204 });
 }

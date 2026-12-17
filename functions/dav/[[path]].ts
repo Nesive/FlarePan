@@ -23,6 +23,13 @@ import {
   removeLedgerRows,
   sweepExpired,
 } from '@/utils/upload-limits';
+import {
+  ensureIndexEntry,
+  moveIndexEntry,
+  moveIndexPrefix,
+  removeIndexEntry,
+  removeIndexPrefix,
+} from '@/utils/file-index';
 import { serveR2Object } from '@/utils/r2serve';
 import { resolveUploadContentType } from '@/utils/media-types';
 import {
@@ -325,6 +332,7 @@ async function handlePut(context, bucket, path, identity) {
       });
     }
     await recordUpload(db, path, obj.size, ledgerIdentity, Date.now());
+    await ensureIndexEntry(db, path, 'file');
     await sweepExpired(db, bucket, Date.now(), 50);
   }
   return new Response(null, { status: existed ? 204 : 201 });
@@ -338,12 +346,14 @@ async function handleDelete(context, bucket, path) {
   if (kind === 'file') {
     await bucket.delete(path);
     await removeLedgerRow(db, path);
+    await removeIndexEntry(db, path);
     return new Response(null, { status: 204 });
   }
   const prefix = `${path}/`;
   const objects = await listAll(bucket, prefix);
   for (const obj of objects) await bucket.delete(obj.key);
   await removeLedgerRows(db, objects.map((obj) => obj.key));
+  await removeIndexPrefix(db, prefix);
   return new Response(null, { status: 204 });
 }
 
@@ -368,6 +378,8 @@ async function handleMkcol(context, bucket, path) {
     return methodNotAllowed();
   }
   await bucket.put(`${path}/_$folder$`, new Uint8Array(0));
+  await ensureIndexEntry(
+    context.env['DB'] || null, `${path}/`, 'folder');
   return new Response(null, { status: 201 });
 }
 
@@ -452,6 +464,13 @@ async function handleMoveCopy(context, bucket, path, isMove, identity) {
         await recordUpload(db, dest, src.size, ledgerIdentity, Date.now());
       }
     }
+    if (db) {
+      if (isMove) {
+        await moveIndexEntry(db, path, dest, 'file');
+      } else {
+        await ensureIndexEntry(db, dest, 'file');
+      }
+    }
     if (isMove) await bucket.delete(path);
   } else {
     const srcPrefix = `${path}/`;
@@ -483,6 +502,14 @@ async function handleMoveCopy(context, bucket, path, isMove, identity) {
           await recordUpload(
             db, destKey, data.size, ledgerIdentity, Date.now());
         }
+      }
+    }
+    if (db) {
+      if (isMove) {
+        await moveIndexPrefix(
+          db, srcPrefix, destPrefix, objects.map((o) => o.key));
+      } else {
+        await ensureIndexEntry(db, destPrefix, 'folder');
       }
     }
     if (isMove) {

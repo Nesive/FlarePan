@@ -252,3 +252,12 @@ button {
     background-position: -200% 0;
   }
 }
+
+/* Logo 回首页（2026-12-17）：悬停提示走 title，键盘焦点可见 */
+.app-title-container { text-decoration: none; cursor: pointer; }
+.app-title-container:hover { opacity: 0.85; }
+.app-title-container:focus-visible {
+  outline: 2px solid rgb(57, 144, 155);
+  outline-offset: 3px;
+  border-radius: 8px;
+}

@@ -1,4 +1,5 @@
 import { notFound, parseBucketPath } from '@/utils/bucket';
+import { resolveAlias } from '@/utils/file-index';
 import { isFolderMarker } from '@/utils/folder-marker';
 import { serveR2Object } from '@/utils/r2serve';
 import {
@@ -40,6 +41,25 @@ async function handle(context) {
   }
 
   const isThumbnail = path.startsWith('_$flaredrive$/thumbnails/');
+  // Index-code alias fallback: a pre-index long link (or an old Sink
+  // short link pointing at one) names the object's previous path.
+  // When the object itself is gone but an alias exists, redirect to
+  // the stable /f/<code> link, which resolves the current path.
+  // Protection is enforced at the destination, as for any link.
+  if (!isThumbnail && !(await bucket.head(path))) {
+    const entry = await resolveAlias(db, path);
+    if (entry) {
+      const u = new URL(context.request.url);
+      return new Response(null, {
+        status: 302,
+        headers: {
+          Location: `${u.origin}/f/${entry.code}`,
+          'Cache-Control': 'no-store',
+        },
+      });
+    }
+    return notFound();
+  }
   if (!isThumbnail) {
     const config = await getProtectionConfig(db);
     if (config.corrupted) return configCorruptResponse();

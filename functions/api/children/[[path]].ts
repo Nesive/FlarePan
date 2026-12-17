@@ -14,6 +14,7 @@ import {
   shareGrantCovers,
   verifyShareGrant,
 } from '@/utils/read-auth';
+import { resolveAlias } from '@/utils/file-index';
 
 export async function onRequestGet(context) {
   try {
@@ -154,7 +155,16 @@ export async function onRequestGet(context) {
     if (!path)
       folders = folders.filter((folder) => folder !== '_$flaredrive$/');
 
-    return new Response(JSON.stringify({ value: objKeys, folders }), {
+    // Renamed-folder alias: an old /?p=<old prefix> link lists
+    // nothing; tell the UI where the folder lives now so it can
+    // jump there instead of showing an empty folder.
+    let aliasPrefix = null;
+    if (prefix && !objKeys.length && !folders.length) {
+      const entry = await resolveAlias(db, prefix);
+      if (entry && entry.kind === 'folder') aliasPrefix = entry.key;
+    }
+    return new Response(
+      JSON.stringify({ value: objKeys, folders, aliasPrefix }), {
       headers: { 'Content-Type': 'application/json' },
     });
   } catch (e) {
