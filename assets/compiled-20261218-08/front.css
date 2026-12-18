@@ -1,0 +1,2190 @@
+/* App.vue */
+
+.main {
+  display: flex;
+  height: 100%;
+  /* 背景图平均色：图未到之前不白，与图衔接自然。 */
+  background-color: #b2bdbe;
+  /* background-image: url(/assets/bg-light.webp); */
+  background-size: cover;
+  background-position: center;
+  overflow-y: auto;
+  /* 到顶下拉不链到文档：否则 iOS Safari 会触发原生下拉刷新整页重载，
+     重载时工具栏展开（短视口）定下的布局在工具栏收起后不更新，
+     标题栏错位、底部留白，且只有重新访问才能复原。 */
+  overscroll-behavior: none;
+  flex-direction: column;
+  /* 音频条出现/消失时 padding 渐变，内容不跳。 */
+  transition: padding-bottom 0.25s ease;
+}
+
+/* 应用内下拉刷新指示器：平时高度为 0 不占位；列表到顶下拉时高度
+   跟手增长（松开后 0.2s 收回），刷新中固定 48px 转圈。拉动时
+   transition 关掉才跟手，收回/刷新态才有过渡。 */
+.ptr-indicator {
+  flex: none;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: #5a6b6e;
+  font-size: 14px;
+  transition: height 0.2s ease;
+}
+.ptr-indicator.ptr-pulling {
+  transition: none;
+}
+/* 指示器文案套白色小 pill：背景图再花也能读；星际深色主题下同样可读。 */
+.ptr-text {
+  background: rgba(255, 255, 255, 0.8);
+  padding: 3px 12px;
+  border-radius: 999px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+}
+.ptr-spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid rgba(0, 0, 0, 0.15);
+  border-top-color: #00bcd4;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.8);
+  animation: ptr-spin 0.8s linear infinite;
+}
+@keyframes ptr-spin {
+to { transform: rotate(360deg);
+}
+}
+.app-bar {
+  z-index: 2;
+  position: sticky;
+  top: 0;
+  padding: 8px;
+  background-color: white;
+  display: flex;
+}
+@media (max-width: 400px) {
+.menu-button {
+    margin: 0;
+    padding: 0;
+}
+button.circle {
+    padding: 0 8px;
+}
+.menu-button-text {
+    display: none !important;
+}
+}
+@media (max-width: 340px) {
+.app-title-container {
+    display: none !important;
+}
+}
+.menu-button {
+  display: flex;
+  position: relative;
+  margin-left: 10px;
+  padding: 0 10px;
+}
+.file-list-container {
+  margin: 20px auto;
+  padding: 10px;
+  width: 60%;
+  max-width: 95%;
+  background: rgba(255, 255, 255, 0.5);
+  backdrop-filter: blur(10px);
+  border-radius: 12px;
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+  transition: width 0.3s ease;
+}
+@media (max-width: 1280px) {
+.file-list-container {
+    width: 768px;
+    padding: 10px;
+}
+}
+.menu-button>button {
+  transition: background-color 0.2s ease;
+}
+.menu-button>button:hover {
+  background-color: rgb(212, 212, 212);
+}
+.menu {
+  position: absolute;
+  top: 100%;
+  right: 0;
+}
+
+/* 分享输码区：与文件列表同款半透明面板 + 青色点缀 */
+.share-gate {
+  margin: 40px auto;
+  padding: 28px 24px;
+  width: 360px;
+  max-width: calc(100% - 32px);
+  text-align: center;
+  background: rgba(255, 255, 255, 0.5);
+  backdrop-filter: blur(10px);
+  border-radius: 12px;
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+}
+.share-gate-icon {
+  display: block;
+  margin: 0 auto 4px;
+}
+.share-gate-title {
+  font-size: 20px;
+  margin-bottom: 6px;
+}
+.share-gate-sub {
+  font-size: 14px;
+  color: #555;
+  margin-bottom: 20px;
+}
+.share-code-input {
+  width: 220px;
+  max-width: 100%;
+  padding: 12px 16px;
+  font-size: 20px;
+  letter-spacing: 0.3em;
+  text-indent: 0.3em;
+  text-align: center;
+  border: 1.5px solid rgba(57, 144, 155, 0.4);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.75);
+  outline: none;
+}
+.share-code-input:focus {
+  border-color: rgb(57, 144, 155);
+  box-shadow: 0 0 0 3px rgba(57, 144, 155, 0.18);
+}
+.share-enter-btn {
+  margin-top: 16px;
+  padding: 10px 48px;
+  font-size: 16px;
+  color: #fff;
+  /* 白字对比度：rgb(57,144,155) 仅 3.73:1 不达 AA，深一档 4.79:1。 */
+  background: #2c7d86;
+  border-radius: 50px;
+  box-shadow: 2px 4px 6px rgba(0, 0, 0, 0.2);
+}
+.share-gate-error {
+  margin-top: 14px;
+  color: #c00;
+  font-size: 14px;
+}
+.share-gate-wait {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 18px 0 6px;
+  font-size: 15px;
+  color: #555;
+}
+.share-spinner {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid rgba(57, 144, 155, 0.25);
+  border-top-color: rgb(57, 144, 155);
+  animation: share-spin 0.8s linear infinite;
+}
+@keyframes share-spin {
+to {
+    transform: rotate(360deg);
+}
+}
+
+/* 音频点播提示框：与分享输码区同款半透明面板 + 青色点缀 */
+.audio-prompt {
+  padding: 12px 16px 16px;
+  width: 340px;
+  max-width: calc(100vw - 48px);
+  text-align: center;
+}
+.audio-prompt-title {
+  font-size: 18px;
+  margin-bottom: 8px;
+}
+.audio-prompt-name {
+  font-size: 14px;
+  color: #555;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-bottom: 12px;
+}
+.audio-prompt-text {
+  font-size: 15px;
+  margin-bottom: 18px;
+}
+.audio-prompt-btns {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.audio-prompt-btns button {
+  padding: 9px 18px;
+  font-size: 14px;
+  border-radius: 50px;
+  border: 1.5px solid rgba(37, 107, 115, 0.45);
+  background: rgba(255, 255, 255, 0.75);
+  color: #256b73;
+  cursor: pointer;
+}
+.audio-prompt-btns button.audio-prompt-primary {
+  background: rgb(57, 144, 155);
+  color: #fff;
+  border-color: rgb(57, 144, 155);
+}
+
+/* 自定义状态提示（替代原生 title）：fixed 浮层，标题“显示名 · 状态”
+   + 说明行；桌面悬停、手机长按显示。深色卡片两套皮肤通用；
+   pointer-events:none，不挡住下面的点击。 */
+.mount-tip {
+  position: fixed;
+  z-index: 10002;
+  max-width: 280px;
+  background: #24292f;
+  color: #fff;
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.6;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+  pointer-events: none;
+}
+.mount-tip-title {
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.mount-tip-detail {
+  color: #c9d1d9;
+  font-size: 12px;
+  margin-top: 2px;
+  white-space: pre-line;
+}
+
+/* 空态插画：内联 SVG，敞开的文件夹 + 漂浮的星点 + 虚线轨道；
+   颜色走 currentColor，原始皮肤用青色点缀，星际皮肤用荧光绿
+   （见 skin-starship.css）。手机下按视口缩放，不溢出、不变形。 */
+.empty-state-art {
+  display: block;
+  margin: 12px auto 6px;
+  width: 132px;
+  max-width: 68vw;
+  height: auto;
+  color: #39909b;
+}
+.empty-state-sub {
+  margin-top: 6px;
+  font-size: 13px;
+  opacity: 0.65;
+}
+.empty-state-text {
+  font-size: 16px;
+}
+
+/* 管理员登录弹窗：与分享输码区同款半透明面板 + 青色点缀。
+   容器本身由 Dialog 提供（浅色白底）；星空主题下的容器与本块
+   各元素的深色形态见 assets/skin-starship.css。 */
+.login-modal {
+  padding: 12px 16px 16px;
+  width: 340px;
+  max-width: calc(100vw - 48px);
+  text-align: center;
+}
+.login-modal-title {
+  font-size: 18px;
+  margin-bottom: 6px;
+}
+.login-modal-sub {
+  font-size: 14px;
+  color: #555;
+  margin-bottom: 18px;
+}
+.login-field {
+  display: block;
+  text-align: left;
+  font-size: 14px;
+  margin-bottom: 12px;
+}
+.login-field span {
+  display: block;
+  margin-bottom: 4px;
+}
+.login-field input {
+  display: block;
+  width: 100%;
+  padding: 10px 12px;
+  /* iOS Safari：输入框字号 < 16px 时点按会整页放大，写死 16px 防放大。 */
+  font-size: 16px;
+  border: 1.5px solid rgba(57, 144, 155, 0.4);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.75);
+  outline: none;
+}
+.login-field input:focus {
+  border-color: rgb(57, 144, 155);
+  box-shadow: 0 0 0 3px rgba(57, 144, 155, 0.18);
+}
+.login-field input:disabled {
+  opacity: 0.6;
+}
+.login-modal-error {
+  margin: 0 0 12px;
+  color: #c00;
+  font-size: 14px;
+}
+.login-modal-primary {
+  width: 100%;
+  padding: 10px 24px;
+  font-size: 15px;
+  color: #fff;
+  background: rgb(57, 144, 155);
+  border: 0;
+  border-radius: 50px;
+  box-shadow: 2px 4px 6px rgba(0, 0, 0, 0.2);
+  cursor: pointer;
+}
+.login-modal-primary:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.login-modal-cancel {
+  margin-top: 10px;
+  padding: 9px 18px;
+  font-size: 14px;
+  border-radius: 50px;
+  border: 1.5px solid rgba(57, 144, 155, 0.4);
+  background: rgba(255, 255, 255, 0.75);
+  color: rgb(57, 144, 155);
+  cursor: pointer;
+}
+.login-modal-cancel:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.login-modal-hint {
+  margin-top: 14px;
+  font-size: 12px;
+  color: #5f6b72;
+}
+
+/* voyager-retry 此前只有 starship 样式、original 是裸按钮；
+   补青绿描边基样式（手动复制关闭/重试/登录后查看等共用）。 */
+.voyager-retry {
+  border: 1.5px solid rgba(37, 107, 115, 0.45);
+  background: rgba(255, 255, 255, 0.8);
+  color: #256b73;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  min-height: 40px;
+}
+.voyager-retry:hover { background: rgba(57, 144, 155, 0.14);
+}
+.contextmenu-head {
+  min-height: 50px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 10px;
+  background: rgba(57, 144, 155, 0.10);
+  border: 1px solid rgba(57, 144, 155, 0.28);
+  margin: 0 0 10px 0;
+  border-radius: 12px;
+  color: #173f45;
+  box-sizing: border-box;
+}
+.manual-copy-hint {
+  margin-top: 8px;
+  font-size: 12px;
+  color: #5f6b72;
+}
+
+/* 手动复制兜底框里的只读输入框：整段地址可点选/长按复制。 */
+.manual-copy-input {
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 10px;
+  padding: 10px 12px;
+  font-size: 14px;
+  color: #222;
+  background: #f6f6f6;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+}
+
+/* ---- WebDAV 挂载（v1 只读）---- */
+
+/* 位置标签栏（IA）：[我的网盘] [挂载…] [+] [管理]。
+   标签区横向滚动，管理按钮固定在右、永不滚走；
+   后面还有标签时右缘 32px 渐隐（.has-more，见 updatePlacesFade）。 */
+.places {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 2px 4px;
+}
+.places-scroll {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.places-scroll::-webkit-scrollbar {
+  display: none;
+}
+.places-scroll.has-more {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent 100%);
+  mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent 100%);
+}
+.chip {
+  flex: 0 0 auto;
+  /* 液态玻璃（透明，无主题色）：半透明渐变底 + 磨砂 + 顶边高光 + 柔和外阴影。 */
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0.07));
+  -webkit-backdrop-filter: blur(14px) saturate(1.5);
+  backdrop-filter: blur(14px) saturate(1.5);
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  box-shadow: 0 4px 16px rgba(15, 40, 55, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.75), inset 0 -1px 0 rgba(15, 40, 55, 0.05);
+  color: #24292f;
+  border-radius: 999px;
+  padding: 7px 14px;
+  font-size: 14px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  transition: transform 0.15s ease, box-shadow 0.2s ease, background 0.2s ease;
+}
+.chip:hover {
+  transform: translateY(-1px);
+}
+.chip:active {
+  transform: translateY(0) scale(0.98);
+}
+.chip.on {
+  /* 选中态：同一片玻璃更亮、高光更亮、文字加粗；不填任何主题色、不带光晕。 */
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0.18));
+  border-color: rgba(255, 255, 255, 0.8);
+  box-shadow: 0 6px 20px rgba(15, 40, 55, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.95), inset 0 -1px 0 rgba(15, 40, 55, 0.06);
+  color: #24292f;
+  font-weight: 600;
+}
+.chip.add {
+  border-style: dashed;
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+  color: #656d76;
+}
+.chip.manage {
+  flex: 0 0 auto;
+  border: 0;
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+  color: #656d76;
+  font-size: 13px;
+}
+
+/* 列表头就是排序控件（IA）：名称 / 大小 / 修改时间，点按循环升/降序。 */
+.listhead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 2px;
+  border-bottom: 1px solid #eaeef2;
+  font-size: 13px;
+  color: #656d76;
+}
+.listhead button {
+  border: 0;
+  background: transparent;
+  font-size: 13px;
+  color: #656d76;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+}
+.listhead button:hover {
+  background: #eaeef2;
+  color: #24292f;
+}
+.listhead button.on {
+  color: #24292f;
+  font-weight: 700;
+}
+.listhead button.on .arr {
+  color: rgb(57, 144, 155);
+}
+.lh-name {
+  flex: 1;
+  text-align: left;
+}
+.lh-size, .lh-date {
+  flex: 0 0 auto;
+  justify-content: flex-end;
+}
+@media (max-width: 480px) {
+.places {
+    padding: 6px 0 4px;
+}
+.chip {
+    padding: 6px 10px;
+    font-size: 13px;
+}
+.listhead {
+    gap: 4px;
+}
+.listhead button {
+    padding: 2px 4px;
+}
+}
+
+/* 挂载状态点（位置标签与管理抽屉共用）。 */
+.loc-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #8b949e;
+}
+.loc-dot-ok {
+  background: #3fb950;
+  box-shadow: 0 0 6px #3fb950;
+  /* 在线绿点自身闪烁（透明度明暗，无扩散环；IA 决定）。 */
+  animation: dot-blink 1.6s ease-in-out infinite;
+}
+/* 断连 = 灰色实点、不闪烁（IA 决定；原红色已按此条改灰）。 */
+.loc-dot-bad {
+  background: #8b949e;
+  box-shadow: none;
+}
+
+/* 绿点自身闪烁：只有小点本身的透明度明暗，没有扩散环。 */
+@keyframes dot-blink {
+0%, 100% { opacity: 1;
+}
+50% { opacity: 0.35;
+}
+}
+/* 星际皮肤舰体状态点：在线同样绿点自身闪烁，断连灰点静止。 */
+html[data-skin="starship"] .ship .dot:not(.dot-bad) {
+  animation: dot-blink 1.6s ease-in-out infinite;
+}
+
+/* 状态芯片失败灰点（星际皮肤 .dot 本身是绿色；断连按 IA 决定改灰）。 */
+.dot-bad {
+  background: #8b949e !important;
+  box-shadow: none !important;
+  animation: none !important;
+}
+
+/* 文件行来源角标。 */
+.dav-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 7px;
+  font-size: 11px;
+  line-height: 16px;
+  color: #0969da;
+  background: rgba(9, 105, 218, 0.1);
+  border: 1px solid rgba(9, 105, 218, 0.3);
+  border-radius: 999px;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+/* 挂载内新建入口（二阶段）：列表头右端液态玻璃「＋ 新建」钮，
+   点开是玻璃下拉菜单（上传文件 / 新建文件夹）。只在挂载内渲染；
+   桌面与手机同一套交互（手机上只剩 ＋ 圆钮）。 */
+.create-wrap {
+  position: relative;
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+.create-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  border-radius: 999px;
+  padding: 6px 13px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #24292f;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0.07));
+  -webkit-backdrop-filter: blur(14px) saturate(1.5);
+  backdrop-filter: blur(14px) saturate(1.5);
+  box-shadow: 0 4px 16px rgba(15, 40, 55, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.75), inset 0 -1px 0 rgba(15, 40, 55, 0.05);
+  transition: transform 0.15s ease, box-shadow 0.2s ease, background 0.2s ease;
+}
+.create-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 20px rgba(15, 40, 55, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.95), inset 0 -1px 0 rgba(15, 40, 55, 0.06);
+}
+.create-btn:active {
+  transform: translateY(0) scale(0.98);
+}
+.create-btn .plus {
+  display: inline-flex;
+  transition: transform 0.25s ease;
+  color: rgb(57, 144, 155);
+}
+.create-btn.open .plus {
+  transform: rotate(45deg);
+}
+.create-btn.open {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0.18));
+  border-color: rgba(255, 255, 255, 0.8);
+}
+.create-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  min-width: 208px;
+  z-index: 50;
+  border-radius: 14px;
+  padding: 6px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.78));
+  -webkit-backdrop-filter: blur(18px) saturate(1.5);
+  backdrop-filter: blur(18px) saturate(1.5);
+  box-shadow: 0 12px 32px rgba(15, 40, 55, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  opacity: 0;
+  transform: translateY(-4px) scale(0.98);
+  pointer-events: none;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+.create-menu.open {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+.create-menu button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  padding: 9px 10px;
+  border-radius: 9px;
+  font-size: 14px;
+  color: #24292f;
+}
+.create-menu button:hover {
+  background: rgba(57, 144, 155, 0.10);
+}
+.create-menu button svg {
+  flex: 0 0 auto;
+  color: rgb(57, 144, 155);
+  align-self: flex-start;
+  margin-top: 2px;
+}
+.create-menu .mi-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.create-menu .mi-label {
+  font-size: 14px;
+  color: #24292f;
+}
+.create-menu .hint {
+  display: block;
+  font-size: 11px;
+  color: #8b949e;
+  margin-top: 1px;
+}
+/* 拖拽悬停遮罩：松手上传到当前文件夹。 */
+.mount-drop-mask {
+  margin: 10px 16px;
+  padding: 22px 12px;
+  text-align: center;
+  font-size: 15px;
+  color: rgb(57, 144, 155);
+  background: rgba(57, 144, 155, 0.08);
+  border: 2px dashed rgba(57, 144, 155, 0.5);
+  border-radius: 12px;
+}
+/* 上传队列面板：固定底部，音频播放条上方。 */
+.mount-upload-panel {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(860px, 94vw);
+  z-index: 95;
+  background: #fff;
+  border: 1px solid rgba(57, 144, 155, 0.3);
+  border-bottom: 0;
+  border-radius: 12px 12px 0 0;
+  box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.12);
+  color: #24292f;
+  font-size: 13px;
+}
+.mount-upload-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+  font-weight: 600;
+}
+.mount-upload-hide {
+  border: 0;
+  background: transparent;
+  color: #656d76;
+  cursor: pointer;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.mount-upload-list {
+  list-style: none;
+  margin: 0;
+  padding: 4px 12px 8px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+.mount-upload-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+}
+.mount-upload-name {
+  flex: 0 1 180px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mount-upload-bar {
+  flex: 1;
+  height: 6px;
+  background: rgba(0, 0, 0, 0.08);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.mount-upload-bar span {
+  display: block;
+  height: 100%;
+  background: rgb(57, 144, 155);
+  border-radius: 999px;
+}
+.mount-upload-state {
+  flex: 0 0 auto;
+  color: #57606a;
+  max-width: 220px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mount-upload-retry,
+.mount-upload-cancel {
+  flex: 0 0 auto;
+  border: 1px solid #d0d7de;
+  background: #fff;
+  border-radius: 8px;
+  padding: 4px 10px;
+  font-size: 12px;
+  cursor: pointer;
+  color: #24292f;
+}
+/* 写操作 Dialog：与挂载抽屉同宽。 */
+.dav-write-dialog {
+  width: 460px;
+  max-width: calc(100vw - 48px);
+  padding: 12px 16px 16px;
+}
+.dav-delete-text {
+  font-size: 14px;
+  line-height: 1.7;
+  color: #24292f;
+  margin-bottom: 12px;
+}
+.dav-danger-text {
+  color: #cf222e !important;
+}
+.dav-danger-btn {
+  background: #cf222e !important;
+  border-color: #cf222e !important;
+}
+@media (max-width: 400px) {
+  /* 手机上新建钮只剩 ＋ 圆钮，文字收起。 */
+.create-btn .lbl {
+    display: none;
+}
+.create-btn {
+    padding: 6px 9px;
+}
+.mount-upload-name {
+    flex-basis: 110px;
+}
+.mount-upload-state {
+    max-width: 120px;
+}
+}
+
+/* 挂载抽屉通用。 */
+.dav-manager,
+.dav-add,
+.dav-share {
+  width: 460px;
+  max-width: calc(100vw - 48px);
+  padding: 12px 16px 16px;
+}
+.dav-modal-title {
+  font-size: 18px;
+  font-weight: 600;
+  margin-bottom: 12px;
+}
+.dav-privacy {
+  margin-top: 14px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #5f6b72;
+}
+.dav-empty {
+  text-align: center;
+  padding: 18px 0 6px;
+}
+.dav-empty-sub {
+  font-size: 13px;
+  color: #5f6b72;
+  margin: 8px 0 16px;
+}
+.dav-mount-list {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+}
+.dav-mount-row {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 12px 4px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+  flex-wrap: wrap;
+}
+.dav-mount-row .loc-dot {
+  margin-top: 6px;
+}
+.dav-mount-info {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.dav-mount-name {
+  font-size: 15px;
+  font-weight: 600;
+}
+.dav-mount-url {
+  font-size: 12px;
+  color: #666;
+  word-break: break-all;
+}
+.dav-mount-status {
+  font-size: 12px;
+  color: #888;
+  margin-top: 2px;
+}
+.dav-mount-test {
+  font-size: 12px;
+  color: #0969da;
+  margin-top: 2px;
+}
+.dav-mount-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.dav-mount-actions button {
+  padding: 5px 10px;
+  font-size: 13px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(57, 144, 155, 0.4);
+  background: rgba(255, 255, 255, 0.75);
+  color: rgb(57, 144, 155);
+  cursor: pointer;
+}
+.dav-mount-actions button.dav-danger {
+  color: #c00;
+  border-color: rgba(204, 0, 0, 0.4);
+}
+
+/* 添加挂载：扫码 / 手动分段。 */
+.dav-tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.dav-tabs button {
+  flex: 1;
+  padding: 9px 0;
+  font-size: 14px;
+  border-radius: 10px;
+  border: 1.5px solid rgba(57, 144, 155, 0.4);
+  background: rgba(255, 255, 255, 0.75);
+  color: rgb(57, 144, 155);
+  cursor: pointer;
+}
+.dav-tabs button.on {
+  background: rgb(57, 144, 155);
+  color: #fff;
+  border-color: rgb(57, 144, 155);
+}
+.dav-scan-hint {
+  font-size: 13px;
+  color: #555;
+  margin-bottom: 12px;
+  line-height: 1.6;
+}
+/* 猫头鹰二维码警告：码里密码是加密串、登不上，引导去手动添加。 */
+.dav-owl-warn-text {
+  margin: 8px 0 12px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: #b3541e;
+}
+.dav-scan-btns {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.dav-scan-box {
+  margin-bottom: 12px;
+}
+.dav-scan-box #dav-scan-reader {
+  width: 100%;
+  border-radius: 12px;
+  overflow: hidden;
+}
+.dav-scan-box #dav-scan-reader video {
+  width: 100% !important;
+}
+.dav-paste {
+  display: block;
+  width: 100%;
+  min-height: 64px;
+  padding: 10px 12px;
+  font-size: 14px;
+  border: 1.5px solid rgba(57, 144, 155, 0.4);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.75);
+  outline: none;
+  resize: vertical;
+}
+.dav-parsed {
+  margin-top: 14px;
+  padding: 12px;
+  border: 1px solid rgba(57, 144, 155, 0.4);
+  border-radius: 12px;
+  background: rgba(57, 144, 155, 0.06);
+}
+.dav-parsed-ok {
+  font-size: 15px;
+  font-weight: 600;
+  color: #0a7a6e;
+  margin-bottom: 10px;
+}
+.dav-parsed-src {
+  font-size: 12px;
+  font-weight: 400;
+  color: #888;
+}
+.dav-parsed-row {
+  display: flex;
+  gap: 8px;
+  font-size: 14px;
+  margin-bottom: 8px;
+}
+.dav-parsed-row span {
+  flex: none;
+  color: #666;
+  width: 52px;
+}
+.dav-parsed-row b {
+  font-weight: 500;
+  word-break: break-all;
+}
+.dav-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  margin-bottom: 10px;
+  cursor: pointer;
+}
+.dav-mode {
+  font-size: 14px;
+  margin-bottom: 12px;
+  line-height: 2;
+}
+.dav-mode label {
+  margin-right: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.dav-form-btns {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  margin-top: 4px;
+  flex-wrap: wrap;
+}
+.dav-test-ok {
+  margin: 0 0 12px;
+  color: #0a7a6e;
+  font-size: 14px;
+}
+/* .login-field span 的 display:block 会盖掉 flex，这里用更高特异性写回。 */
+.login-field span.dav-pass-wrap {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 0;
+}
+.login-field .dav-pass-wrap input {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.dav-eye {
+  flex: none;
+  padding: 6px 10px;
+  font-size: 13px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(57, 144, 155, 0.4);
+  background: rgba(255, 255, 255, 0.75);
+  color: rgb(57, 144, 155);
+  cursor: pointer;
+}
+
+/* 分享二维码。 */
+.dav-share-name {
+  font-size: 13px;
+  color: #666;
+  margin-bottom: 10px;
+  word-break: break-all;
+}
+.dav-qr-box {
+  display: flex;
+  justify-content: center;
+  padding: 16px;
+  background: #fff;
+  border-radius: 12px;
+  margin: 12px 0;
+}
+.dav-qr-box img,
+.dav-qr-box canvas {
+  display: block;
+}
+.dav-share-warn {
+  font-size: 13px;
+  color: #b45309;
+  line-height: 1.6;
+  margin-bottom: 12px;
+}
+.dav-share-err {
+  font-size: 13px;
+  color: #dc2626;
+  line-height: 1.6;
+  margin-bottom: 12px;
+}
+.dav-share-cleared {
+  font-size: 14px;
+  line-height: 1.6;
+  padding: 12px 0;
+}
+@media (max-width: 480px) {
+.main { --ap-reserve: calc(122px + env(safe-area-inset-bottom, 0px));
+}
+}
+
+/* AudioPlayer.vue */
+
+.audio-player {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 100;
+  font-family: 'ZhuZiAWan', -apple-system, BlinkMacSystemFont, 'Segoe UI Adjusted',
+    'Segoe UI', 'Liberation Sans', sans-serif;
+}
+.ap-list {
+  max-height: 40vh;
+  overflow-y: auto;
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(10px);
+  border-top: 1px solid rgba(57, 144, 155, 0.25);
+  box-shadow: 0 -2px 12px rgba(0, 0, 0, 0.08);
+}
+.ap-list-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  cursor: pointer;
+  font-size: 14px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+}
+.ap-list-item.active {
+  color: rgb(57, 144, 155);
+  font-weight: 600;
+}
+.ap-list-state {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.ap-list-state svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+}
+.ap-eq rect {
+  transform-origin: center bottom;
+  animation: ap-eq-bounce 0.9s ease-in-out infinite;
+}
+.ap-eq rect:nth-child(2) { animation-delay: 0.18s;
+}
+.ap-eq rect:nth-child(3) { animation-delay: 0.36s;
+}
+@keyframes ap-eq-bounce {
+0%, 100% { transform: scaleY(0.55);
+}
+50% { transform: scaleY(1);
+}
+}
+@media (prefers-reduced-motion: reduce) {
+.ap-eq rect { animation: none;
+}
+}
+.ap-list-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ap-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 64px;
+  box-sizing: border-box;
+  padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px));
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(10px);
+  border-top: 1px solid rgba(57, 144, 155, 0.3);
+  box-shadow: 0 -2px 12px rgba(0, 0, 0, 0.1);
+}
+
+/* 控制键成套：同圆角语言的扁平 SVG（currentColor 随皮肤变色），
+   热区 40px、播放键 48px，图标光学居中。 */
+.ap-btn {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: rgba(57, 144, 155, 0.12);
+  color: #2c7d86;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.15s ease, transform 0.12s ease, opacity 0.15s ease;
+}
+.ap-btn svg {
+  width: 21px;
+  height: 21px;
+  display: block;
+  pointer-events: none;
+}
+.ap-btn:hover:not(:disabled) {
+  background: rgba(57, 144, 155, 0.22);
+}
+.ap-btn:active:not(:disabled) {
+  transform: scale(0.92);
+}
+.ap-btn:focus-visible {
+  outline: 2px solid rgb(57, 144, 155);
+  outline-offset: 2px;
+}
+.ap-btn:disabled {
+  opacity: 0.32;
+  cursor: default;
+}
+.ap-play {
+  width: 48px;
+  height: 48px;
+  background: linear-gradient(145deg, #3a9aa6, #2c7d86);
+  color: #fff;
+  box-shadow: 0 4px 14px rgba(44, 125, 134, 0.35);
+}
+.ap-play svg {
+  width: 25px;
+  height: 25px;
+}
+
+/* 播放三角光学右移 1px，视觉居中。 */
+.ap-play .ap-play-tri {
+  transform: translateX(1.5px);
+}
+.ap-play:hover:not(:disabled) {
+  background: linear-gradient(145deg, #43a8b5, #327f89);
+}
+.ap-btn-plain {
+  background: transparent;
+  color: #3d5a5e;
+}
+.ap-btn-plain svg {
+  width: 20px;
+  height: 20px;
+}
+.ap-track {
+  flex: none;
+  min-width: 0;
+  max-width: 32%;
+  cursor: pointer;
+}
+.ap-name {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 14px;
+}
+.ap-count {
+  font-size: 12px;
+  color: #5f6b72;
+}
+.ap-time {
+  flex: none;
+  font-size: 12px;
+  color: #666;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 自定义轨道/滑块（与 starship 同构）：iOS 不再是巨大白药丸，
+   已播段青绿填充（--ap-fill 由组件按进度/音量写入）。 */
+.ap-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, rgb(57, 144, 155) var(--ap-fill, 0%),
+    rgba(57, 144, 155, 0.18) var(--ap-fill, 0%));
+  outline: none;
+  cursor: pointer;
+}
+.ap-range::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 3px;
+  background: transparent;
+}
+.ap-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: #fff;
+  border: 2px solid rgb(57, 144, 155);
+  box-shadow: 0 1px 5px rgba(44, 125, 134, 0.4);
+  cursor: pointer;
+}
+.ap-range::-moz-range-track {
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(57, 144, 155, 0.18);
+}
+.ap-range::-moz-range-progress {
+  height: 6px;
+  border-radius: 3px;
+  background: rgb(57, 144, 155);
+}
+.ap-range::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fff;
+  border: 2px solid rgb(57, 144, 155);
+  box-shadow: 0 1px 5px rgba(44, 125, 134, 0.4);
+  cursor: pointer;
+}
+.ap-range:focus-visible {
+  outline: 2px solid rgb(57, 144, 155);
+  outline-offset: 4px;
+}
+.ap-progress {
+  flex: 1;
+  min-width: 60px;
+}
+.ap-volume {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: #2c7d86;
+}
+.ap-vol-icon {
+  width: 19px;
+  height: 19px;
+  display: block;
+  flex: none;
+}
+.ap-volume-range {
+  width: 80px;
+}
+@media (max-width: 480px) {
+.ap-volume,
+  .ap-time,
+  .ap-vu {
+    display: none;
+}
+
+  /* 手机双行：上行曲名 + 列表/关闭，下行控制键 + 进度条，
+     单行塞不下会把关闭键挤出屏幕（旧版实证）。 */
+.ap-bar,
+  html[data-skin="starship"] .ap-bar {
+    display: grid;
+    grid-template-columns: 40px 48px 40px 1fr 40px 40px;
+    grid-template-areas:
+      "track track track track list close"
+      "prev play next progress progress progress";
+    column-gap: 5px;
+    row-gap: 2px;
+    padding-left: 8px;
+    padding-right: 8px;
+}
+.ap-track {
+    grid-area: track;
+    max-width: none;
+    align-self: center;
+    padding-left: 4px;
+}
+.ap-name {
+    display: inline;
+    font-size: 13.5px;
+}
+.ap-count {
+    margin-left: 8px;
+    white-space: nowrap;
+}
+.ap-list-btn { grid-area: list;
+}
+.ap-close-btn { grid-area: close;
+}
+.ap-prev { grid-area: prev;
+}
+.ap-play { grid-area: play;
+}
+.ap-next { grid-area: next;
+}
+.ap-progress {
+    grid-area: progress;
+    align-self: center;
+    min-width: 0;
+    margin: 0 6px;
+}
+}
+
+/* Dialog.vue */
+
+/* 弹窗本体双皮肤：original 白/液态玻璃，starship 深空玻璃+辉光
+   （starship 容器色在 skin-starship.css，此处只补遮罩与入场）。
+   容器内文字颜色必须随皮肤走，组件不得写死另一皮肤的色值。 */
+.dialog-mask {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 9998;
+  background-color: rgba(18, 38, 44, 0.45);
+  -webkit-backdrop-filter: blur(6px) saturate(1.2);
+  backdrop-filter: blur(6px) saturate(1.2);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 16px;
+  box-sizing: border-box;
+}
+.dialog-container {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.96), rgba(238, 247, 247, 0.94));
+  border: 1px solid rgba(57, 144, 155, 0.25);
+  border-radius: 20px;
+  box-shadow: 0 24px 56px rgba(18, 60, 68, 0.30), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  color: #173f45;
+  overflow: hidden;
+  padding: 10px;
+  max-width: 100%;
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  animation: dialog-spring 0.5s cubic-bezier(0.22, 1.45, 0.36, 1) both;
+}
+@keyframes dialog-spring {
+0% { opacity: 0; transform: translateY(20px) scale(0.94);
+}
+55% { opacity: 1; transform: translateY(-4px) scale(1.015);
+}
+100% { opacity: 1; transform: translateY(0) scale(1);
+}
+}
+html[data-skin="starship"] .dialog-mask {
+  background-color: rgba(2, 1, 12, 0.62);
+}
+@media (prefers-reduced-motion: reduce) {
+.dialog-container { animation: none;
+}
+}
+
+/* Footer.vue */
+
+.footer[data-v-footer] {
+  margin-top: 30px;
+  text-align: center;
+  padding: 20px;
+  background-color: transparent;
+  font-size: 16px;
+  border-radius: 0;
+  color: #3f4750;
+  text-shadow: 0 1px 2px rgba(255,255,255,0.85), 0 0 12px rgba(255,255,255,0.7);
+}
+
+/* ImagePreview.vue */
+
+.image-preview {
+  position: fixed;
+  inset: 0;
+  z-index: 96;
+  background: rgba(15, 15, 15, 0.92);
+  display: flex;
+  flex-direction: column;
+}
+.image-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  color: #fff;
+  flex-shrink: 0;
+}
+.image-name {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.image-count {
+  color: #8b949e;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.image-btn {
+  border: 1px solid rgba(0, 229, 255, 0.45);
+  background: rgba(12, 9, 36, 0.75);
+  color: #e6edf3;
+  border-radius: 12px;
+  padding: 6px 12px;
+  cursor: pointer;
+  text-decoration: none;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.image-stage {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  cursor: zoom-in;
+  padding: 8px;
+  /* 横滑由 JS 接管换图，竖滑仍走原生滚动（放大后看图用）。 */
+  touch-action: pan-y;
+}
+.image-stage.zoomed {
+  overflow: auto;
+  cursor: zoom-out;
+  touch-action: auto;
+}
+.image-stage img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+.image-stage.zoomed img {
+  max-width: none;
+  max-height: none;
+}
+.image-nav {
+  position: fixed;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  border: 1px solid rgba(0, 229, 255, 0.45);
+  background: rgba(12, 9, 36, 0.75);
+  color: #e6edf3;
+  font-size: 26px;
+  cursor: pointer;
+  z-index: 1;
+}
+.image-nav:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+.image-prev {
+  left: 12px;
+}
+.image-next {
+  right: 12px;
+}
+.image-error {
+  color: #fff;
+  text-align: center;
+}
+.image-error a {
+  color: #00e5ff;
+}
+
+/* InfoPreview.vue */
+
+.info-preview {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  width: min(400px, calc(100vw - 72px));
+  padding: 30px 24px 22px;
+  text-align: center;
+  color: #173f45;
+}
+.info-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 38px;
+  height: 38px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(57, 144, 155, 0.10);
+  color: #256b73;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.info-close svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+.info-close:hover { background: rgba(57, 144, 155, 0.20);
+}
+.info-badge {
+  width: 78px;
+  height: 78px;
+  border-radius: 22px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  color: #fff;
+  background: linear-gradient(145deg, #64748b, #475569);
+  box-shadow: 0 12px 26px rgba(15, 40, 55, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+.info-badge svg {
+  width: 30px;
+  height: 30px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.info-badge span {
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+.info-badge-apk { background: linear-gradient(145deg, #2e9e52, #1f7a3d);
+}
+.info-badge-exe { background: linear-gradient(145deg, #3b82f6, #2563eb);
+}
+.info-badge-zip { background: linear-gradient(145deg, #d97706, #b45309);
+}
+.info-badge-doc { background: linear-gradient(145deg, #2563eb, #1d4ed8);
+}
+.info-badge-xls { background: linear-gradient(145deg, #16a34a, #15803d);
+}
+.info-badge-ppt { background: linear-gradient(145deg, #ea580c, #c2410c);
+}
+.info-badge-pdf { background: linear-gradient(145deg, #dc2626, #b91c1c);
+}
+.info-name {
+  max-width: 100%;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.info-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+.info-chip {
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #256b73;
+  background: rgba(57, 144, 155, 0.12);
+  border: 1px solid rgba(57, 144, 155, 0.28);
+}
+.info-note {
+  color: #3d5a61;
+  font-size: 14px;
+  line-height: 1.65;
+}
+.info-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  margin-top: 6px;
+}
+.info-actions-row {
+  display: flex;
+  gap: 10px;
+}
+.info-actions-row .info-btn { flex: 1;
+}
+.info-btn {
+  box-sizing: border-box;
+  min-height: 48px;
+  padding: 10px 18px;
+  border-radius: 16px;
+  font-size: 15px;
+  font-weight: 650;
+  text-decoration: none;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: transform 0.15s ease, box-shadow 0.2s ease, background 0.2s ease;
+}
+.info-btn:active { transform: scale(0.985);
+}
+.info-btn:focus-visible, .info-close:focus-visible {
+  outline: 2px solid #256b73;
+  outline-offset: 2px;
+}
+.info-btn-primary {
+  min-height: 54px;
+  font-size: 16px;
+  color: #fff;
+  background: linear-gradient(135deg, #2c7d86, #256b73);
+  border: 1px solid rgba(37, 107, 115, 0.55);
+  box-shadow: 0 10px 24px rgba(44, 125, 134, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+.info-btn-primary:hover {
+  box-shadow: 0 12px 28px rgba(44, 125, 134, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+.info-btn-primary svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.info-btn-secondary {
+  color: #256b73;
+  background: rgba(57, 144, 155, 0.10);
+  border: 1.5px solid rgba(37, 107, 115, 0.45);
+}
+.info-btn-ghost {
+  color: #3d5a61;
+  background: transparent;
+  border: 1.5px solid rgba(61, 90, 97, 0.35);
+}
+.info-btn-secondary:hover, .info-btn-ghost:hover {
+  background: rgba(57, 144, 155, 0.16);
+}
+@media (max-width: 480px) {
+.info-preview { padding: 26px 18px 18px;
+}
+.info-actions-row { flex-direction: column;
+}
+.info-actions-row .info-btn { width: 100%;
+}
+}
+/* starship：深空玻璃 + 青色/紫罗兰辉光，与复制 toast 同一语言。 */
+html[data-skin="starship"] .info-preview { color: #e8f6ff;
+}
+html[data-skin="starship"] .info-close {
+  background: rgba(0, 229, 255, 0.10);
+  color: #a5f3fc;
+}
+html[data-skin="starship"] .info-close:hover { background: rgba(0, 229, 255, 0.20);
+}
+html[data-skin="starship"] .info-badge {
+  box-shadow: 0 0 24px rgba(0, 229, 255, 0.28), 0 12px 28px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+html[data-skin="starship"] .info-chip {
+  color: #a5f3fc;
+  background: rgba(0, 229, 255, 0.10);
+  border-color: rgba(0, 229, 255, 0.38);
+}
+html[data-skin="starship"] .info-note { color: #c9d1d9;
+}
+html[data-skin="starship"] .info-btn-primary {
+  color: #0b0630;
+  background: linear-gradient(135deg, #00e5ff, #a78bfa);
+  border-color: transparent;
+  box-shadow: 0 0 26px rgba(0, 229, 255, 0.45), 0 10px 24px rgba(124, 58, 237, 0.35);
+}
+/* 描边必须写全：skin-starship.css 的 html[data-skin] button
+   全局 border:none 特异性高于单类选择器，只写 border-color 会被盖掉。 */
+html[data-skin="starship"] .info-btn-secondary {
+  color: #e8f6ff;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1.5px solid rgba(0, 229, 255, 0.45);
+}
+html[data-skin="starship"] .info-btn-ghost {
+  color: #c9d1d9;
+  background: transparent;
+  border: 1.5px solid rgba(201, 209, 217, 0.45);
+}
+html[data-skin="starship"] .info-btn-secondary:hover,
+html[data-skin="starship"] .info-btn-ghost:hover {
+  background: rgba(0, 229, 255, 0.14);
+}
+html[data-skin="starship"] .info-btn:focus-visible,
+html[data-skin="starship"] .info-close:focus-visible {
+  outline-color: #00e5ff;
+}
+@media (prefers-reduced-motion: reduce) {
+.info-btn { transition: none;
+}
+}
+
+/* Menu.vue */
+
+.menu-modal[data-v-menu] {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background-color: rgba(0, 0, 0, 0.2);
+  z-index: 1;
+}
+.menu-content[data-v-menu] {
+  top: 16px;
+  position: absolute;
+  background-color: white;
+  z-index: 2;
+  border-radius: 6px;
+  right: -100%;
+  min-width: 168px;
+}
+.menu-content li[data-v-menu] {
+  padding: 10px;
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+.menu-content li[data-v-menu]:hover {
+  background-color: rgba(0, 0, 0, 0.1);
+}
+
+/* PdfPreview.vue */
+
+.pdf-preview {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  font-family: 'ZhuZiAWan', -apple-system, BlinkMacSystemFont, 'Segoe UI Adjusted',
+    'Segoe UI', 'Liberation Sans', sans-serif;
+}
+.pdf-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid rgba(57, 144, 155, 0.3);
+}
+.pdf-name {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 15px;
+}
+.pdf-btn {
+  flex: none;
+  padding: 6px 14px;
+  font-size: 14px;
+  color: rgb(57, 144, 155);
+  background: rgba(57, 144, 155, 0.12);
+  border: none;
+  border-radius: 50px;
+  text-decoration: none;
+  cursor: pointer;
+}
+.pdf-close {
+  padding: 6px 12px;
+}
+.pdf-frame {
+  flex: 1;
+  width: 100%;
+  border: none;
+}
+.pdf-canvas-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  background: #f2f2f2;
+}
+.pdf-canvas-state {
+  padding: 40px 20px;
+  text-align: center;
+  color: #666;
+  font-size: 15px;
+}
+.pdf-canvas-pages {
+  padding: 8px;
+}
+.pdf-canvas-page {
+  display: block;
+  margin: 0 auto 8px;
+  background: #fff;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.2);
+}
+@media (max-width: 480px) {
+.pdf-head {
+    padding: 8px;
+    gap: 8px;
+}
+.pdf-btn {
+    padding: 6px 10px;
+    font-size: 14px;
+}
+}
+
+/* TextPreview.vue */
+
+.text-preview {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(860px, 94vw);
+  height: min(78vh, 720px);
+  z-index: 96;
+  background: #fff;
+  border: 1px solid rgba(57, 144, 155, 0.3);
+  border-radius: 16px;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.18);
+  color: #24292f;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.text-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+  flex-shrink: 0;
+}
+.text-name {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+.text-btn {
+  border: 1px solid rgba(57, 144, 155, 0.45);
+  background: #fff;
+  border-radius: 12px;
+  padding: 6px 12px;
+  cursor: pointer;
+  color: rgb(57, 144, 155);
+  text-decoration: none;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.text-state {
+  padding: 24px;
+  text-align: center;
+  color: #57606a;
+}
+.text-body {
+  margin: 0;
+  padding: 16px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.text-md {
+  padding: 16px 20px;
+  overflow: auto;
+  line-height: 1.7;
+  word-break: break-word;
+}
+.text-md h1, .text-md h2, .text-md h3 {
+  margin: 16px 0 8px;
+}
+.text-md pre {
+  background: rgba(0, 0, 0, 0.05);
+  padding: 12px;
+  border-radius: 8px;
+  overflow: auto;
+}
+.text-md code {
+  background: rgba(0, 0, 0, 0.05);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+.text-md pre code {
+  background: none;
+  padding: 0;
+}
+.text-md img {
+  max-width: 100%;
+}
+.text-md table {
+  border-collapse: collapse;
+}
+.text-md th, .text-md td {
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  padding: 6px 10px;
+}
+.text-md blockquote {
+  border-left: 3px solid rgb(57, 144, 155);
+  margin: 12px 0;
+  padding: 4px 12px;
+  color: #57606a;
+}
+.text-truncated {
+  padding: 8px 16px;
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
+  color: #57606a;
+  font-size: 13px;
+  flex-shrink: 0;
+}
+.text-edit {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 16px;
+  border: 0;
+  outline: none;
+  resize: none;
+  white-space: pre;
+  word-break: break-word;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #24292f;
+  background: #fff;
+}
+.text-save {
+  border-color: rgb(57, 144, 155);
+  background: rgb(57, 144, 155);
+  color: #fff;
+}
+.text-save:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* VideoPlayer.vue */
+
+.video-player {
+  position: fixed;
+  z-index: 95;
+  display: flex;
+  flex-direction: column;
+  background: #000;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.45);
+  font-family: 'ZhuZiAWan', -apple-system, BlinkMacSystemFont, 'Segoe UI Adjusted',
+    'Segoe UI', 'Liberation Sans', sans-serif;
+}
+
+/* 居中大窗（默认）：宽受视口高约束，保证整窗在任何屏幕内放得下。
+   注意：不要用 transform 居中——iOS 上 transform 祖先会让 <video>
+   无法内联播放、退到原生播放器（看起来像跳出网站）。
+   改用 inset + margin:auto，不用 transform 也能居中。 */
+.video-player.center {
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  margin: auto;
+  height: fit-content;
+  width: min(960px, 92vw, calc((100vh - 60px) * 16 / 9));
+  width: min(960px, 92vw, calc((100dvh - 60px) * 16 / 9));
+}
+
+/* 右下角小窗。 */
+.video-player.mini {
+  right: 12px;
+  bottom: 12px;
+  width: min(360px, calc(100vw - 24px));
+}
+
+/* 手机上小窗必须真小：之前 360px 在 390px 屏上和居中一样大，
+   点“小窗”只是把同样大的窗移到底部而已。 */
+@media (max-width: 480px) {
+.video-player.mini {
+    width: min(200px, calc(100vw - 24px));
+}
+.video-player.mini .video-btn {
+    padding: 3px 8px;
+    font-size: 12px;
+}
+.video-player.mini .video-name {
+    font-size: 13px;
+}
+}
+.video-player:fullscreen,
+.video-player:-webkit-full-screen {
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+}
+.video-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background: rgba(20, 20, 20, 0.95);
+}
+.video-name {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 14px;
+  color: #fff;
+}
+.video-btn {
+  flex: none;
+  padding: 4px 12px;
+  font-size: 13px;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.14);
+  border: none;
+  border-radius: 50px;
+  cursor: pointer;
+}
+.video-player video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #000;
+}
+.video-player:fullscreen video,
+.video-player:-webkit-full-screen video {
+  flex: 1;
+  min-height: 0;
+  aspect-ratio: auto;
+}
+.video-error {
+  padding: 10px 12px;
+  font-size: 13px;
+  color: #ffb4b4;
+  background: #1a1a1a;
+}
+.video-error a {
+  color: #7fd4dc;
+}
+.video-transcoding {
+  padding: 10px 12px;
+  font-size: 13px;
+  color: #7fd4dc;
+  background: #1a1a1a;
+}
+.video-retry {
+  padding: 0;
+  font: inherit;
+  color: #7fd4dc;
+  background: none;
+  border: none;
+  text-decoration: underline;
+  cursor: pointer;
+}

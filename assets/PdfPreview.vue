@@ -209,7 +209,7 @@ export default {
   display: flex;
   flex-direction: column;
   background: #fff;
-  font-family: '寒蝉半圆体', -apple-system, BlinkMacSystemFont, 'Segoe UI Adjusted',
+  font-family: 'ZhuZiAWan', -apple-system, BlinkMacSystemFont, 'Segoe UI Adjusted',
     'Segoe UI', 'Liberation Sans', sans-serif;
 }
 

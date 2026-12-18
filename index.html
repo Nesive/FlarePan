@@ -5,16 +5,19 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <!-- 版本戳与 assets/version.json、App.vue APP_VERSION 同步 bump；
          预编译目录 assets/compiled-<version>/ 随版本走（build-frontend 生成）。 -->
-    <script>window.__PAN_VERSION = '20261218-07';try{var __skin=localStorage.getItem('pan-skin');if(__skin!=='starship'&&__skin!=='original'){__skin='original';}document.documentElement.dataset.skin=__skin;var __link=document.createElement('link');__link.rel='icon';__link.type='image/png';__link.href=__skin==='starship'?'/assets/planet-favicon.png?v=2':'/favicon.ico';document.head.appendChild(__link);if(__skin==='starship'){var __css=document.createElement('link');__css.rel='stylesheet';__css.href='/assets/skin-starship.css?v=20261218-07';document.head.appendChild(__css);}else{var __pre=document.createElement('link');__pre.rel='preload';__pre.as='image';__pre.fetchPriority='high';__pre.href=window.innerWidth<=768?'/assets/bg-light-900.webp?v=20261218-07':'/assets/bg-light-1600.webp?v=20261218-07';document.head.appendChild(__pre);}}catch(e){}</script>
+    <script>window.__PAN_VERSION = '20261218-08';try{var __skin=localStorage.getItem('pan-skin');if(__skin!=='starship'&&__skin!=='original'){__skin='original';}document.documentElement.dataset.skin=__skin;var __link=document.createElement('link');__link.rel='icon';__link.type='image/png';__link.href=__skin==='starship'?'/assets/planet-favicon.png?v=2':'/favicon.ico';document.head.appendChild(__link);if(__skin==='starship'){var __css=document.createElement('link');__css.rel='stylesheet';__css.href='/assets/skin-starship.css?v=20261218-08';document.head.appendChild(__css);}else{var __pre=document.createElement('link');__pre.rel='preload';__pre.as='image';__pre.fetchPriority='high';__pre.href=window.innerWidth<=768?'/assets/bg-light-900.webp?v=20261218-08':'/assets/bg-light-1600.webp?v=20261218-08';document.head.appendChild(__pre);}}catch(e){}</script>
     <title>FlarePan - 优雅的 Cloudflare R2 网盘文件库</title>
+    <link rel="preconnect" href="https://fonts.nesive.com" crossorigin />
+    <link rel="preload" href="https://fonts.nesive.com/ZhuZiAWan-0.woff2" as="font" type="font/woff2" crossorigin fetchpriority="high" />
+    <link rel="stylesheet" href="/assets/font.css?v=20261218-08" />
     <style>
     /* 首帧骨架（内联关键 CSS）：Vue 挂载前先画真实界面结构，
        FCP 不再等整条脚本链；挂载后由入口脚本移除。 */
     html,body{margin:0;height:100%}
-    body{font-family:"寒蝉半圆体",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+    body{font-family:"ZhuZiAWan",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
     #pan-skeleton{position:fixed;inset:0;overflow:hidden;background:#b2bdbe center/cover no-repeat}
-    html[data-skin="original"] #pan-skeleton{background-image:url('/assets/bg-light-1600.webp?v=20261218-07')}
-    @media (max-width:768px){html[data-skin="original"] #pan-skeleton{background-image:url('/assets/bg-light-900.webp?v=20261218-07')}}
+    html[data-skin="original"] #pan-skeleton{background-image:url('/assets/bg-light-1600.webp?v=20261218-08')}
+    @media (max-width:768px){html[data-skin="original"] #pan-skeleton{background-image:url('/assets/bg-light-900.webp?v=20261218-08')}}
     html[data-skin="starship"] #pan-skeleton{background:radial-gradient(900px 420px at 70% -10%,rgba(124,58,237,.45),transparent 60%),radial-gradient(700px 380px at 15% 0%,rgba(0,229,255,.28),transparent 60%),#07031a;color:#e6edf3}
     .sk-bar{display:flex;align-items:center;gap:18px;padding:14px 22px;background:rgba(255,255,255,.88)}
     html[data-skin="starship"] .sk-bar{background:rgba(10,6,30,.72);border-bottom:1px solid rgba(0,229,255,.25)}
@@ -37,25 +40,21 @@
     @media (prefers-reduced-motion:no-preference){.sk-line,.sk-ico{animation:sk-pulse 1.3s ease-in-out infinite alternate}@keyframes sk-pulse{from{opacity:.55}to{opacity:1}}}
     @media (max-width:1280px){.sk-panel{width:768px}}@media (max-width:900px){.sk-panel{width:95%}}@media (max-width:640px){.sk-bar{padding:12px 14px;gap:12px}.sk-panel{margin-top:14px;padding:16px 14px}}
     </style>
-    <script type="importmap">{"imports":{"vue":"/assets/vendor/vue.runtime.esm-browser.prod.js?v=20261218-07"}}</script>
-    <link rel="modulepreload" href="/assets/vendor/vue.runtime.esm-browser.prod.js?v=20261218-07" />
-    <link rel="modulepreload" href="/assets/compiled-20261218-07/App.mjs" />
-    <link rel="modulepreload" href="/assets/main.mjs?v=20261218-07" />
-    <link rel="modulepreload" href="/assets/dav-mounts.mjs?v=20261218-07" />
-    <link rel="modulepreload" href="/assets/drive-mounts.mjs?v=20261218-07" />
-    <link rel="modulepreload" href="/assets/compiled-20261218-07/Dialog.mjs" />
-    <link rel="modulepreload" href="/assets/compiled-20261218-07/MimeIcon.mjs" />
-    <link rel="modulepreload" href="/assets/compiled-20261218-07/Footer.mjs" />
+    <script type="importmap">{"imports":{"vue":"/assets/vendor/vue.runtime.esm-browser.prod.js?v=20261218-08"}}</script>
+    <link rel="modulepreload" href="/assets/vendor/vue.runtime.esm-browser.prod.js?v=20261218-08" />
+    <link rel="modulepreload" href="/assets/compiled-20261218-08/App.mjs" />
+    <link rel="modulepreload" href="/assets/main.mjs?v=20261218-08" />
+    <link rel="modulepreload" href="/assets/dav-mounts.mjs?v=20261218-08" />
+    <link rel="modulepreload" href="/assets/drive-mounts.mjs?v=20261218-08" />
+    <link rel="modulepreload" href="/assets/compiled-20261218-08/Dialog.mjs" />
+    <link rel="modulepreload" href="/assets/compiled-20261218-08/MimeIcon.mjs" />
+    <link rel="modulepreload" href="/assets/compiled-20261218-08/Footer.mjs" />
 
-    <link rel="stylesheet" href="/assets/main.css?v=20261218-07" />
-    <link rel="stylesheet" href="/assets/compiled-20261218-07/front.css" />
+    <link rel="stylesheet" href="/assets/main.css?v=20261218-08" />
+    <link rel="stylesheet" href="/assets/compiled-20261218-08/front.css" />
 
-    <!-- 字体 CSS 非阻塞加载：该域名常不可达，media=print + onload
-         切回 all，加载不了也不挡首屏（系统字体兜底）。 -->
-    <link rel="stylesheet" href="https://static.zeoseven.com/zsft/243/main/result.css" media="print" onload="this.media='all'" />
-    <noscript><link rel="stylesheet" href="https://static.zeoseven.com/zsft/243/main/result.css" /></noscript>
     <link rel="manifest" href="/assets/manifest.json" />
-    <script defer src="/assets/skin.js?v=20261218-07"></script>
+    <script defer src="/assets/skin.js?v=20261218-08"></script>
   </head>
   <body>
     <div id="pan-skeleton" aria-hidden="true">
@@ -72,7 +71,7 @@
     <div id="app"></div>
     <script type="module">
       import { createApp } from 'vue';
-      import App from '/assets/compiled-20261218-07/App.mjs';
+      import App from '/assets/compiled-20261218-08/App.mjs';
       createApp(App).mount('#app');
       document.getElementById('pan-skeleton')?.remove();
     </script>

@@ -943,7 +943,7 @@ const PTR_MAX_PULL = 80;
 
 // 版本戳：与 assets/version.json、index/admin.html __PAN_VERSION
 // 同步 bump；不一致时前台挂载即循环 reload（2026-11-04 教训）。
-const APP_VERSION = '20261218-07';
+const APP_VERSION = '20261218-08';
 
 // 后台组件懒加载：前台访客不下载 Admin（预编译 .mjs + admin.css
 // 只在 /admin 入口加载），进后台才拉取。
@@ -1073,8 +1073,8 @@ export default {
     // 900/44KB）；URL 与 index.html 预加载完全一致，避免重复下载。
     backgroundImageUrl: (typeof window !== 'undefined'
         && window.innerWidth <= 768)
-      ? '/assets/bg-light-900.webp?v=20261218-07'
-      : '/assets/bg-light-1600.webp?v=20261218-07',
+      ? '/assets/bg-light-900.webp?v=20261218-08'
+      : '/assets/bg-light-1600.webp?v=20261218-08',
     // 转码用源文件 key（VideoPlayer 播错时凭它请求 /transcode/）。
     videoKey: '',
     // 站内 PDF 预览：浮层，不走新标签页，不碰播放器。

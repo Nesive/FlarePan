@@ -8,7 +8,7 @@
    (upload queue, viewer wiring) are NOT here; they live in the base. */
 
 html[data-skin="starship"] body {
-  font-family: "寒蝉半圆体", -apple-system, BlinkMacSystemFont, "Segoe UI Adjusted",
+  font-family: "ZhuZiAWan", -apple-system, BlinkMacSystemFont, "Segoe UI Adjusted",
     "Segoe UI", "Liberation Sans", sans-serif !important;
   font-weight: 400;
   margin: 0;
@@ -743,7 +743,7 @@ html[data-skin="starship"] .dav-empty-sub {
 html[data-skin="starship"] .admin-page {
   min-height: 100%;
   padding: 24px 16px 60px;
-  font-family: "寒蝉半圆体", -apple-system, BlinkMacSystemFont, "Segoe UI Adjusted",
+  font-family: "ZhuZiAWan", -apple-system, BlinkMacSystemFont, "Segoe UI Adjusted",
     "Segoe UI", "Liberation Sans", sans-serif;
   background: transparent;
   color: #e6edf3;
@@ -1288,7 +1288,7 @@ html[data-skin="starship"] .video-player {
   border-radius: 16px;
   overflow: hidden;
   box-shadow: 0 8px 30px rgba(0, 0, 0, 0.45);
-  font-family: '寒蝉半圆体', -apple-system, BlinkMacSystemFont, 'Segoe UI Adjusted',
+  font-family: 'ZhuZiAWan', -apple-system, BlinkMacSystemFont, 'Segoe UI Adjusted',
     'Segoe UI', 'Liberation Sans', sans-serif;
 }
 html[data-skin="starship"] .video-head {
@@ -1333,7 +1333,7 @@ html[data-skin="starship"] .pdf-preview {
   flex-direction: column;
   background: linear-gradient(180deg, #0b0630, #020108);
   color: #e6edf3;
-  font-family: '寒蝉半圆体', -apple-system, BlinkMacSystemFont, 'Segoe UI Adjusted',
+  font-family: 'ZhuZiAWan', -apple-system, BlinkMacSystemFont, 'Segoe UI Adjusted',
     'Segoe UI', 'Liberation Sans', sans-serif;
 }
 

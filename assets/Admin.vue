@@ -3675,13 +3675,13 @@ export default {
 
 <style>
 /* 管理后台样式：与公开站同一套设计语言 ——
-   字体 寒蝉半圆体、主色 teal rgb(57,144,155)、半透明白面板 + 模糊、
+   字体 ZhuZiAWan、主色 teal rgb(57,144,155)、半透明白面板 + 模糊、
    圆角 10/12/16、主按钮 50px pill + 阴影、whitesmoke 次级面。
    公开站实际呈现为浅色，后台同样用浅色，不另起深色主题。 */
 .admin-page {
   min-height: 100%;
   padding: 24px 16px 60px;
-  font-family: "寒蝉半圆体", -apple-system, BlinkMacSystemFont, "Segoe UI Adjusted",
+  font-family: "ZhuZiAWan", -apple-system, BlinkMacSystemFont, "Segoe UI Adjusted",
     "Segoe UI", "Liberation Sans", sans-serif;
   background-image: url("/assets/bg-light-1600.webp?v=20261218-07");
   background-size: cover;

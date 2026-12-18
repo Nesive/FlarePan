@@ -1,0 +1,1474 @@
+/* Admin.vue */
+
+/* 管理后台样式：与公开站同一套设计语言 ——
+   字体 ZhuZiAWan、主色 teal rgb(57,144,155)、半透明白面板 + 模糊、
+   圆角 10/12/16、主按钮 50px pill + 阴影、whitesmoke 次级面。
+   公开站实际呈现为浅色，后台同样用浅色，不另起深色主题。 */
+.admin-page {
+  min-height: 100%;
+  padding: 24px 16px 60px;
+  font-family: "ZhuZiAWan", -apple-system, BlinkMacSystemFont, "Segoe UI Adjusted",
+    "Segoe UI", "Liberation Sans", sans-serif;
+  background-image: url("/assets/bg-light-1600.webp?v=20261218-07");
+  background-size: cover;
+  background-position: center;
+  color: #2c2c2c;
+}
+/* 表单控件默认不继承字体（浏览器 UA 样式会盖掉），这里显式继承，
+   否则管理后台所有输入框/下拉框都会是系统字体、与前端正文两样。
+   这是上一轮“字体已一致”判断的漏点：正文有 main.css 的直接规则，
+   但 input/select 不在 main.css 的字体规则里。 */
+.admin-page input,
+.admin-page select,
+.admin-page textarea,
+.admin-page button {
+  font-family: inherit;
+}
+.admin-page button {
+  font-size: 15px;
+  padding: 8px 14px;
+  border: none;
+  border-radius: 10px;
+  background: rgb(245, 245, 245);
+  transition: background-color 0.2s ease-in-out;
+}
+.admin-page button:hover:not(:disabled) {
+  background: rgb(212, 212, 212);
+}
+.admin-page button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.admin-page input[type="text"],
+.admin-page input[type="password"],
+.admin-page input[type="number"],
+.admin-page input:not([type]) {
+  background-color: whitesmoke;
+  border: none;
+  border-radius: 16px;
+  padding: 10px 14px;
+  box-sizing: border-box;
+  font-size: 15px;
+}
+/* 上传限制卡片：数字输入框与其它输入框同款圆角底，单位后缀与提示
+   分行排布，不再是裸 label + 裸 number 输入框。 */
+.admin-limit-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 12px 0;
+}
+.admin-limit-card {
+  background: rgba(255, 255, 255, 0.65);
+  backdrop-filter: blur(10px);
+  border-radius: 12px;
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+  padding: 16px;
+}
+.admin-limit-label {
+  font-size: 15px;
+  margin-bottom: 8px;
+}
+.admin-limit-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.admin-limit-field input {
+  flex: 1;
+  min-width: 0;
+}
+/* 数字输入框去掉浏览器默认上下箭头，改走键盘输入，与其它输入框一样干净 */
+.admin-limit-field input::-webkit-outer-spin-button,
+.admin-limit-field input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.admin-limit-field input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+.admin-limit-unit {
+  font-size: 14px;
+  color: dimgray;
+  flex-shrink: 0;
+}
+.admin-limit-hint {
+  font-size: 13px;
+  color: dimgray;
+  margin-top: 6px;
+}
+.admin-page select {
+  background-color: whitesmoke;
+  border: none;
+  border-radius: 16px;
+  padding: 10px 12px;
+  font-size: 15px;
+}
+.admin-page code {
+  background-color: whitesmoke;
+  padding: 2px 8px;
+  border-radius: 8px;
+}
+.admin-login {
+  max-width: 420px;
+  margin: 80px auto 0;
+  background: rgba(255, 255, 255, 0.65);
+  backdrop-filter: blur(10px);
+  border-radius: 12px;
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+  padding: 28px 24px;
+}
+.admin-home-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+.admin-home-link img { height: 24px; width: 24px;
+}
+.admin-home-link:hover { opacity: 0.85;
+}
+.admin-home-link:focus-visible {
+  outline: 2px solid rgb(57, 144, 155);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+.admin-login h1,
+.admin-bar h1 {
+  font-size: 20px;
+  margin: 0;
+}
+.admin-sub {
+  color: dimgray;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.admin-form label {
+  display: block;
+  margin-bottom: 12px;
+  font-size: 14px;
+}
+.admin-form input {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+}
+.admin-form .admin-btn-primary {
+  width: 100%;
+  margin-top: 4px;
+}
+.admin-page .admin-btn-primary {
+  padding: 10px 24px;
+  background: rgb(57, 144, 155);
+  color: #fff;
+  border: 0;
+  border-radius: 50px;
+  cursor: pointer;
+  box-shadow: 2px 4px 6px rgba(0, 0, 0, 0.3);
+  font-size: 15px;
+}
+.admin-page .admin-btn-primary:hover:not(:disabled) {
+  background: rgb(45, 115, 124);
+}
+.admin-page .admin-btn-primary:disabled {
+  box-shadow: none;
+}
+.admin-page .admin-btn {
+  padding: 8px 16px;
+  cursor: pointer;
+  background: rgb(245, 245, 245);
+  border-radius: 10px;
+}
+.admin-console {
+  max-width: 1100px;
+  margin: 0 auto;
+  background: rgba(255, 255, 255, 0.65);
+  backdrop-filter: blur(10px);
+  border-radius: 12px;
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+  padding: 24px;
+}
+.admin-bar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.admin-who {
+  margin-left: auto;
+  background: whitesmoke;
+  border-radius: 50px;
+  padding: 6px 14px;
+  font-size: 13px;
+  color: dimgray;
+}
+/* 侧栏布局：左导航 + 右内容。 */
+.admin-layout {
+  display: flex;
+  gap: 24px;
+  margin-top: 16px;
+  align-items: flex-start;
+}
+.admin-sidebar {
+  flex: 0 0 200px;
+  position: sticky;
+  top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.admin-nav-group {
+  margin-top: 14px;
+}
+.admin-nav-group-title {
+  font-size: 12px;
+  color: #5f6b72;
+  letter-spacing: 0.08em;
+  padding: 0 12px 6px;
+}
+.admin-page .admin-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: transparent;
+  color: #24292f;
+  font-size: 14px;
+}
+.admin-page .admin-nav-item:hover:not(.on) {
+  background: rgba(0, 0, 0, 0.05);
+}
+.admin-page .admin-nav-item.on {
+  background: rgb(57, 144, 155);
+  color: #fff;
+  font-weight: bold;
+  box-shadow: 2px 4px 6px rgba(0, 0, 0, 0.3);
+}
+.admin-nav-label {
+  flex: 1;
+  min-width: 0;
+}
+.admin-nav-badge {
+  flex: none;
+  min-width: 20px;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.6;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.08);
+  color: #57606a;
+}
+.admin-nav-item.on .admin-nav-badge {
+  background: rgba(255, 255, 255, 0.25);
+  color: #fff;
+}
+/* 侧栏底部状态行：绿点自身闪烁（只有小点本身的透明度明暗，无扩散环）。 */
+.admin-nav-status {
+  margin-top: 18px;
+  padding: 12px 12px 4px;
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
+  font-size: 13px;
+  color: #656d76;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.admin-status-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #8b949e;
+}
+.admin-status-dot.ok {
+  background: #3fb950;
+  animation: admin-dot-blink 1.6s ease-in-out infinite;
+}
+.admin-status-dot.bad {
+  background: #f85149;
+}
+@keyframes admin-dot-blink {
+0%, 100% { opacity: 1;
+}
+50% { opacity: 0.35;
+}
+}
+.admin-main {
+  flex: 1;
+  min-width: 0;
+}
+.admin-console, .admin-layout, .admin-main section {
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+/* 概览页：四个数 + 一句话 + 最近动态 + 常用按钮。 */
+.admin-ov-grid {
+  display: grid;
+  /* minmax(0,1fr)：长文件名副文的 min-content 不许把列撑爆
+     （2026-12-18 账号卡被挤出面板案）。 */
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 16px 0;
+}
+.admin-ov-card {
+  min-width: 0;
+  background: rgba(255, 255, 255, 0.75);
+  border: 1px solid rgba(57, 144, 155, 0.14);
+  border-radius: 14px;
+  padding: 14px 16px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+}
+/* 概览骨架屏：四卡+动态占位，微光扫过（reduced-motion 静止）。 */
+.admin-skel {
+  border-radius: 8px;
+  background: linear-gradient(100deg, rgba(57,144,155,0.10) 40%,
+    rgba(57,144,155,0.22) 50%, rgba(57,144,155,0.10) 60%);
+  background-size: 200% 100%;
+  animation: admin-skel-shimmer 1.4s ease-in-out infinite;
+}
+@keyframes admin-skel-shimmer {
+from { background-position: 120% 0;
+}
+to { background-position: -80% 0;
+}
+}
+@media (prefers-reduced-motion: reduce) {
+.admin-skel { animation: none;
+}
+}
+.admin-skel-num { width: 55%; height: 28px;
+}
+.admin-skel-label { width: 38%; height: 14px; margin-top: 8px;
+}
+.admin-skel-sub { width: 82%; height: 12px; margin-top: 14px;
+}
+.admin-skel-line { height: 16px; margin: 14px 0;
+}
+.admin-skel-line.short { width: 62%;
+}
+.admin-ov-num {
+  font-size: 24px;
+  font-weight: bold;
+  line-height: 1.2;
+}
+.admin-ov-label {
+  font-size: 13px;
+  color: #656d76;
+  margin-top: 2px;
+}
+.admin-ov-sub {
+  font-size: 12px;
+  color: #4d5a61;
+  margin-top: 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.admin-ov-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.08);
+  margin-top: 10px;
+  overflow: hidden;
+}
+.admin-ov-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: rgb(57, 144, 155);
+}
+/* 不限量时进度条常显：斜纹填充表示“无上限”，与百分比实心填充区分。 */
+.admin-ov-bar-fill.is-unlimited {
+  width: 100%;
+  background: repeating-linear-gradient(45deg, rgba(57, 144, 155, 0.28) 0 6px, rgba(57, 144, 155, 0.08) 6px 12px);
+}
+.admin-ov-sentence {
+  font-size: 14px;
+  color: #24292f;
+  margin: 4px 0 20px;
+}
+.admin-ov-h3 {
+  font-size: 15px;
+  margin: 0 0 8px;
+}
+.admin-ov-activity {
+  list-style: none;
+  margin: 0 0 20px;
+  padding: 0;
+}
+.admin-ov-activity li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 2px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+  font-size: 14px;
+}
+.admin-ov-act-kind {
+  flex: none;
+  font-size: 12px;
+  color: #656d76;
+  background: rgba(0, 0, 0, 0.05);
+  border-radius: 999px;
+  padding: 2px 8px;
+}
+.admin-ov-act-main {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.admin-ov-act-time {
+  flex: none;
+  font-size: 12px;
+  color: #5f6b72;
+}
+.admin-ov-act-empty {
+  color: #5f6b72;
+}
+.admin-ov-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+@media (max-width: 900px) and (min-width: 601px) {
+.admin-ov-grid { grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+}
+
+/* 挂载页表单：标签定宽，输入框自适应。 */
+.admin-field-label {
+  min-width: 100px;
+  font-size: 14px;
+  color: #333;
+}
+/* 作用域只读显示：等宽字、允许长 URL 换行，不可编辑。 */
+.admin-scope {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  color: #57606a;
+  word-break: break-all;
+  flex: 1;
+  min-width: 0;
+}
+.admin-coming {
+  font-size: 12px;
+  font-weight: normal;
+  color: #5f6b72;
+  background: rgba(0, 0, 0, 0.05);
+  border-radius: 999px;
+  padding: 2px 8px;
+  vertical-align: middle;
+}
+.admin-console section h2 {
+  font-size: 18px;
+  margin: 0 0 4px;
+}
+.admin-console section > p,
+.admin-desc {
+  color: dimgray;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.admin-error {
+  color: #c00;
+  background: rgba(204, 0, 0, 0.07);
+  border-radius: 10px;
+  padding: 10px 14px;
+  margin: 12px 0;
+}
+.admin-toast {
+  position: fixed;
+  /* 与共享 toast 同规则：桌面顶部居中（顶栏下方）、手机底部居中。 */
+  top: 92px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: min(640px, calc(100vw - 32px));
+  padding: 12px 16px;
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+  font-size: 15px;
+  box-sizing: border-box;
+}
+@media (max-width: 767px) {
+.admin-toast {
+    top: auto;
+    bottom: calc(26px + env(safe-area-inset-bottom, 0px));
+}
+}
+.admin-toast-error {
+  color: #c00;
+  background: rgba(255, 235, 235, 0.97);
+  border: 1px solid rgba(204, 0, 0, 0.3);
+}
+.admin-toast-ok {
+  color: #1a7a1a;
+  background: rgba(235, 255, 235, 0.97);
+  border: 1px solid rgba(26, 122, 26, 0.3);
+}
+.admin-toast .admin-toast-close {
+  flex: 0 0 auto;
+  background: transparent;
+  border: none;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  color: inherit;
+  padding: 0 2px;
+}
+.admin-ok {
+  color: #1a7a1a;
+  background: rgba(26, 122, 26, 0.08);
+  border-radius: 10px;
+  padding: 10px 14px;
+  margin: 12px 0;
+}
+.admin-warn {
+  color: #7a5a00;
+  background: rgba(255, 193, 7, 0.15);
+  border-radius: 10px;
+  padding: 10px 14px;
+  margin: 12px 0;
+}
+.admin-busy {
+  color: dimgray;
+  font-size: 14px;
+}
+/* 短链总开关：拨动式开关，与后台青色主色一致；原生复选框只保留给读屏。 */
+.switch-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+}
+.switch-label {
+  font-weight: 600;
+}
+.switch {
+  position: relative;
+  display: inline-block;
+}
+.switch input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.switch-track {
+  display: inline-block;
+  width: 48px;
+  height: 28px;
+  border-radius: 14px;
+  background: #c8c8c8;
+  position: relative;
+  transition: background 0.2s;
+  vertical-align: middle;
+}
+.switch-thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  transition: left 0.2s;
+}
+.switch input:checked + .switch-track {
+  background: rgb(57, 144, 155);
+}
+.switch input:checked + .switch-track .switch-thumb {
+  left: 23px;
+}
+.switch input:disabled + .switch-track {
+  opacity: 0.5;
+}
+.switch-hint {
+  color: #666;
+  font-size: 14px;
+}
+.admin-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin: 10px 0;
+  flex-wrap: wrap;
+}
+.admin-page .admin-row input:not([type="checkbox"]) {
+  flex: 1;
+  min-width: 160px;
+}
+.admin-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.admin-list li {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  background: rgba(255, 255, 255, 0.75);
+  border-radius: 10px;
+  padding: 12px 14px;
+  flex-wrap: wrap;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+  transition: background-color 0.2s ease-in-out;
+}
+.admin-list li:hover {
+  background: rgba(0, 0, 0, 0.02);
+}
+.admin-list li a {
+  color: rgb(57, 144, 155);
+}
+.admin-name {
+  cursor: pointer;
+  flex: 1;
+  min-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 文件行：图标 + 两行信息（名称 / 日期·大小）+ 操作组，照前端 .file-item 的分层来，
+   不再把名称、大小、四个按钮全挤在一行。 */
+.admin-file-row {
+  padding: 14px 16px;
+}
+.admin-file-icon {
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.admin-file-icon svg,
+.admin-file-icon img {
+  display: block;
+}
+.admin-file-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.admin-file-name {
+  font-size: 16px;
+  line-height: 1.5;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.admin-folder-name {
+  cursor: pointer;
+}
+.admin-file-meta {
+  color: dimgray;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.admin-file-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-left: auto;
+}
+.admin-up-row {
+  cursor: pointer;
+}
+/* 受保护勾选行：整行可点，复选框 + 文件夹图标 + 名称 + 状态 pill */
+.admin-check-row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  cursor: pointer;
+}
+.admin-check-row input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  accent-color: rgb(57, 144, 155);
+}
+.admin-prot-tag {
+  background: rgba(57, 144, 155, 0.12);
+  color: rgb(45, 115, 124);
+  border-radius: 50px;
+  padding: 2px 10px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+/* 文件树：展开符 + 半尺寸图标 + 名称 + pill；缩进按深度，窄屏靠省略号不溢出。
+   展开符样式需压过 .admin-page button 的通用规则，故用 .admin-page 前缀提特异性。 */
+.admin-tree-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  box-sizing: border-box;
+}
+.admin-page .admin-tree-exp {
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1;
+  color: dimgray;
+}
+.admin-page .admin-tree-exp:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+.admin-tree-row .admin-tree-check {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+}
+.admin-tree-check .admin-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 树图标取保护列表图标（36px）的一半：18px，仍用同一文件夹图形 */
+.admin-tree-icon {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.admin-tree-icon svg {
+  width: 18px;
+  height: 18px;
+  display: block;
+}
+.admin-tree-covered {
+  color: dimgray;
+  font-size: 12px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.admin-tree-status,
+.admin-tree-empty {
+  color: dimgray;
+  font-size: 13px;
+  padding-top: 2px;
+  padding-bottom: 2px;
+}
+.admin-subhead {
+  font-size: 15px;
+  margin: 20px 0 4px;
+}
+.admin-box {
+  background: rgba(255, 255, 255, 0.75);
+  border-radius: 10px;
+  padding: 16px;
+  margin: 16px 0;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+}
+.admin-box h3 {
+  margin: 0 0 12px;
+  font-size: 16px;
+}
+.admin-box pre {
+  background: whitesmoke;
+  padding: 12px;
+  overflow-x: auto;
+  border-radius: 8px;
+}
+.admin-danger {
+  color: #c00;
+}
+.admin-empty {
+  color: dimgray;
+  margin: 16px 0;
+  padding: 28px 16px;
+  text-align: center;
+  border: 2px dashed #ddd;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.5);
+}
+.admin-rules {
+  background: whitesmoke;
+  padding: 12px 14px;
+  border-radius: 10px;
+}
+.admin-user-row label {
+  white-space: nowrap;
+  font-size: 14px;
+}
+.admin-user-row strong {
+  min-width: 80px;
+}
+.admin-page .admin-user-row input[type="password"] {
+  width: 160px;
+  flex: none;
+}
+.admin-picker-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.35);
+  z-index: 100;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 40px 16px;
+  overflow-y: auto;
+  box-sizing: border-box;
+}
+.admin-picker {
+  background: rgba(255, 255, 255, 0.97);
+  backdrop-filter: blur(10px);
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+  padding: 24px;
+  width: 100%;
+  max-width: 640px;
+  max-height: 80vh;
+  overflow-y: auto;
+  box-sizing: border-box;
+}
+
+/* 手动复制兜底框里的只读输入框：整段地址可点选/长按复制。 */
+.manual-copy-input {
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 10px;
+  padding: 10px 12px;
+  font-size: 14px;
+  color: #222;
+  background: #f6f6f6;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+}
+.admin-picker h3 {
+  margin: 0 0 12px;
+  font-size: 16px;
+}
+/* 删除文件夹确认框：危险操作用红字标题 + 红色感叹号徽标，
+   与行内红色「删除」文字按钮同色系；确认删除是实心红按钮。 */
+.admin-delete-confirm {
+  max-width: 480px;
+}
+.admin-delete-confirm-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.admin-delete-confirm-head h3 {
+  margin: 0;
+  color: #c00;
+}
+.admin-delete-confirm-icon {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  line-height: 28px;
+  text-align: center;
+  font-size: 18px;
+  font-weight: 700;
+  color: #fff;
+  background: #c00;
+  border-radius: 50%;
+}
+.admin-delete-confirm-name {
+  margin: 0 0 8px;
+  font-size: 17px;
+  font-weight: 700;
+  word-break: break-all;
+}
+.admin-delete-confirm-desc {
+  margin: 0 0 8px;
+  color: #444;
+}
+.admin-delete-confirm-list {
+  margin: 0 0 16px;
+  padding-left: 20px;
+  color: #444;
+}
+.admin-delete-confirm-list li {
+  margin: 4px 0;
+}
+.admin-delete-confirm-actions {
+  justify-content: flex-end;
+}
+.admin-btn-danger {
+  padding: 10px 24px;
+  background: #c00;
+  color: #fff;
+  border: 0;
+  border-radius: 50px;
+  cursor: pointer;
+  box-shadow: 2px 4px 6px rgba(0, 0, 0, 0.3);
+}
+.admin-btn-danger:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+/* 选择行整行可点；选中态用更高特异性压过列表行的 hover 背景 */
+.admin-picker-row {
+  cursor: pointer;
+}
+.admin-list li.admin-picker-selected,
+.admin-picker-selected {
+  background: rgba(57, 144, 155, 0.12);
+}
+@media (max-width: 600px) {
+.admin-console {
+    padding: 16px;
+}
+.admin-login {
+    margin-top: 40px;
+    padding: 24px 16px;
+}
+.admin-who {
+    margin-left: 0;
+}
+  /* 窄屏下操作组另起一行，不跟名称挤在同一行 */
+.admin-file-actions {
+    margin-left: 0;
+    flex-basis: 100%;
+}
+  /* 上传限制卡片窄屏单列 */
+.admin-limit-grid {
+    grid-template-columns: 1fr;
+}
+  /* 窄屏下侧栏收成顶部横向滚动导航 */
+.admin-layout {
+    flex-direction: column;
+    gap: 12px;
+}
+.admin-sidebar {
+    flex: none;
+    position: static;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+    scrollbar-width: none;
+}
+.admin-sidebar::-webkit-scrollbar {
+    display: none;
+}
+.admin-sidebar .admin-nav-group {
+    display: contents;
+}
+.admin-sidebar .admin-nav-group-title,
+  .admin-sidebar .admin-nav-status {
+    display: none;
+}
+.admin-page .admin-nav-item {
+    flex: none;
+    width: auto;
+    white-space: nowrap;
+}
+  /* 概览卡片窄屏两列 */
+.admin-ov-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+}
+
+/* Admin upload queue: layout matches the starship layer; palette uses
+   the original light language. */
+.admin-upload-row {
+  border: 1px solid #ddd;
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin: 10px 0;
+}
+.admin-upload-row-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.admin-upload-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.admin-upload-pill {
+  flex: none;
+  font-size: 13px;
+  padding: 2px 10px;
+  border-radius: 50px;
+  background: whitesmoke;
+}
+.admin-upload-pill-uploading {
+  background: rgba(57, 144, 155, 0.12);
+  color: rgb(45, 115, 124);
+}
+.admin-upload-pill-done {
+  color: #1a7a1a;
+  background: rgba(26, 122, 26, 0.08);
+}
+.admin-upload-pill-failed {
+  color: #c00;
+  background: rgba(204, 0, 0, 0.07);
+}
+.admin-upload-pill-cleaned {
+  color: #5b21b6;
+  background: rgba(124, 58, 237, 0.10);
+}
+/* 分享管理（2026-12-18 重设计）：每条分享三层卡片——标题层
+   （类型图标+文件名+路径小字+状态徽章）、状态层（链接/有效期/
+   提取码/短链数）、操作层（复制主按钮+次级+更多菜单收低频危险
+   操作）。筛选行一条工具栏。 */
+.share-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 14px;
+  margin: 14px 0;
+  padding: 12px 14px;
+  background: rgba(255, 255, 255, 0.6);
+  border: 1px solid rgba(57, 144, 155, 0.14);
+  border-radius: 14px;
+}
+.share-filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: #4d5a61;
+  min-width: 0;
+}
+.share-filter-field select {
+  height: 40px;
+  max-width: 280px;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+.share-filter-count {
+  font-size: 13px;
+  color: #4d5a61;
+  padding-bottom: 10px;
+}
+.admin-page .share-purge-btn {
+  margin-left: auto;
+  min-height: 40px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: transparent;
+  color: #b3261e;
+  border: 1px solid rgba(179, 38, 30, 0.4);
+  cursor: pointer;
+}
+.admin-page .share-purge-btn:hover:not(:disabled) {
+  background: rgba(179, 38, 30, 0.08);
+}
+.admin-list li.share-row {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  flex-wrap: nowrap;
+  gap: 10px;
+  min-width: 0;
+  background: rgba(255, 255, 255, 0.82);
+  border: 1px solid rgba(57, 144, 155, 0.14);
+  border-radius: 16px;
+  padding: 16px 18px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+}
+.share-card-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.share-kind-icon {
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: rgb(45, 115, 124);
+  background: rgba(57, 144, 155, 0.12);
+}
+.share-kind-icon.is-file {
+  color: #5b4a8a;
+  background: rgba(124, 92, 191, 0.12);
+}
+.share-kind-icon svg { width: 22px; height: 22px;
+}
+.share-card-titles { flex: 1; min-width: 0;
+}
+.share-card-title {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.share-card-path {
+  font-size: 12.5px;
+  color: #4d5a61;
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.share-status-pill,
+.share-type-pill {
+  flex: none;
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 3px 11px;
+  border-radius: 999px;
+  background: whitesmoke;
+}
+.share-status-active {
+  color: #146c2e;
+  background: rgba(26, 122, 26, 0.12);
+}
+.share-status-expired {
+  color: #8a4b00;
+  background: rgba(255, 145, 0, 0.16);
+}
+.share-status-disabled {
+  color: #4d5a61;
+  background: rgba(0, 0, 0, 0.08);
+}
+.share-status-locked {
+  color: #7a5200;
+  background: rgba(255, 193, 7, 0.22);
+}
+.share-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  min-width: 0;
+  font-size: 13px;
+  color: #4d5a61;
+}
+.share-card-link {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  user-select: all;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.share-meta-item { flex: none;
+}
+.share-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(0, 0, 0, 0.06);
+}
+.share-actions-spacer { flex: 1;
+}
+.admin-page .share-btn-primary {
+  min-height: 40px;
+  padding: 8px 22px;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(45, 115, 124);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(45, 115, 124, 0.35);
+}
+.admin-page .share-btn-primary:hover:not(:disabled) {
+  background: rgb(36, 94, 102);
+}
+.admin-page .share-btn {
+  min-height: 40px;
+  padding: 8px 18px;
+  border-radius: 999px;
+  border: 1px solid rgba(57, 144, 155, 0.45);
+  background: rgba(255, 255, 255, 0.7);
+  color: rgb(36, 94, 102);
+  font-size: 14px;
+  cursor: pointer;
+}
+.admin-page .share-btn:hover:not(:disabled) {
+  background: rgba(57, 144, 155, 0.12);
+}
+.admin-page .share-btn-ghost {
+  border-color: transparent;
+  background: transparent;
+  color: #4d5a61;
+}
+.share-menu-wrap { position: relative;
+}
+.share-menu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 59;
+}
+.share-menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  min-width: 190px;
+  padding: 6px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.97);
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22);
+}
+.admin-page .share-menu button {
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  text-align: left;
+  font-size: 14px;
+  color: #24292f;
+  cursor: pointer;
+}
+.admin-page .share-menu button:hover:not(:disabled) {
+  background: rgba(57, 144, 155, 0.1);
+}
+.admin-page .share-menu .share-menu-danger {
+  color: #b3261e;
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 0 0 9px 9px;
+}
+.share-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 0 2px;
+  border-top: 1px dashed rgba(0, 0, 0, 0.14);
+  min-width: 0;
+}
+.share-detail-section { min-width: 0;
+}
+.share-detail-section h4 {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+.share-detail code { user-select: all; word-break: break-all;
+}
+.share-shortlink-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(57, 144, 155, 0.06);
+  font-size: 13px;
+}
+.share-shortlink-row code {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  user-select: all;
+}
+@media (max-width: 600px) {
+.share-filter-field { flex: 1 1 140px;
+}
+.share-filter-field select { max-width: none; width: 100%;
+}
+.admin-page .share-purge-btn { margin-left: 0;
+}
+.share-row { padding: 14px;
+}
+.share-card-actions .share-btn-primary,
+  .share-card-actions .share-btn { flex: 1 1 auto;
+}
+.share-actions-spacer { display: none;
+}
+}
+.admin-progress {
+  height: 8px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.08);
+  overflow: hidden;
+  margin: 8px 0;
+}
+.admin-progress-fill {
+  height: 100%;
+  background: rgb(57, 144, 155);
+  transition: width 0.2s ease;
+}
+.admin-upload-row-bottom {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.admin-upload-meta {
+  color: dimgray;
+}
+.admin-upload-note {
+  color: #2c2c2c;
+}
+.admin-upload-error {
+  color: #c00;
+}
+.admin-upload-actions {
+  margin-left: auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.admin-upload-actions button {
+  font-size: 13px;
+  padding: 4px 10px;
+}
+.admin-upload-batchbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 12px;
+}
+.admin-upload-totalbar {
+  flex: 1 1 100%;
+}
+.admin-upload-total {
+  font-size: 13px;
+  color: dimgray;
+}
+
+/* Theme skin cards (admin skin tab): light base palette. */
+.admin-skin-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 12px;
+}
+.admin-skin-card {
+  flex: 1 1 240px;
+  border: 1px solid #ddd;
+  border-radius: 12px;
+  padding: 16px;
+  background: whitesmoke;
+}
+.admin-skin-card.on {
+  border-color: rgb(57, 144, 155);
+}
+.admin-skin-current {
+  display: inline-block;
+  font-size: 13px;
+  padding: 2px 10px;
+  border-radius: 50px;
+  background: rgba(57, 144, 155, 0.12);
+  color: rgb(45, 115, 124);
+}
+
+/* 统计排行：范围切换、排行表、转化率条（original 浅色语言；
+   starship 覆盖在 skin-starship.css）。 */
+.stats-range { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0;
+}
+.admin-page .stats-range-btn { border-radius: 50px; padding: 8px 18px; cursor: pointer;
+}
+.admin-page .stats-range-btn.on { background: rgb(44, 125, 134); color: #fff;
+}
+.admin-page .stats-refresh { margin-left: auto; border-radius: 50px; cursor: pointer;
+}
+.stats-totals { grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.stats-table-wrap { overflow-x: auto; border-radius: 12px; background: rgba(255, 255, 255, 0.75);
+}
+.stats-table { width: 100%; min-width: 640px; border-collapse: collapse; font-size: 14px;
+}
+.stats-table th, .stats-table td { padding: 10px 12px; text-align: left; border-bottom: 1px solid rgba(0, 0, 0, 0.07); vertical-align: middle;
+}
+.stats-table thead th { font-size: 13px; color: #4c5a61; white-space: nowrap;
+}
+.stats-table tbody tr:last-child td { border-bottom: none;
+}
+.stats-table tbody tr:hover { background: rgba(57, 144, 155, 0.07);
+}
+.stats-rank { width: 44px; text-align: center !important;
+}
+.stats-rank-badge { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; background: rgba(57, 144, 155, 0.14); color: rgb(44, 125, 134); font-weight: bold; font-size: 13px;
+}
+.stats-rank-1 { background: linear-gradient(135deg, #f6c453, #e09f1f); color: #fff;
+}
+.stats-rank-2 { background: linear-gradient(135deg, #c9d1d9, #9aa7b4); color: #fff;
+}
+.stats-rank-3 { background: linear-gradient(135deg, #e0a370, #b97a45); color: #fff;
+}
+.stats-name { min-width: 180px;
+}
+.stats-kind { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 50px; background: rgba(57, 144, 155, 0.12); color: rgb(44, 125, 134); margin-right: 8px; white-space: nowrap;
+}
+.stats-file-name { font-weight: 600; word-break: break-all;
+}
+.stats-path { display: block; font-size: 12px; color: #5f6b72; word-break: break-all; margin-top: 2px;
+}
+.stats-num { text-align: right !important; white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.stats-downloads { font-weight: bold;
+}
+.admin-page .stats-sort { background: none; padding: 2px 4px; font-size: 13px; color: inherit; cursor: pointer; border-radius: 6px;
+}
+.admin-page .stats-sort:hover:not(:disabled) { background: rgba(57, 144, 155, 0.12);
+}
+.admin-page .stats-sort.on { color: rgb(44, 125, 134); font-weight: bold;
+}
+.stats-none { color: #8a959c;
+}
+.stats-conv { display: inline-flex; align-items: center; gap: 8px;
+}
+.stats-conv-bar { display: inline-block; width: 56px; height: 6px; border-radius: 50px; background: rgba(0, 0, 0, 0.10); overflow: hidden;
+}
+.stats-conv-fill { display: block; height: 100%; border-radius: 50px; background: rgb(57, 144, 155);
+}
+@media (max-width: 640px) {
+.stats-totals { grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.admin-page .stats-refresh { margin-left: 0;
+}
+  /* 窄屏纵向布局下主区须撑满列宽，否则排行表 min-width 会把整页撑宽 */
+.admin-main { width: 100%; box-sizing: border-box;
+}
+.stats-table-wrap { max-width: 100%;
+}
+}

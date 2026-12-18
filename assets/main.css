@@ -33,15 +33,23 @@ h3,
 h4,
 p,
 li {
-  font-family:  "寒蝉半圆体", -apple-system, BlinkMacSystemFont, "Segoe UI Adjusted",
+  font-family:  "ZhuZiAWan", -apple-system, BlinkMacSystemFont, "Segoe UI Adjusted",
   "Segoe UI", "Liberation Sans", sans-serif;
 }
 
 body {
-  font-family: "寒蝉半圆体", -apple-system, BlinkMacSystemFont, "Segoe UI Adjusted",
+  font-family: "ZhuZiAWan", -apple-system, BlinkMacSystemFont, "Segoe UI Adjusted",
     "Segoe UI", "Liberation Sans", sans-serif !important;
   font-weight: 400;
   margin: 0;
+}
+
+/* 表单控件默认不继承 body 字体，显式跟随全站字体（博客同款规则）。 */
+button,
+input,
+textarea,
+select {
+  font-family: inherit;
 }
 
 /* Hide the app until it's ready */
