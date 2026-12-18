@@ -3666,7 +3666,7 @@ export default {
 }
 .admin-nav-group-title {
   font-size: 12px;
-  color: #8b949e;
+  color: #5f6b72;
   letter-spacing: 0.08em;
   padding: 0 12px 6px;
 }
@@ -3768,7 +3768,7 @@ export default {
 }
 .admin-ov-sub {
   font-size: 12px;
-  color: #8b949e;
+  color: #5f6b72;
   margin-top: 6px;
   white-space: nowrap;
   overflow: hidden;
@@ -3831,10 +3831,10 @@ export default {
 .admin-ov-act-time {
   flex: none;
   font-size: 12px;
-  color: #8b949e;
+  color: #5f6b72;
 }
 .admin-ov-act-empty {
-  color: #8b949e;
+  color: #5f6b72;
 }
 .admin-ov-actions {
   display: flex;
@@ -3860,7 +3860,7 @@ export default {
 .admin-coming {
   font-size: 12px;
   font-weight: normal;
-  color: #8b949e;
+  color: #5f6b72;
   background: rgba(0, 0, 0, 0.05);
   border-radius: 999px;
   padding: 2px 8px;

@@ -350,7 +350,7 @@ export default {
 
 .ap-count {
   font-size: 12px;
-  color: #888;
+  color: #5f6b72;
 }
 
 .ap-time {
