@@ -8,7 +8,7 @@
       @touchmove="onPtrTouchMove"
       @touchend="onPtrTouchEnd"
       @touchcancel="onPtrTouchEnd"
-      :style="{ backgroundImage: isStarship ? undefined : `url('${backgroundImageUrl}')`, paddingBottom: playerQueue.length ? '76px' : '' }"
+      :style="{ backgroundImage: isStarship ? undefined : `url('${backgroundImageUrl}')`, paddingBottom: playerQueue.length ? 'var(--ap-reserve, 76px)' : '' }"
   >
     <div
       class="ptr-indicator"
@@ -534,7 +534,7 @@
       </div>
     </Dialog>
     <!-- 上传队列面板（二阶段）：固定底部，音频播放条上方。 -->
-    <div v-if="mountUploads.length" class="mount-upload-panel" :style="{ bottom: playerQueue.length ? '76px' : '0' }">
+    <div v-if="mountUploads.length" class="mount-upload-panel" :style="{ bottom: playerQueue.length ? 'var(--ap-reserve, 76px)' : '0' }">
       <div class="mount-upload-head">
         <span>{{ mountUploadSummary }}</span>
         <button class="mount-upload-hide" @click="clearFinishedUploads" title="清除已完成/已取消的行">清除已完成</button>
@@ -1025,7 +1025,7 @@ export default {
     // 前端版本戳：每次部署同步 bump（见 assets/version.json）。
     // 手机浏览器常把标签页留存数日不刷新，旧代码会让视频继续走新标签页；
     // 已加载的旧页在切回可见时发现版本不一致就自动重载，之后不再有旧代码。
-    appVersion: '20261218-02', // 注意：与 assets/version.json 的 version 必须同步改，两处不一致时前台挂载即循环 reload（2026-11-04 -21 教训）
+    appVersion: '20261218-03', // 注意：与 assets/version.json 的 version 必须同步改，两处不一致时前台挂载即循环 reload（2026-11-04 -21 教训）
     // 播放器挂在 App 根节点，文件夹切换、前进后退、PDF 浮层都不卸载它。
     playerQueue: [],
     playerStartIndex: 0,
@@ -5832,5 +5832,8 @@ html[data-skin="starship"] .ship .dot:not(.dot-bad) {
   font-size: 14px;
   line-height: 1.6;
   padding: 12px 0;
+}
+@media (max-width: 480px) {
+  .main { --ap-reserve: calc(122px + env(safe-area-inset-bottom, 0px)); }
 }
 </style>

@@ -1135,8 +1135,9 @@ html[data-skin="starship"] .ap-bar {
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 64px;
-  padding: 0 12px;
+  min-height: 64px;
+  box-sizing: border-box;
+  padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px));
   background: linear-gradient(180deg, #1a1440, #0a061e);
   backdrop-filter: blur(10px);
   border-top: 1px solid rgba(0, 229, 255, 0.35);
@@ -1145,20 +1146,36 @@ html[data-skin="starship"] .ap-bar {
 }
 html[data-skin="starship"] .ap-btn {
   flex: none;
-  width: 36px;
-  height: 36px;
+  width: 40px;
+  height: 40px;
   padding: 0;
   border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 12px;
+  border-radius: 13px;
   background: rgba(255, 255, 255, 0.07);
-  color: #e6edf3;
-  font-size: 16px;
+  color: #c9f4ff;
   cursor: pointer;
 }
+html[data-skin="starship"] .ap-btn:hover:not(:disabled) {
+  background: rgba(0, 229, 255, 0.16);
+  border-color: rgba(0, 229, 255, 0.45);
+  box-shadow: 0 0 14px rgba(0, 229, 255, 0.25);
+}
+html[data-skin="starship"] .ap-btn:focus-visible {
+  outline: 2px solid #00e5ff;
+  outline-offset: 2px;
+}
+html[data-skin="starship"] .ap-btn-plain {
+  background: transparent;
+  border-color: transparent;
+  color: #a9c6d8;
+}
+html[data-skin="starship"] .ap-volume {
+  color: #9be9ff;
+}
 html[data-skin="starship"] .ap-play {
-  width: 44px;
-  height: 44px;
-  font-size: 18px;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
   background: linear-gradient(135deg, #00e5ff, #a78bfa);
   border: none;
   color: #0b0630;
@@ -1205,14 +1222,15 @@ html[data-skin="starship"] .ap-progress {
   appearance: none;
   height: 8px;
   border-radius: 4px;
-  background: rgba(255, 255, 255, 0.12);
+  background: linear-gradient(90deg, #00e5ff, #a78bfa var(--ap-fill, 0%),
+    rgba(255, 255, 255, 0.12) var(--ap-fill, 0%));
   outline: none;
   cursor: pointer;
 }
 html[data-skin="starship"] .ap-progress::-webkit-slider-runnable-track {
   height: 8px;
   border-radius: 4px;
-  background: linear-gradient(90deg, #00e5ff, #a78bfa);
+  background: transparent;
 }
 html[data-skin="starship"] .ap-progress::-webkit-slider-thumb {
   -webkit-appearance: none;
@@ -1228,6 +1246,11 @@ html[data-skin="starship"] .ap-progress::-webkit-slider-thumb {
 html[data-skin="starship"] .ap-progress::-moz-range-track {
   height: 8px;
   border-radius: 4px;
+  background: rgba(255, 255, 255, 0.12);
+}
+html[data-skin="starship"] .ap-progress::-moz-range-progress {
+  height: 8px;
+  border-radius: 4px;
   background: linear-gradient(90deg, #00e5ff, #a78bfa);
 }
 html[data-skin="starship"] .ap-progress::-moz-range-thumb {
@@ -1241,8 +1264,19 @@ html[data-skin="starship"] .ap-progress::-moz-range-thumb {
 }
 html[data-skin="starship"] .ap-volume-range {
   width: 80px;
-  accent-color: #00e5ff;
+  background: linear-gradient(90deg, #00e5ff, #a78bfa var(--ap-fill, 0%),
+    rgba(255, 255, 255, 0.12) var(--ap-fill, 0%));
   cursor: pointer;
+}
+html[data-skin="starship"] .ap-volume-range::-webkit-slider-thumb {
+  border-color: #00e5ff;
+  box-shadow: 0 0 10px rgba(0, 229, 255, 0.8);
+}
+html[data-skin="starship"] .ap-volume-range::-moz-range-thumb {
+  border-color: #00e5ff;
+}
+html[data-skin="starship"] .ap-volume-range::-moz-range-progress {
+  background: linear-gradient(90deg, #00e5ff, #a78bfa);
 }
 html[data-skin="starship"] .video-player {
   position: fixed;
@@ -1555,4 +1589,7 @@ html[data-skin="starship"] .manual-copy-input {
   color: #e8f6ff;
   background: rgba(2, 1, 8, 0.55);
   border-color: rgba(0, 229, 255, 0.40);
+}
+html[data-skin="starship"] .ap-play:hover:not(:disabled) {
+  background: linear-gradient(135deg, #33ecff, #b79aff);
 }
