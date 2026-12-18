@@ -4014,7 +4014,8 @@ export default {
 }
 .admin-toast {
   position: fixed;
-  top: 16px;
+  /* 与共享 toast 同规则：桌面顶部居中（顶栏下方）、手机底部居中。 */
+  top: 92px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 200;
@@ -4027,6 +4028,12 @@ export default {
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
   font-size: 15px;
   box-sizing: border-box;
+}
+@media (max-width: 767px) {
+  .admin-toast {
+    top: auto;
+    bottom: calc(26px + env(safe-area-inset-bottom, 0px));
+  }
 }
 .admin-toast-error {
   color: #c00;

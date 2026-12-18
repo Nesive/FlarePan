@@ -300,7 +300,10 @@ export function beginClipboardCopy() {
 /**
  * Themed copy toast (shared by front page, admin and text preview).
  *
- * One pill, bottom centre above the safe area, spring entrance.
+ * One pill, spring entrance. Desktop (>=768px): top centre below
+ * the sticky search bar (top:92px), slides down and settles, leaves
+ * upward. Mobile: bottom centre in thumb reach above the safe area
+ * (raised clear of the audio player when it is open), slides up.
  * original skin: teal liquid glass (rgb(57,144,155)) with a drawn
  * check and a few rising sparkles. starship skin: deep-space glass,
  * cyan #00e5ff / violet glow, orbit ring around the icon, star dust.
@@ -323,6 +326,16 @@ animation:pan-toast-spring .55s cubic-bezier(.22,1.45,.36,1) both}
 78%{transform:translate(-50%,2px) scale(.99)}
 100%{opacity:1;transform:translate(-50%,0) scale(1)}}
 @keyframes pan-toast-leave{to{opacity:0;transform:translate(-50%,14px) scale(.92)}}
+body:has(.audio-player) .pan-copy-toast{bottom:calc(140px + env(safe-area-inset-bottom,0px))}
+@media (min-width:768px){
+.pan-copy-toast{top:92px;bottom:auto;animation:pan-toast-spring-top .55s cubic-bezier(.22,1.45,.36,1) both}
+body:has(.audio-player) .pan-copy-toast{bottom:auto}
+.pan-copy-toast.is-leaving{animation:pan-toast-leave-top .3s ease-in both}}
+@keyframes pan-toast-spring-top{0%{opacity:0;transform:translate(-50%,-22px) scale(.82)}
+55%{opacity:1;transform:translate(-50%,5px) scale(1.04)}
+78%{transform:translate(-50%,-2px) scale(.99)}
+100%{opacity:1;transform:translate(-50%,0) scale(1)}}
+@keyframes pan-toast-leave-top{to{opacity:0;transform:translate(-50%,-14px) scale(.92)}}
 .pan-copy-toast-icon{position:relative;flex:0 0 auto;width:34px;height:34px;border-radius:50%;
 display:flex;align-items:center;justify-content:center;color:#fff;
 background:linear-gradient(145deg,#4db3ba,rgb(57,144,155) 55%,#2c7d86);
