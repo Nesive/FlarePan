@@ -70,6 +70,43 @@ export async function blobDigest(blob) {
 
 export const SIZE_LIMIT = 100 * 1000 * 1000; // 100MB
 
+// Minimal XHR helper replacing the old global axios dependency (which
+// every visitor downloaded up front although only uploads used it).
+// XHR is kept for upload progress events, which fetch cannot report.
+// Resolves { status, headers, data } like the axios calls it replaces;
+// rejects on HTTP >= 400 or network error.
+function xhrRequest(method, url, body, headers, onUploadProgress) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open(method, url);
+    for (const [k, v] of Object.entries(headers || {})) {
+      xhr.setRequestHeader(k, v);
+    }
+    if (onUploadProgress && xhr.upload) {
+      xhr.upload.onprogress = (e) => onUploadProgress(e);
+    }
+    xhr.onload = () => {
+      const responseHeaders = {};
+      for (const line of xhr.getAllResponseHeaders().trim().split(/[\r\n]+/)) {
+        const i = line.indexOf(':');
+        if (i > 0) {
+          responseHeaders[line.slice(0, i).trim().toLowerCase()] =
+            line.slice(i + 1).trim();
+        }
+      }
+      let data = xhr.responseText;
+      try { data = JSON.parse(data); } catch (e) { /* keep text */ }
+      if (xhr.status >= 400) {
+        reject(new Error('http_' + xhr.status));
+      } else {
+        resolve({ status: xhr.status, headers: responseHeaders, data });
+      }
+    };
+    xhr.onerror = () => reject(new Error('network_error'));
+    xhr.send(body);
+  });
+}
+
 /**
  * @param {string} key
  * @param {File} file
@@ -83,8 +120,8 @@ export async function multipartUpload(key, file, options) {
   // complete time, so a wrong value cannot persist an over-quota file).
   headers['fd-total-size'] = String(file.size);
 
-  const uploadId = await axios
-    .post(`/api/write/items/${key}?uploads`, '', { headers })
+  const uploadId = await xhrRequest(
+    'POST', `/api/write/items/${key}?uploads`, '', headers)
     .then((res) => res.data.uploadId);
   // Chunk size is configurable so callers behind a stricter per-request
   // ceiling (e.g. Cloudflare's 100 MB edge limit) can stay under it;
@@ -96,15 +133,14 @@ export async function multipartUpload(key, file, options) {
     for (let i = 1; i <= totalChunks; i++) {
       const chunk = file.slice((i - 1) * chunkSize, i * chunkSize);
       const searchParams = new URLSearchParams({ partNumber: i, uploadId });
-      yield axios
-        .put(`/api/write/items/${key}?${searchParams}`, chunk, {
-          onUploadProgress(progressEvent) {
-            if (typeof options?.onUploadProgress !== 'function') return;
-            options.onUploadProgress({
-              loaded: (i - 1) * chunkSize + progressEvent.loaded,
-              total: file.size,
-            });
-          },
+      yield xhrRequest(
+        'PUT', `/api/write/items/${key}?${searchParams}`, chunk, null,
+        (progressEvent) => {
+          if (typeof options?.onUploadProgress !== 'function') return;
+          options.onUploadProgress({
+            loaded: (i - 1) * chunkSize + progressEvent.loaded,
+            total: file.size,
+          });
         })
         .then((res) => ({
           partNumber: i,
@@ -119,9 +155,9 @@ export async function multipartUpload(key, file, options) {
     uploadedParts[partNumber - 1] = { partNumber, etag };
   }
   const completeParams = new URLSearchParams({ uploadId });
-  await axios.post(`/api/write/items/${key}?${completeParams}`, {
-    parts: uploadedParts,
-  });
+  await xhrRequest('POST', `/api/write/items/${key}?${completeParams}`,
+    JSON.stringify({ parts: uploadedParts }),
+    { 'content-type': 'application/json' });
 }
 
 /**

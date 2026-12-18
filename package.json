@@ -5,6 +5,9 @@
   "description": "Self-hosted file library on Cloudflare Workers + R2 + D1: browsing, protected folders, shares, short links, media playback, WebDAV and upload quotas.",
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261103.1",
+    "@vue/compiler-sfc": "3.2.37",
+    "sharp": "0.35.5",
+    "vue": "3.2.37",
     "wrangler": "4.157.0"
   },
   "homepage": "https://github.com/Nesive/FlarePan#readme",
@@ -15,8 +18,9 @@
     "url": "git+https://github.com/Nesive/FlarePan.git"
   },
   "scripts": {
-    "build": "mkdir -p dist public && wrangler pages functions build functions --outdir dist --output-routes-path dist/_routes.json --compatibility-date 2026-11-03 --project-directory . && cp index.html admin.html 404.html favicon.ico robots.txt _headers public/ && cp -r admin assets public/",
-    "dev": "wrangler pages dev . --r2 BUCKET --d1 DB"
+    "build": "node tools/build-frontend.mjs && mkdir -p dist public && wrangler pages functions build functions --outdir dist --output-routes-path dist/_routes.json --compatibility-date 2026-11-03 --project-directory . && cp index.html admin.html 404.html favicon.ico robots.txt _headers public/ && cp -r admin assets public/",
+    "dev": "wrangler pages dev . --r2 BUCKET --d1 DB",
+    "build-frontend": "node tools/build-frontend.mjs"
   },
   "version": "1.0.0"
 }

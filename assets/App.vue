@@ -860,15 +860,18 @@ import {
   multipartUpload,
   SIZE_LIMIT,
 } from '/assets/main.mjs';
+import { defineAsyncComponent } from 'vue';
 import Dialog from './Dialog.vue';
 import MimeIcon from './MimeIcon.vue';
 import Footer from './Footer.vue';
-import AudioPlayer from './AudioPlayer.vue';
-import PdfPreview from './PdfPreview.vue';
-import VideoPlayer from './VideoPlayer.vue';
-import TextPreview from './TextPreview.vue';
-import ImagePreview from './ImagePreview.vue';
-import InfoPreview from './InfoPreview.vue';
+// 预览器与播放器懒加载：首屏只下 App 本体，点开文件/播放时才拉
+// 对应组件（预编译后是独立 .mjs，见 tools/build-frontend.mjs）。
+const AudioPlayer = defineAsyncComponent(() => import('./AudioPlayer.vue'));
+const PdfPreview = defineAsyncComponent(() => import('./PdfPreview.vue'));
+const VideoPlayer = defineAsyncComponent(() => import('./VideoPlayer.vue'));
+const TextPreview = defineAsyncComponent(() => import('./TextPreview.vue'));
+const ImagePreview = defineAsyncComponent(() => import('./ImagePreview.vue'));
+const InfoPreview = defineAsyncComponent(() => import('./InfoPreview.vue'));
 import {
   DAV_MAX_UPLOAD_MB,
   clearActiveRef,
@@ -940,12 +943,11 @@ const PTR_MAX_PULL = 80;
 
 // 版本戳：与 assets/version.json、index/admin.html __PAN_VERSION
 // 同步 bump；不一致时前台挂载即循环 reload（2026-11-04 教训）。
-const APP_VERSION = '20261218-06';
+const APP_VERSION = '20261218-07';
 
-// 后台组件懒加载：前台访客不下载/编译 Admin.vue（约 190KB），
-// 进 /admin 时才经 sfc-loader 拉取（版本化 URL 长缓存）。
-const AdminView = window.Vue.defineAsyncComponent(() =>
-  window.__panLoadModule('/assets/Admin.vue'));
+// 后台组件懒加载：前台访客不下载 Admin（预编译 .mjs + admin.css
+// 只在 /admin 入口加载），进后台才拉取。
+const AdminView = defineAsyncComponent(() => import('./Admin.vue'));
 
 export default {
   data: () => {
@@ -1067,7 +1069,12 @@ export default {
         return 'original';
       }
     })(),
-    backgroundImageUrl: '/assets/bg-light.webp',
+    // 背景图响应式两档（原图 2560px/390KB，桌面 1600/117KB、手机
+    // 900/44KB）；URL 与 index.html 预加载完全一致，避免重复下载。
+    backgroundImageUrl: (typeof window !== 'undefined'
+        && window.innerWidth <= 768)
+      ? '/assets/bg-light-900.webp?v=20261218-07'
+      : '/assets/bg-light-1600.webp?v=20261218-07',
     // 转码用源文件 key（VideoPlayer 播错时凭它请求 /transcode/）。
     videoKey: '',
     // 站内 PDF 预览：浮层，不走新标签页，不碰播放器。

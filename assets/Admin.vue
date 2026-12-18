@@ -3683,7 +3683,7 @@ export default {
   padding: 24px 16px 60px;
   font-family: "寒蝉半圆体", -apple-system, BlinkMacSystemFont, "Segoe UI Adjusted",
     "Segoe UI", "Liberation Sans", sans-serif;
-  background-image: url("/assets/bg-light.webp");
+  background-image: url("/assets/bg-light-1600.webp?v=20261218-07");
   background-size: cover;
   background-position: center;
   color: #2c2c2c;

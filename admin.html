@@ -3,73 +3,78 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <script>try{var __skin=localStorage.getItem('pan-skin');if(__skin!=='starship'&&__skin!=='original'){__skin='original';}document.documentElement.dataset.skin=__skin;var __link=document.createElement('link');__link.rel='icon';__link.type='image/png';__link.href=__skin==='starship'?'/assets/planet-favicon.png?v=2':'/favicon.ico';document.head.appendChild(__link);if(__skin!=='starship'){var __pre=document.createElement('link');__pre.rel='preload';__pre.as='image';__pre.href='/assets/bg-light.webp?v=20261218-06';document.head.appendChild(__pre);} }catch(e){}</script>
-    <!-- 版本戳与 assets/version.json、App.vue appVersion 同步 bump -->
-    <script>window.__PAN_VERSION = '20261218-06';</script>
-    <script src="/assets/skin.js?v=20261218-06"></script>
+    <!-- 版本戳与 assets/version.json、App.vue APP_VERSION 同步 bump；
+         预编译目录 assets/compiled-<version>/ 随版本走（build-frontend 生成）。 -->
+    <script>window.__PAN_VERSION = '20261218-07';try{var __skin=localStorage.getItem('pan-skin');if(__skin!=='starship'&&__skin!=='original'){__skin='original';}document.documentElement.dataset.skin=__skin;var __link=document.createElement('link');__link.rel='icon';__link.type='image/png';__link.href=__skin==='starship'?'/assets/planet-favicon.png?v=2':'/favicon.ico';document.head.appendChild(__link);if(__skin==='starship'){var __css=document.createElement('link');__css.rel='stylesheet';__css.href='/assets/skin-starship.css?v=20261218-07';document.head.appendChild(__css);}else{var __pre=document.createElement('link');__pre.rel='preload';__pre.as='image';__pre.fetchPriority='high';__pre.href=window.innerWidth<=768?'/assets/bg-light-900.webp?v=20261218-07':'/assets/bg-light-1600.webp?v=20261218-07';document.head.appendChild(__pre);}}catch(e){}</script>
     <title>FlarePan 管理后台</title>
-    <script src="https://cdn.jsdelivr.net/npm/vue@3.2.37/dist/vue.global.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/axios@0.27.2/dist/axios.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/vue3-sfc-loader@0.9.5/dist/vue3-sfc-loader.min.js"></script>
-    <!-- 字体 CSS 非阻塞加载：该域名常不可达（见 REPORT 审计），同步加载会
-         白白阻塞首屏约 800ms；media=print + onload 切回 all 后，字体能
-         加载的网络仍能用上，加载不了的也不再挡首屏渲染。 -->
+    <style>
+    /* 首帧骨架（内联关键 CSS）：Vue 挂载前先画真实界面结构，
+       FCP 不再等整条脚本链；挂载后由入口脚本移除。 */
+    html,body{margin:0;height:100%}
+    body{font-family:"寒蝉半圆体",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+    #pan-skeleton{position:fixed;inset:0;overflow:hidden;background:#b2bdbe center/cover no-repeat}
+    html[data-skin="original"] #pan-skeleton{background-image:url('/assets/bg-light-1600.webp?v=20261218-07')}
+    @media (max-width:768px){html[data-skin="original"] #pan-skeleton{background-image:url('/assets/bg-light-900.webp?v=20261218-07')}}
+    html[data-skin="starship"] #pan-skeleton{background:radial-gradient(900px 420px at 70% -10%,rgba(124,58,237,.45),transparent 60%),radial-gradient(700px 380px at 15% 0%,rgba(0,229,255,.28),transparent 60%),#07031a;color:#e6edf3}
+    .sk-bar{display:flex;align-items:center;gap:18px;padding:14px 22px;background:rgba(255,255,255,.88)}
+    html[data-skin="starship"] .sk-bar{background:rgba(10,6,30,.72);border-bottom:1px solid rgba(0,229,255,.25)}
+    .sk-logo{font-size:20px;font-weight:700;letter-spacing:.02em;white-space:nowrap}
+    .sk-search{flex:1;max-width:760px;height:42px;border-radius:999px;background:rgba(0,0,0,.06);display:flex;align-items:center;padding:0 18px;color:#8a9299;font-size:15px}
+    html[data-skin="starship"] .sk-search{background:rgba(255,255,255,.08);color:#8b949e;border:1px solid rgba(0,229,255,.25)}
+    .sk-panel{margin:22px auto 0;width:60%;max-width:95%;box-sizing:border-box;border-radius:18px;padding:20px 22px 26px;background:rgba(255,255,255,.62);backdrop-filter:blur(14px);box-shadow:0 12px 40px rgba(30,50,60,.14)}
+    html[data-skin="starship"] .sk-panel{background:rgba(16,10,44,.66);border:1px solid rgba(0,229,255,.28);box-shadow:0 0 34px rgba(0,229,255,.16)}
+    .sk-tab{display:inline-block;padding:8px 18px;border-radius:999px;background:rgba(255,255,255,.85);font-weight:600;font-size:15px}
+    html[data-skin="starship"] .sk-tab{background:rgba(0,229,255,.16);color:#a5f3fc}
+    .sk-head{display:flex;justify-content:space-between;color:#5f6b72;font-size:14px;margin:20px 2px 10px;padding-bottom:10px;border-bottom:1px solid rgba(0,0,0,.08)}
+    html[data-skin="starship"] .sk-head{color:#8b949e;border-color:rgba(255,255,255,.12)}
+    .sk-row{display:flex;align-items:center;gap:14px;padding:15px 2px;border-bottom:1px solid rgba(0,0,0,.05)}
+    .sk-ico{flex:none;width:36px;height:42px;border-radius:8px;background:rgba(57,144,155,.20)}
+    html[data-skin="starship"] .sk-ico{background:rgba(0,229,255,.18)}
+    .sk-lines{flex:1;min-width:0}
+    .sk-line{height:15px;border-radius:7px;background:rgba(0,0,0,.13);margin:5px 0}
+    html[data-skin="starship"] .sk-line{background:rgba(255,255,255,.16)}
+    .sk-line.short{width:38%}.sk-line.mid{width:62%}
+    @media (prefers-reduced-motion:no-preference){.sk-line,.sk-ico{animation:sk-pulse 1.3s ease-in-out infinite alternate}@keyframes sk-pulse{from{opacity:.55}to{opacity:1}}}
+    @media (max-width:1280px){.sk-panel{width:768px}}@media (max-width:900px){.sk-panel{width:95%}}@media (max-width:640px){.sk-bar{padding:12px 14px;gap:12px}.sk-panel{margin-top:14px;padding:16px 14px}}
+    </style>
+    <script type="importmap">{"imports":{"vue":"/assets/vendor/vue.runtime.esm-browser.prod.js?v=20261218-07"}}</script>
+    <link rel="modulepreload" href="/assets/vendor/vue.runtime.esm-browser.prod.js?v=20261218-07" />
+    <link rel="modulepreload" href="/assets/compiled-20261218-07/App.mjs" />
+    <link rel="modulepreload" href="/assets/main.mjs?v=20261218-07" />
+    <link rel="modulepreload" href="/assets/dav-mounts.mjs?v=20261218-07" />
+    <link rel="modulepreload" href="/assets/drive-mounts.mjs?v=20261218-07" />
+    <link rel="modulepreload" href="/assets/compiled-20261218-07/Dialog.mjs" />
+    <link rel="modulepreload" href="/assets/compiled-20261218-07/MimeIcon.mjs" />
+    <link rel="modulepreload" href="/assets/compiled-20261218-07/Footer.mjs" />
+    <link rel="modulepreload" href="/assets/compiled-20261218-07/Admin.mjs" />
+    <link rel="stylesheet" href="/assets/main.css?v=20261218-07" />
+    <link rel="stylesheet" href="/assets/compiled-20261218-07/front.css" />
+    <link rel="stylesheet" href="/assets/compiled-20261218-07/admin.css" />
+    <!-- 字体 CSS 非阻塞加载：该域名常不可达，media=print + onload
+         切回 all，加载不了也不挡首屏（系统字体兜底）。 -->
     <link rel="stylesheet" href="https://static.zeoseven.com/zsft/243/main/result.css" media="print" onload="this.media='all'" />
     <noscript><link rel="stylesheet" href="https://static.zeoseven.com/zsft/243/main/result.css" /></noscript>
-    <link rel="prefetch" href="/assets/main.mjs?v=20261218-06" />
-    <link rel="prefetch" href="/assets/MimeIcon.vue?v=20261218-06" />
-    <link rel="prefetch" href="/assets/App.vue?v=20261218-06" />
-    <link rel="prefetch" href="/assets/Admin.vue?v=20261218-06" />
-    <link rel="stylesheet" href="/assets/main.css?v=20261218-06" />
-    <link rel="stylesheet" href="/assets/skin-starship.css?v=20261218-06" />
     <link rel="manifest" href="/assets/manifest.json" />
+    <script defer src="/assets/skin.js?v=20261218-07"></script>
   </head>
   <body>
+    <div id="pan-skeleton" aria-hidden="true">
+      <div class="sk-bar"><div class="sk-logo">FlarePan 管理后台</div><div class="sk-search">正在加载管理后台…</div></div>
+      <div class="sk-panel">
+        <span class="sk-tab">概览</span>
+        <div class="sk-head"><span>名称</span><span>大小&nbsp;&nbsp;修改时间</span></div>
+        <div class="sk-row"><div class="sk-ico"></div><div class="sk-lines"><div class="sk-line mid"></div><div class="sk-line short"></div></div></div>
+        <div class="sk-row"><div class="sk-ico"></div><div class="sk-lines"><div class="sk-line"></div><div class="sk-line short"></div></div></div>
+        <div class="sk-row"><div class="sk-ico"></div><div class="sk-lines"><div class="sk-line mid"></div><div class="sk-line short"></div></div></div>
+        <div class="sk-row"><div class="sk-ico"></div><div class="sk-lines"><div class="sk-line"></div><div class="sk-line short"></div></div></div>
+      </div>
+    </div>
     <div id="app"></div>
-    <script>
-      const { loadModule } = window['vue3-sfc-loader'];
-
-      const options = {
-        moduleCache: { vue: Vue },
-        async getFile(url) {
-          // 版本化资产 URL：配合 _headers 长缓存 immutable，部署换版
-          // 即换 URL，浏览器不会拿旧 .vue 配新 version.json 循环 reload。
-          if (url.startsWith('/assets/')
-              && /\.(vue|mjs)(\?|$)/.test(url)
-              && !url.includes('?v=')) {
-            url += '?v=' + window.__PAN_VERSION;
-          }
-          const res = await fetch(url);
-          if (!res.ok)
-            throw Object.assign(new Error(res.statusText + ' ' + url), { res });
-          return {
-            getContentData: (asBinary) =>
-              asBinary ? res.arrayBuffer() : res.text(),
-          };
-        },
-        addStyle(textContent) {
-          const style = document.createElement('style');
-          style.textContent = textContent;
-          const ref = document.head.getElementsByTagName('style')[0] || null;
-          document.head.insertBefore(style, ref);
-        },
-      };
-
-      // 供 App.vue 懒加载 Admin.vue（前台不预载后台大文件）。
-      window.__panLoadModule = (url) => loadModule(url, options);
-
-      const app = Vue.createApp({
-        components: {
-          App: Vue.defineAsyncComponent(() =>
-            loadModule('/assets/App.vue', options)
-          ),
-        },
-        template: '<App></App>',
-      });
-
-      app.mount('#app');
+    <script type="module">
+      import { createApp } from 'vue';
+      import App from '/assets/compiled-20261218-07/App.mjs';
+      createApp(App).mount('#app');
+      document.getElementById('pan-skeleton')?.remove();
     </script>
-
-    <script type="module"></script>
   </body>
 </html>
