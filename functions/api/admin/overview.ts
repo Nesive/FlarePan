@@ -17,14 +17,17 @@
 // If the R2 listing hits the cap, truncated=true and the totals are
 // lower bounds.
 
-import { listMountProviders } from '@/utils/read-auth';
-import { getUploadLimits } from '@/utils/upload-limits';
-import { requireAdminCookie } from '@/utils/read-auth';
+import {
+  MOUNT_PROVIDERS,
+  mountSettingsKey,
+  parseMountConfigValue,
+  requireAdminCookie,
+} from '@/utils/read-auth';
 
-function json(body, status) {
+function json(body, status, extraHeaders) {
   return new Response(JSON.stringify(body), {
     status: status || 200,
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...(extraHeaders || {}) },
   });
 }
 
@@ -69,21 +72,6 @@ async function computeStorageStats(bucket) {
   return { totalBytes, fileCount, truncated };
 }
 
-async function readStorageStats(db) {
-  try {
-    const row = await db
-      .prepare('SELECT value FROM settings WHERE key = ?')
-      .bind(STORAGE_STATS_KEY)
-      .first();
-    if (!row || typeof row.value !== 'string') return null;
-    const stats = JSON.parse(row.value);
-    if (!stats || typeof stats !== 'object') return null;
-    return stats;
-  } catch {
-    return null;
-  }
-}
-
 async function writeStorageStats(db, stats) {
   try {
     await db
@@ -99,35 +87,71 @@ async function writeStorageStats(db, stats) {
 }
 
 export async function onRequestGet(context) {
+  const t0 = Date.now();
   const db = context.env['DB'] || null;
   if (!db) return json({ error: 'no_db' }, 500);
-  const gate = await requireAdminCookie(context, db);
-  if (gate instanceof Response) return gate;
-
   const bucket = context.env['BUCKET'] || null;
+  const mountKeys = MOUNT_PROVIDERS.map((p) => mountSettingsKey(p.id));
+  const settingsKeys = [STORAGE_STATS_KEY, 'upload_total_mb', ...mountKeys];
+  const placeholders = settingsKeys.map(() => '?').join(', ');
+  // Auth and data run concurrently: the data is only serialized after
+  // the admin gate passes, so a rejected request still gets the gate
+  // response and nothing else. All overview queries ride one D1 batch
+  // (one round trip) instead of ~10 serial awaits.
+  const dataPromise = db.batch([
+    db.prepare(
+      `SELECT key, value FROM settings WHERE key IN (${placeholders})`
+    ).bind(...settingsKeys),
+    db.prepare('SELECT COUNT(*) AS n FROM shares'),
+    db.prepare(
+      "SELECT COUNT(*) AS n, "
+      + "SUM(CASE WHEN role = 'admin' THEN 1 ELSE 0 END) AS admins "
+      + 'FROM accounts'
+    ),
+    db.prepare(
+      'SELECT slug, prefix, created_at AS createdAt, enabled '
+      + 'FROM shares ORDER BY created_at DESC LIMIT 3'
+    ),
+  ]).catch(() => null);
+  const [gate, batch] = await Promise.all([
+    requireAdminCookie(context, db),
+    dataPromise,
+  ]);
+  const tAuthDb = Date.now();
+  if (gate instanceof Response) return gate;
+  if (!batch) return json({ error: 'db_error' }, 500);
+  const [settingsRes, sharesCountRes, accountsRes, recentRes] = batch;
+  const settings = {};
+  for (const row of settingsRes.results || []) settings[row.key] = row.value;
+
+  let stats = null;
+  try {
+    const parsed = settings[STORAGE_STATS_KEY]
+      ? JSON.parse(settings[STORAGE_STATS_KEY]) : null;
+    if (parsed && typeof parsed === 'object') stats = parsed;
+  } catch { stats = null; }
   const now = Date.now();
-  let stats = bucket ? await readStorageStats(db) : null;
   const fresh = stats
     && typeof stats.totalBytes === 'number'
     && typeof stats.fileCount === 'number'
     && now - (stats.updatedAt || 0) < STATS_TTL_MS;
+  let cacheState = bucket ? (fresh ? 'fresh' : (stats ? 'stale' : 'miss')) : 'none';
   if (bucket && !fresh) {
     const recomputing = stats
       && now - (stats.recomputeStartedAt || 0) < RECOMPUTE_GUARD_MS;
     if (!recomputing) {
       if (stats) {
-        // Stale cache: return the stale value now and refresh it in
-        // the background, so this load stays fast. Mark the recompute
-        // as started first, so concurrent loads don't duplicate it.
+        // Stale cache: return the stale value now; marker write and
+        // recompute both run in waitUntil, never blocking the response.
         const stale = stats;
-        await writeStorageStats(db, {
-          totalBytes: stale.totalBytes || 0,
-          fileCount: stale.fileCount || 0,
-          truncated: !!stale.truncated,
-          updatedAt: stale.updatedAt || 0,
-          recomputeStartedAt: now,
-        });
-        const recompute = (async () => {
+        const refresh = (async () => {
+          await writeStorageStats(db, {
+            totalBytes: stale.totalBytes || 0,
+            fileCount: stale.fileCount || 0,
+            truncated: !!stale.truncated,
+            updatedAt: stale.updatedAt || 0,
+            recomputeStartedAt: now,
+          });
           const freshStats = await computeStorageStats(bucket);
           await writeStorageStats(db, {
             ...freshStats,
@@ -136,9 +160,9 @@ export async function onRequestGet(context) {
           });
         })();
         if (typeof context.waitUntil === 'function') {
-          context.waitUntil(recompute);
+          context.waitUntil(refresh);
         } else {
-          await recompute;
+          refresh.catch(() => {});
         }
         stats = stale;
       } else {
@@ -149,41 +173,39 @@ export async function onRequestGet(context) {
           updatedAt: Date.now(),
           recomputeStartedAt: 0,
         };
-        await writeStorageStats(db, stats);
+        const write = writeStorageStats(db, stats);
+        if (typeof context.waitUntil === 'function') {
+          context.waitUntil(write);
+        } else {
+          await write;
+        }
       }
+    } else {
+      cacheState = 'stale-recomputing';
     }
   }
-  const totalBytes = stats ? (stats.totalBytes || 0) : 0;
-  const fileCount = stats ? (stats.fileCount || 0) : 0;
-  const truncated = stats ? !!stats.truncated : false;
-
-  const limits = await getUploadLimits(db);
-  const sharesCountRow = await db
-    .prepare('SELECT COUNT(*) AS n FROM shares')
-    .first();
-  const accountsCountRow = await db
-    .prepare('SELECT COUNT(*) AS n FROM accounts')
-    .first();
-  const adminCountRow = await db
-    .prepare("SELECT COUNT(*) AS n FROM accounts WHERE role = 'admin'")
-    .first();
-  const recentShares = await db
-    .prepare(
-      'SELECT slug, prefix, created_at AS createdAt, enabled FROM shares ORDER BY created_at DESC LIMIT 3'
-    )
-    .all();
-  const providers = await listMountProviders(db);
-
+  const totalMbRaw = parseInt(settings['upload_total_mb'], 10);
+  const totalMb = Number.isFinite(totalMbRaw) && totalMbRaw >= 0
+    ? totalMbRaw : 0;
+  const sharesCountRow = (sharesCountRes.results || [])[0];
+  const accountsRow = (accountsRes.results || [])[0];
+  const providers = MOUNT_PROVIDERS.map((p, i) => {
+    const cfg = parseMountConfigValue(settings[mountKeys[i]] ?? null);
+    return { id: p.id, name: p.name, enabled: cfg.enabled,
+      configured: cfg.configured };
+  });
+  const totalMs = Date.now() - t0;
   return json({
     storage: {
-      totalBytes,
-      fileCount,
-      totalMb: limits.totalMb || 0,
-      truncated,
+      totalBytes: stats ? (stats.totalBytes || 0) : 0,
+      fileCount: stats ? (stats.fileCount || 0) : 0,
+      totalMb,
+      truncated: stats ? !!stats.truncated : false,
+      cache: cacheState,
     },
     shares: {
       count: Number(sharesCountRow ? sharesCountRow.n : 0) || 0,
-      recent: (recentShares.results || []).map((r) => ({
+      recent: (recentRes.results || []).map((r) => ({
         slug: r.slug,
         prefix: r.prefix,
         createdAt: r.createdAt,
@@ -191,14 +213,18 @@ export async function onRequestGet(context) {
       })),
     },
     accounts: {
-      count: Number(accountsCountRow ? accountsCountRow.n : 0) || 0,
-      adminCount: Number(adminCountRow ? adminCountRow.n : 0) || 0,
+      count: Number(accountsRow ? accountsRow.n : 0) || 0,
+      adminCount: Number(accountsRow ? accountsRow.admins : 0) || 0,
     },
     mounts: {
       enabled: providers
         .filter((p) => p.enabled && p.configured)
         .map((p) => ({ id: p.id, name: p.name })),
     },
+  }, 200, {
+    'Server-Timing':
+      `authdb;dur=${tAuthDb - t0}, total;dur=${totalMs}`,
+    'Cache-Control': 'no-store',
   });
 }
 

@@ -433,6 +433,19 @@ export async function getShortenSettings(db) {
   }
 }
 
+export async function getMountConfig(db, providerId) {
+  if (!db) return { ...parseMountConfigValue(null), corrupted: true };
+  try {
+    const row = await db
+      .prepare('SELECT value FROM settings WHERE key = ?')
+      .bind(mountSettingsKey(providerId))
+      .first();
+    return parseMountConfigValue(row ? row.value : null);
+  } catch {
+    return { ...parseMountConfigValue(null), corrupted: true };
+  }
+}
+
 // Partial update: undefined = preserve; "" for baseUrl = clear that
 // row; a non-empty token overwrites. Callers validate before calling
 // (the management endpoint validates baseUrl/token and never passes
@@ -526,7 +539,10 @@ export function isValidMountRedirectUri(value) {
 // A stored value that fails validation is reported as corrupted and treated
 // as unconfigured, never used. The returned secret is for server-side use
 // only; management endpoints must never serialize it (they return hasSecret).
-export async function getMountConfig(db, providerId) {
+// Parses a stored mount-config settings value (null/undefined = no row).
+// Exported so batch readers (admin overview) share the exact validation
+// instead of duplicating it.
+export function parseMountConfigValue(rawValue) {
   const empty = {
     enabled: false,
     clientId: '',
@@ -537,16 +553,11 @@ export async function getMountConfig(db, providerId) {
     configured: false,
     corrupted: false,
   };
-  if (!db) return { ...empty, corrupted: true };
+  if (rawValue === null || rawValue === undefined) return empty;
   try {
-    const row = await db
-      .prepare('SELECT value FROM settings WHERE key = ?')
-      .bind(mountSettingsKey(providerId))
-      .first();
-    if (!row) return empty;
     let cfg;
     try {
-      cfg = JSON.parse(row.value);
+      cfg = JSON.parse(rawValue);
     } catch {
       return { ...empty, corrupted: true };
     }
@@ -629,9 +640,11 @@ export async function putMountConfig(db, providerId, patch) {
 
 // All providers with their config status (admin view; never includes the secret).
 export async function listMountProviders(db) {
+  const cfgs = await Promise.all(
+    MOUNT_PROVIDERS.map((p) => getMountConfig(db, p.id)));
   const out = [];
-  for (const p of MOUNT_PROVIDERS) {
-    const cfg = await getMountConfig(db, p.id);
+  MOUNT_PROVIDERS.forEach((p, i) => {
+    const cfg = cfgs[i];
     out.push({
       id: p.id,
       name: p.name,
@@ -645,7 +658,7 @@ export async function listMountProviders(db) {
       redirectUri: cfg.redirectUri,
       scopes: cfg.scopes,
     });
-  }
+  });
   return out;
 }
 
@@ -653,18 +666,20 @@ export async function listMountProviders(db) {
 // the frontend needs to build the authorization URL (client_id + redirect_uri).
 // The secret is never included.
 export async function getPublicMountProviders(db) {
+  const cfgs = await Promise.all(
+    MOUNT_PROVIDERS.map((p) => getMountConfig(db, p.id)));
   const out = [];
-  for (const p of MOUNT_PROVIDERS) {
-    if (p.comingSoon) continue;
-    const cfg = await getMountConfig(db, p.id);
-    if (!cfg.enabled || !cfg.configured) continue;
+  MOUNT_PROVIDERS.forEach((p, i) => {
+    if (p.comingSoon) return;
+    const cfg = cfgs[i];
+    if (!cfg.enabled || !cfg.configured) return;
     out.push({
       id: p.id,
       name: p.name,
       client_id: cfg.clientId,
       redirect_uri: cfg.redirectUri,
     });
-  }
+  });
   return out;
 }
 

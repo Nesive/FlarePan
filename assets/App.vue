@@ -869,7 +869,6 @@ import VideoPlayer from './VideoPlayer.vue';
 import TextPreview from './TextPreview.vue';
 import ImagePreview from './ImagePreview.vue';
 import InfoPreview from './InfoPreview.vue';
-import Admin from './Admin.vue';
 import {
   DAV_MAX_UPLOAD_MB,
   clearActiveRef,
@@ -938,6 +937,15 @@ const FOLDER_CACHE_TTL_MS = 60 * 1000;
 // 指示器高度上限（手指位移按 0.5 折算后封顶）。
 const PTR_PULL_THRESHOLD = 60;
 const PTR_MAX_PULL = 80;
+
+// 版本戳：与 assets/version.json、index/admin.html __PAN_VERSION
+// 同步 bump；不一致时前台挂载即循环 reload（2026-11-04 教训）。
+const APP_VERSION = '20261218-06';
+
+// 后台组件懒加载：前台访客不下载/编译 Admin.vue（约 190KB），
+// 进 /admin 时才经 sfc-loader 拉取（版本化 URL 长缓存）。
+const AdminView = window.Vue.defineAsyncComponent(() =>
+  window.__panLoadModule('/assets/Admin.vue'));
 
 export default {
   data: () => {
@@ -1026,7 +1034,7 @@ export default {
     // 前端版本戳：每次部署同步 bump（见 assets/version.json）。
     // 手机浏览器常把标签页留存数日不刷新，旧代码会让视频继续走新标签页；
     // 已加载的旧页在切回可见时发现版本不一致就自动重载，之后不再有旧代码。
-    appVersion: '20261218-05', // 注意：与 assets/version.json 的 version 必须同步改，两处不一致时前台挂载即循环 reload（2026-11-04 -21 教训）
+    appVersion: APP_VERSION,
     // 播放器挂在 App 根节点，文件夹切换、前进后退、PDF 浮层都不卸载它。
     playerQueue: [],
     playerStartIndex: 0,
@@ -4663,7 +4671,7 @@ export default {
   },
 
   components: {
-    AdminView: Admin,
+    AdminView,
     Dialog,
     MimeIcon,
     Footer,

@@ -56,8 +56,18 @@
           <!-- 概览页 -->
           <section v-if="tab === 'overview'">
             <h2>概览</h2>
-            <div v-if="overviewLoading">正在加载…</div>
-            <div v-else-if="overviewError" class="admin-error">{{ overviewError }} <button @click="loadOverview">重试</button></div>
+            <div v-if="overviewLoading && !overview" class="admin-ov-skeleton" aria-busy="true" aria-label="概览加载中">
+              <div class="admin-ov-grid">
+                <div v-for="i in 4" :key="i" class="admin-ov-card admin-ov-skel-card">
+                  <div class="admin-skel admin-skel-num"></div>
+                  <div class="admin-skel admin-skel-label"></div>
+                  <div class="admin-skel admin-skel-sub"></div>
+                </div>
+              </div>
+              <div class="admin-skel admin-skel-line"></div>
+              <div class="admin-skel admin-skel-line short"></div>
+            </div>
+            <div v-else-if="overviewError && !overview" class="admin-error">{{ overviewError }} <button @click="loadOverview">重试</button></div>
             <div v-else-if="overview">
               <div class="admin-ov-grid">
                 <div class="admin-ov-card">
@@ -71,7 +81,7 @@
                 <div class="admin-ov-card">
                   <div class="admin-ov-num">{{ overview.shares.count }}</div>
                   <div class="admin-ov-label">分享中</div>
-                  <div class="admin-ov-sub">{{ overview.shares.count ? '最近：' + (overview.shares.recent[0] ? overview.shares.recent[0].prefix : '') : '还没有分享' }}</div>
+                  <div class="admin-ov-sub" :title="overview.shares.recent[0] ? overview.shares.recent[0].prefix : ''">{{ overview.shares.count ? '最近：' + (overview.shares.recent[0] ? overview.shares.recent[0].prefix : '') : '还没有分享' }}</div>
                 </div>
                 <div class="admin-ov-card">
                   <div class="admin-ov-num">{{ overview.mounts.enabled.length }}</div>
@@ -89,7 +99,7 @@
               <ul class="admin-ov-activity">
                 <li v-for="a in overview.shares.recent" :key="a.slug">
                   <span class="admin-ov-act-kind">分享</span>
-                  <span class="admin-ov-act-main">{{ a.prefix || '/' }}<span v-if="a.slug"> · {{ a.slug }}</span></span>
+                  <span class="admin-ov-act-main" :title="(a.prefix || '/') + (a.slug ? ' · ' + a.slug : '')">{{ a.prefix || '/' }}<span v-if="a.slug"> · {{ a.slug }}</span></span>
                   <span class="admin-ov-act-time">{{ formatTime(a.createdAt) }}</span>
                 </li>
                 <li v-if="!overview.shares.recent || !overview.shares.recent.length" class="admin-ov-act-empty">暂无动态</li>
@@ -358,33 +368,61 @@
             <button v-if="shortenEnabled" @click="copyShareShortLink(shareResult)">复制短链</button>
           </div>
         </div>
-        <div v-if="shares.length" class="admin-row share-filter">
-          <select v-model="shareFilterPrefix">
-            <option value="all">全部文件夹</option>
-            <option v-for="p in shareFilterPrefixes" :key="p" :value="p">{{ p }}</option>
-          </select>
-          <select v-model="shareFilterStatus">
-            <option value="all">全部状态</option>
-            <option value="active">正常</option>
-            <option value="expired">已过期</option>
-            <option value="locked">已锁定</option>
-            <option value="disabled">已停用</option>
-          </select>
-          <button @click="purgeExpiredShares">清理已过期</button>
+        <div v-if="shares.length" class="share-filter" role="toolbar" aria-label="分享筛选">
+          <label class="share-filter-field">
+            <span>文件夹</span>
+            <select v-model="shareFilterPrefix" aria-label="按文件夹筛选">
+              <option value="all">全部文件夹</option>
+              <option v-for="p in shareFilterPrefixes" :key="p" :value="p">{{ p }}</option>
+            </select>
+          </label>
+          <label class="share-filter-field">
+            <span>状态</span>
+            <select v-model="shareFilterStatus" aria-label="按状态筛选">
+              <option value="all">全部状态</option>
+              <option value="active">正常</option>
+              <option value="expired">已过期</option>
+              <option value="locked">已锁定</option>
+              <option value="disabled">已停用</option>
+            </select>
+          </label>
+          <span class="share-filter-count">{{ filteredShares.length }} / {{ shares.length }} 条</span>
+          <button class="share-purge-btn" @click="purgeExpiredShares">清理已过期</button>
         </div>
         <ul class="admin-list">
-          <li v-for="s in filteredShares" :key="s.slug" class="admin-user-row share-row">
-            <span><strong>{{ s.prefix }}</strong></span>
-            <span><code>{{ shareLinkOf(s) }}</code></span>
-            <span>{{ shareExpiryText(s) }}</span>
-            <span :class="'share-status-pill share-status-' + shareStatus(s)">{{ shareStatusText(s) }}</span>
-            <button @click="toggleShareDetail(s)">{{ shareExpanded[s.slug] ? '收起管理 ▾' : '链接管理 ▸' }}</button>
-            <button @click="copyShareLink(s)">复制链接</button>
-            <button v-if="shortenEnabled" @click="copyShareShortLink(s)">复制短链</button>
-            <button @click="regenerateShare(s)">重新生成提取码</button>
-            <button v-if="s.enabled" @click="setShareEnabled(s, false)">停用</button>
-            <button v-else @click="setShareEnabled(s, true)">启用</button>
-            <button @click="deleteShare(s)" class="admin-danger">撤销</button>
+          <li v-for="s in filteredShares" :key="s.slug" class="share-row">
+            <div class="share-card-head">
+              <span class="share-kind-icon" :class="shareIsFolder(s) ? 'is-folder' : 'is-file'" aria-hidden="true">
+                <svg v-if="shareIsFolder(s)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+                <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>
+              </span>
+              <div class="share-card-titles">
+                <div class="share-card-title" :title="s.prefix">{{ shareTitle(s) }}</div>
+                <div class="share-card-path" :title="s.prefix">{{ shareParent(s) }}</div>
+              </div>
+              <span :class="'share-status-pill share-status-' + shareStatus(s)">{{ shareStatusText(s) }}</span>
+            </div>
+            <div class="share-card-meta">
+              <code class="share-card-link" :title="shareLinkOf(s)">{{ shareLinkOf(s) }}</code>
+              <span class="share-meta-item">{{ shareExpiryText(s) }}</span>
+              <span class="share-meta-item">提取码已设置</span>
+              <span v-if="typeof s.shortlinkCount === 'number'" class="share-meta-item">短链 {{ s.shortlinkCount }} 条</span>
+            </div>
+            <div class="share-card-actions">
+              <button class="share-btn-primary" @click="copyShareLink(s)">复制链接</button>
+              <button v-if="shortenEnabled" class="share-btn" @click="copyShareShortLink(s)">复制短链</button>
+              <button class="share-btn share-btn-ghost" :aria-expanded="!!shareExpanded[s.slug]" @click="toggleShareDetail(s)">{{ shareExpanded[s.slug] ? '收起管理' : '链接管理' }}</button>
+              <span class="share-actions-spacer"></span>
+              <span class="share-menu-wrap">
+                <button class="share-btn share-btn-ghost" aria-haspopup="menu" :aria-expanded="shareMenuSlug === s.slug" @click.stop="toggleShareMenu(s)">更多</button>
+                <span v-if="shareMenuSlug === s.slug" class="share-menu" role="menu">
+                  <button role="menuitem" @click="shareMenuSlug = null; regenerateShare(s)">重新生成提取码</button>
+                  <button v-if="s.enabled" role="menuitem" @click="shareMenuSlug = null; setShareEnabled(s, false)">停用分享</button>
+                  <button v-else role="menuitem" @click="shareMenuSlug = null; setShareEnabled(s, true)">启用分享</button>
+                  <button role="menuitem" class="share-menu-danger" @click="shareMenuSlug = null; deleteShare(s)">撤销分享</button>
+                </span>
+              </span>
+            </div>
             <div v-if="shareExpanded[s.slug]" class="share-detail">
               <div class="share-detail-section">
                 <h4>链接</h4>
@@ -396,7 +434,7 @@
                 <div v-if="shareShortlinksLoading[s.slug]">加载中…</div>
                 <div v-else-if="shareShortlinksError[s.slug]" class="admin-error">{{ shareShortlinksError[s.slug] }}</div>
                 <ul v-else-if="shareShortlinksRows(s).length" class="admin-list">
-                  <li v-for="r in shareShortlinksRows(s)" :key="r.shortCode" class="admin-user-row">
+                  <li v-for="r in shareShortlinksRows(s)" :key="r.shortCode" class="share-shortlink-row">
                     <span><code>{{ r.shortLink || r.shortCode }}</code></span>
                     <span class="share-type-pill">{{ shareShortlinkTypeText(r) }}</span>
                     <span>{{ shortlinkTimeText(r) }}</span>
@@ -410,6 +448,7 @@
             </div>
           </li>
         </ul>
+        <div v-if="shareMenuSlug" class="share-menu-backdrop" @click="shareMenuSlug = null"></div>
         <div v-if="!shares.length && !shareError" class="admin-empty">暂无分享<br /><span>先在“受保护文件夹”页勾选文件夹，再回来新建分享。</span></div>
         <div v-else-if="shares.length && !filteredShares.length" class="admin-empty">没有符合条件的分享 <button @click="clearShareFilters">清除筛选</button></div>
       </section>
@@ -1018,6 +1057,7 @@ export default {
     shareBusy: false,
     shareFilterPrefix: 'all',
     shareFilterStatus: 'all',
+    shareMenuSlug: null,
     // 统计排行（GET /api/admin/stats）：范围 + 排序都走服务端。
     stats: null,
     statsLoading: false,
@@ -1119,7 +1159,7 @@ export default {
       return !!this.overview && !this.overviewError;
     },
     overviewStatusText() {
-      if (this.overviewLoading) return '正在加载…';
+      if (this.overviewLoading && !this.overview) return '正在加载…';
       if (this.overviewError) return '服务异常';
       if (this.overview) return '服务正常';
       return '未加载';
@@ -1247,7 +1287,39 @@ export default {
       this.view = 'login';
       this.user = null;
       this.isAdmin = false;
+      this.overview = null;
+      this.clearOverviewCache();
       if (msg) this.loginError = msg;
+    },
+
+    // 概览 SWR 缓存：按账号隔离存 sessionStorage，秒开先显旧数据、
+    // 后台静默刷新；退出/失效时全清，不跨账号串数据。
+    overviewCacheKey() {
+      return 'pan-admin-overview:' + (this.user || '');
+    },
+
+    clearOverviewCache() {
+      try {
+        const keys = [];
+        for (let i = 0; i < sessionStorage.length; i++) {
+          const k = sessionStorage.key(i);
+          if (k && k.startsWith('pan-admin-overview:')) keys.push(k);
+        }
+        keys.forEach((k) => sessionStorage.removeItem(k));
+      } catch (e) {}
+    },
+
+    hydrateOverviewCache() {
+      if (this.overview || !this.user) return;
+      try {
+        const raw = sessionStorage.getItem(this.overviewCacheKey());
+        if (!raw) return;
+        const data = JSON.parse(raw);
+        if (data && data.storage && data.shares && data.accounts
+            && data.mounts) {
+          this.overview = data;
+        }
+      } catch (e) {}
     },
 
     async checkStatus() {
@@ -1265,6 +1337,7 @@ export default {
             return;
           }
           this.view = 'console';
+          this.loadOverview();
           this.fetchFilesAdmin();
         } else {
           this.view = 'login';
@@ -1325,6 +1398,8 @@ export default {
       this.view = 'login';
       this.user = null;
       this.loginPass = '';
+      this.overview = null;
+      this.clearOverviewCache();
     },
 
     async saveSkin(skin) {
@@ -1425,6 +1500,7 @@ export default {
     // 概览：四个数 + 最近动态（GET /api/admin/overview）。
     async loadOverview() {
       if (this.overviewLoading) return;
+      this.hydrateOverviewCache();
       this.overviewLoading = true;
       this.overviewError = '';
       try {
@@ -1434,17 +1510,21 @@ export default {
           return;
         }
         if (res.status === 403) {
-          this.overviewError = '没有管理员权限';
+          if (!this.overview) this.overviewError = '没有管理员权限';
           return;
         }
         const data = await this.readJson(res);
         if (!res.ok) {
-          this.overviewError = '加载失败，请重试';
+          if (!this.overview) this.overviewError = '加载失败，请重试';
           return;
         }
         this.overview = data;
+        try {
+          sessionStorage.setItem(
+            this.overviewCacheKey(), JSON.stringify(data));
+        } catch (e) {}
       } catch (e) {
-        this.overviewError = '加载失败，请重试';
+        if (!this.overview) this.overviewError = '加载失败，请重试';
       } finally {
         this.overviewLoading = false;
       }
@@ -2754,6 +2834,28 @@ export default {
       return window.location.origin + '/s/' + s.slug;
     },
 
+    shareIsFolder(s) {
+      return !s.prefix || s.prefix.endsWith('/');
+    },
+
+    shareTitle(s) {
+      const clean = String(s.prefix || '').replace(/\/+$/, '');
+      if (!clean) return '根目录';
+      return clean.split('/').pop() || clean;
+    },
+
+    shareParent(s) {
+      const clean = String(s.prefix || '').replace(/\/+$/, '');
+      const parts = clean.split('/').filter(Boolean);
+      if (parts.length <= 1) return this.shareIsFolder(s) ? '文件夹 · 根目录' : '文件 · 根目录';
+      return (this.shareIsFolder(s) ? '文件夹 · ' : '文件 · ')
+        + parts.slice(0, -1).join(' / ');
+    },
+
+    toggleShareMenu(s) {
+      this.shareMenuSlug = this.shareMenuSlug === s.slug ? null : s.slug;
+    },
+
     shareExpiryText(s) {
       if (!s.expiresAt) return '永久有效';
       return '有效期至 ' + new Date(s.expiresAt * 1000).toLocaleString();
@@ -3626,7 +3728,7 @@ export default {
    分行排布，不再是裸 label + 裸 number 输入框。 */
 .admin-limit-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
   margin: 12px 0;
 }
@@ -3872,19 +3974,48 @@ export default {
   flex: 1;
   min-width: 0;
 }
+.admin-console, .admin-layout, .admin-main section {
+  min-width: 0;
+  box-sizing: border-box;
+}
 
 /* 概览页：四个数 + 一句话 + 最近动态 + 常用按钮。 */
 .admin-ov-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  /* minmax(0,1fr)：长文件名副文的 min-content 不许把列撑爆
+     （2026-12-18 账号卡被挤出面板案）。 */
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
   margin: 16px 0;
 }
 .admin-ov-card {
+  min-width: 0;
   background: rgba(255, 255, 255, 0.75);
-  border-radius: 10px;
+  border: 1px solid rgba(57, 144, 155, 0.14);
+  border-radius: 14px;
   padding: 14px 16px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
 }
+/* 概览骨架屏：四卡+动态占位，微光扫过（reduced-motion 静止）。 */
+.admin-skel {
+  border-radius: 8px;
+  background: linear-gradient(100deg, rgba(57,144,155,0.10) 40%,
+    rgba(57,144,155,0.22) 50%, rgba(57,144,155,0.10) 60%);
+  background-size: 200% 100%;
+  animation: admin-skel-shimmer 1.4s ease-in-out infinite;
+}
+@keyframes admin-skel-shimmer {
+  from { background-position: 120% 0; }
+  to { background-position: -80% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .admin-skel { animation: none; }
+}
+.admin-skel-num { width: 55%; height: 28px; }
+.admin-skel-label { width: 38%; height: 14px; margin-top: 8px; }
+.admin-skel-sub { width: 82%; height: 12px; margin-top: 14px; }
+.admin-skel-line { height: 16px; margin: 14px 0; }
+.admin-skel-line.short { width: 62%; }
 .admin-ov-num {
   font-size: 24px;
   font-weight: bold;
@@ -3897,7 +4028,7 @@ export default {
 }
 .admin-ov-sub {
   font-size: 12px;
-  color: #5f6b72;
+  color: #4d5a61;
   margin-top: 6px;
   white-space: nowrap;
   overflow: hidden;
@@ -3969,6 +4100,10 @@ export default {
   display: flex;
   gap: 10px;
   flex-wrap: wrap;
+}
+
+@media (max-width: 900px) and (min-width: 601px) {
+  .admin-ov-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 /* 挂载页表单：标签定宽，输入框自适应。 */
@@ -4498,6 +4633,9 @@ export default {
     flex: none;
     position: static;
     width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
     flex-direction: row;
     align-items: center;
     gap: 6px;
@@ -4522,7 +4660,7 @@ export default {
   }
   /* 概览卡片窄屏两列 */
   .admin-ov-grid {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -4569,45 +4707,270 @@ export default {
   color: #5b21b6;
   background: rgba(124, 58, 237, 0.10);
 }
-/* 分享管理：行可换行以容纳详情区；状态 pill 与短链类型 pill 沿用
-   admin-upload-pill 的圆角 pill 语言；详情区占整行宽度。 */
-.share-row {
-  flex-wrap: wrap;
-}
+/* 分享管理（2026-12-18 重设计）：每条分享三层卡片——标题层
+   （类型图标+文件名+路径小字+状态徽章）、状态层（链接/有效期/
+   提取码/短链数）、操作层（复制主按钮+次级+更多菜单收低频危险
+   操作）。筛选行一条工具栏。 */
 .share-filter {
+  display: flex;
   flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 14px;
+  margin: 14px 0;
+  padding: 12px 14px;
+  background: rgba(255, 255, 255, 0.6);
+  border: 1px solid rgba(57, 144, 155, 0.14);
+  border-radius: 14px;
+}
+.share-filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: #4d5a61;
+  min-width: 0;
+}
+.share-filter-field select {
+  height: 40px;
+  max-width: 280px;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+.share-filter-count {
+  font-size: 13px;
+  color: #4d5a61;
+  padding-bottom: 10px;
+}
+.admin-page .share-purge-btn {
+  margin-left: auto;
+  min-height: 40px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: transparent;
+  color: #b3261e;
+  border: 1px solid rgba(179, 38, 30, 0.4);
+  cursor: pointer;
+}
+.admin-page .share-purge-btn:hover:not(:disabled) {
+  background: rgba(179, 38, 30, 0.08);
+}
+.admin-list li.share-row {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  flex-wrap: nowrap;
+  gap: 10px;
+  min-width: 0;
+  background: rgba(255, 255, 255, 0.82);
+  border: 1px solid rgba(57, 144, 155, 0.14);
+  border-radius: 16px;
+  padding: 16px 18px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+}
+.share-card-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.share-kind-icon {
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: rgb(45, 115, 124);
+  background: rgba(57, 144, 155, 0.12);
+}
+.share-kind-icon.is-file {
+  color: #5b4a8a;
+  background: rgba(124, 92, 191, 0.12);
+}
+.share-kind-icon svg { width: 22px; height: 22px; }
+.share-card-titles { flex: 1; min-width: 0; }
+.share-card-title {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.share-card-path {
+  font-size: 12.5px;
+  color: #4d5a61;
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .share-status-pill,
 .share-type-pill {
   flex: none;
-  font-size: 13px;
-  padding: 2px 10px;
-  border-radius: 50px;
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 3px 11px;
+  border-radius: 999px;
   background: whitesmoke;
 }
 .share-status-active {
-  color: #1a7a1a;
-  background: rgba(26, 122, 26, 0.08);
+  color: #146c2e;
+  background: rgba(26, 122, 26, 0.12);
 }
-.share-status-expired,
+.share-status-expired {
+  color: #8a4b00;
+  background: rgba(255, 145, 0, 0.16);
+}
 .share-status-disabled {
-  color: #666;
-  background: rgba(0, 0, 0, 0.06);
+  color: #4d5a61;
+  background: rgba(0, 0, 0, 0.08);
 }
 .share-status-locked {
-  color: #8a5a00;
-  background: rgba(255, 193, 7, 0.18);
+  color: #7a5200;
+  background: rgba(255, 193, 7, 0.22);
+}
+.share-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  min-width: 0;
+  font-size: 13px;
+  color: #4d5a61;
+}
+.share-card-link {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  user-select: all;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.share-meta-item { flex: none; }
+.share-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(0, 0, 0, 0.06);
+}
+.share-actions-spacer { flex: 1; }
+.admin-page .share-btn-primary {
+  min-height: 40px;
+  padding: 8px 22px;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(45, 115, 124);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(45, 115, 124, 0.35);
+}
+.admin-page .share-btn-primary:hover:not(:disabled) {
+  background: rgb(36, 94, 102);
+}
+.admin-page .share-btn {
+  min-height: 40px;
+  padding: 8px 18px;
+  border-radius: 999px;
+  border: 1px solid rgba(57, 144, 155, 0.45);
+  background: rgba(255, 255, 255, 0.7);
+  color: rgb(36, 94, 102);
+  font-size: 14px;
+  cursor: pointer;
+}
+.admin-page .share-btn:hover:not(:disabled) {
+  background: rgba(57, 144, 155, 0.12);
+}
+.admin-page .share-btn-ghost {
+  border-color: transparent;
+  background: transparent;
+  color: #4d5a61;
+}
+.share-menu-wrap { position: relative; }
+.share-menu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 59;
+}
+.share-menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  min-width: 190px;
+  padding: 6px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.97);
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22);
+}
+.admin-page .share-menu button {
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  text-align: left;
+  font-size: 14px;
+  color: #24292f;
+  cursor: pointer;
+}
+.admin-page .share-menu button:hover:not(:disabled) {
+  background: rgba(57, 144, 155, 0.1);
+}
+.admin-page .share-menu .share-menu-danger {
+  color: #b3261e;
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 0 0 9px 9px;
 }
 .share-detail {
-  flex-basis: 100%;
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 12px 0 4px;
-  border-top: 1px dashed rgba(0, 0, 0, 0.12);
+  padding: 12px 0 2px;
+  border-top: 1px dashed rgba(0, 0, 0, 0.14);
+  min-width: 0;
 }
+.share-detail-section { min-width: 0; }
 .share-detail-section h4 {
   margin: 0 0 8px;
+  font-size: 14px;
+}
+.share-detail code { user-select: all; word-break: break-all; }
+.share-shortlink-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(57, 144, 155, 0.06);
+  font-size: 13px;
+}
+.share-shortlink-row code {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  user-select: all;
+}
+@media (max-width: 600px) {
+  .share-filter-field { flex: 1 1 140px; }
+  .share-filter-field select { max-width: none; width: 100%; }
+  .admin-page .share-purge-btn { margin-left: 0; }
+  .share-row { padding: 14px; }
+  .share-card-actions .share-btn-primary,
+  .share-card-actions .share-btn { flex: 1 1 auto; }
+  .share-actions-spacer { display: none; }
 }
 .admin-progress {
   height: 8px;
@@ -4694,7 +5057,7 @@ export default {
 .admin-page .stats-range-btn { border-radius: 50px; padding: 8px 18px; cursor: pointer; }
 .admin-page .stats-range-btn.on { background: rgb(44, 125, 134); color: #fff; }
 .admin-page .stats-refresh { margin-left: auto; border-radius: 50px; cursor: pointer; }
-.stats-totals { grid-template-columns: repeat(4, 1fr); }
+.stats-totals { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .stats-table-wrap { overflow-x: auto; border-radius: 12px; background: rgba(255, 255, 255, 0.75); }
 .stats-table { width: 100%; min-width: 640px; border-collapse: collapse; font-size: 14px; }
 .stats-table th, .stats-table td { padding: 10px 12px; text-align: left; border-bottom: 1px solid rgba(0, 0, 0, 0.07); vertical-align: middle; }
@@ -4720,7 +5083,7 @@ export default {
 .stats-conv-bar { display: inline-block; width: 56px; height: 6px; border-radius: 50px; background: rgba(0, 0, 0, 0.10); overflow: hidden; }
 .stats-conv-fill { display: block; height: 100%; border-radius: 50px; background: rgb(57, 144, 155); }
 @media (max-width: 640px) {
-  .stats-totals { grid-template-columns: repeat(2, 1fr); }
+  .stats-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .admin-page .stats-refresh { margin-left: 0; }
   /* 窄屏纵向布局下主区须撑满列宽，否则排行表 min-width 会把整页撑宽 */
   .admin-main { width: 100%; box-sizing: border-box; }
