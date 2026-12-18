@@ -47,6 +47,14 @@ Feature demo video (cut from real screenshots, 94s): [pan-demo.mp4](screenshots/
 
 Mobile is fully featured too: search, folders, file lists and viewers all work, and both themes switch the same way on phones.
 
+### New in v20261218-04
+
+Server-side aggregate statistics for shares and downloads (migration `0009_share_stats.sql`): share creation, share-page opens and real downloads are aggregated per day in D1, storing only the file/folder index code, the day and a count — never the extraction code, a full link, a raw IP, a Referer or a file name (names are resolved from the index code in the admin UI only). Downloads are de-duplicated per visitor for 10 minutes (salted hash, no raw values stored), so Range slices/resumes count once; previews and streaming never count as downloads. The admin console gains a Statistics leaderboard: share/open/download counts and conversion rate, filterable by today / 7 days / 30 days / all time, sortable, in both skins. Share and extraction-code pages load no third-party tracking scripts.
+
+### New in v20261117-14
+
+Admin Files page: each folder row gains a red Delete button. Clicking it first previews the deletion (counts only, deletes nothing), then opens a custom confirmation dialog — red warning header, folder name, object count and "cannot be undone", plus any associated shares / permission rules / protected subfolders; confirming deletes recursively and the folder vanishes from the list at once. Protected folders refuse deletion (unprotect them first on the Protected folders page). The admin Overview's storage stats now come from a D1 cache (15 minutes), so repeat opens take about 2 seconds.
+
 ### New in v20261217-05
 
 File / folder index codes: every file and folder gets a stable 8-character code (first letter encodes the type) with a permanent `/f/<code>` link; new short-link slugs are the index code itself, and renames / moves keep old links working through an alias table (migration `0008_file_index.sql`). Short links degrade gracefully: if the Sink service is unreachable, copying returns the long link instead of an error, repeat copies hit a D1 cache (migration `0007_shortlink_cache_queue.sql`), and `GET /api/shorten-health` probes real link creation. The 404 page was redesigned in the same dual-skin language as the main site, and clicking the top-bar logo returns to the library root. `wrangler.toml` assets now declare `run_worker_first` routes (`/api/*`, `/raw/*`, `/s/*`, `/dav/*`, `/transcode/*`, `/f/*`) with `404-page`, so browser navigations are no longer intercepted by the assets layer.

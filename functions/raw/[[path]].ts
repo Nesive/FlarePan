@@ -3,6 +3,11 @@ import { resolveAlias } from '@/utils/file-index';
 import { isFolderMarker } from '@/utils/folder-marker';
 import { serveR2Object } from '@/utils/r2serve';
 import {
+  isDownloadRequest,
+  recordStatInBackground,
+  statsCodeForKey,
+} from '@/utils/share-stats';
+import {
   authRequiredResponseNoChallenge,
   canReadPath,
   configCorruptResponse,
@@ -60,6 +65,7 @@ async function handle(context) {
     }
     return notFound();
   }
+  let grant = null;
   if (!isThumbnail) {
     const config = await getProtectionConfig(db);
     if (config.corrupted) return configCorruptResponse();
@@ -68,7 +74,7 @@ async function handle(context) {
     const identity = await getReadIdentity(context, db);
     // Share grants are a second, independent read credential (see
     // children); DAV never consults them, so shares are web-only.
-    const grant = await verifyShareGrant(context, db);
+    grant = await verifyShareGrant(context, db);
     if (
       !canReadPath(path, identity, config.protected, rules) &&
       !shareGrantCovers(grant, path)
@@ -89,6 +95,26 @@ async function handle(context) {
         return authRequiredResponseNoChallenge();
       }
       return forbiddenResponse();
+    }
+  }
+
+  // Aggregate statistics: a real download (never preview/streaming,
+  // HEAD precheck or thumbnail) counts once per visitor per file
+  // per 10 minutes, so Range slices/resumes do not multiply. The
+  // event lands on the file's index code, plus the share folder's
+  // code when a share grant authorized this download.
+  if (!isThumbnail && isDownloadRequest(context.request)) {
+    const fileCode = await statsCodeForKey(db, path, 'file');
+    if (fileCode) {
+      recordStatInBackground(context, fileCode, 'download',
+        { dedupe: true });
+    }
+    if (grant && shareGrantCovers(grant, path)) {
+      const folderCode = await statsCodeForKey(db, grant.prefix, 'folder');
+      if (folderCode) {
+        recordStatInBackground(context, folderCode, 'download',
+          { dedupe: true });
+      }
     }
   }
 

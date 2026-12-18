@@ -54,6 +54,7 @@
 // would shadow each other (the catch-all answered the bare path with
 // 405) — the same quirk the accounts endpoint already documents.
 
+import { recordStatInBackground, statsCodeForKey } from '@/utils/share-stats';
 import {
   countShareShortlinks,
   createShareRow,
@@ -151,6 +152,12 @@ async function handleCreate(context, db, gate, body) {
     expiresAt,
   });
   if (!slug) return json({ error: 'share_create_failed' }, 500);
+  // Aggregate statistics: count the creation on the folder's index
+  // code (code/day/event/count only; never the extraction code).
+  const folderCode = await statsCodeForKey(db, prefix, 'folder');
+  if (folderCode) {
+    recordStatInBackground(context, folderCode, 'share_create');
+  }
   return json(
     {
       slug,

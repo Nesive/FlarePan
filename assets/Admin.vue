@@ -414,6 +414,73 @@
         <div v-else-if="shares.length && !filteredShares.length" class="admin-empty">没有符合条件的分享 <button @click="clearShareFilters">清除筛选</button></div>
       </section>
 
+      <!-- 统计排行页 -->
+      <section v-if="tab === 'stats'">
+        <h2>统计排行</h2>
+        <p class="admin-desc">服务端聚合统计：创建分享与打开分享页记在被分享的文件夹上，实际下载记在文件上（经分享下载的也同时记到该文件夹，转化率才有意义）。预览与流式播放不算下载，同一访客 10 分钟内重复下载同一文件只计一次。统计只存索引码、日期与次数，不存提取码、链接、IP 与文件名；文件名在这里按索引码反查显示。</p>
+        <div class="admin-row stats-range" role="group" aria-label="统计范围">
+          <button v-for="r in statsRanges" :key="r.id" class="stats-range-btn"
+            :class="{ on: statsRange === r.id }" @click="setStatsRange(r.id)">{{ r.label }}</button>
+          <button class="stats-refresh" :disabled="statsLoading" @click="loadStats">{{ statsLoading ? '刷新中…' : '刷新' }}</button>
+        </div>
+        <div v-if="statsError" class="admin-error">{{ statsError }} <button @click="loadStats">重试</button></div>
+        <div v-else-if="statsLoading && !stats">正在加载…</div>
+        <div v-else-if="stats">
+          <div class="admin-ov-grid stats-totals">
+            <div class="admin-ov-card">
+              <div class="admin-ov-num">{{ stats.totals.shares }}</div>
+              <div class="admin-ov-label">创建分享</div>
+            </div>
+            <div class="admin-ov-card">
+              <div class="admin-ov-num">{{ stats.totals.opens }}</div>
+              <div class="admin-ov-label">打开分享页</div>
+            </div>
+            <div class="admin-ov-card">
+              <div class="admin-ov-num">{{ stats.totals.downloads }}</div>
+              <div class="admin-ov-label">实际下载</div>
+            </div>
+            <div class="admin-ov-card">
+              <div class="admin-ov-num">{{ statsConversionText }}</div>
+              <div class="admin-ov-label">总转化率（下载/打开）</div>
+            </div>
+          </div>
+          <div v-if="stats.rows.length" class="stats-table-wrap">
+            <table class="stats-table">
+              <thead>
+                <tr>
+                  <th class="stats-rank">#</th>
+                  <th>文件 / 文件夹</th>
+                  <th>索引码</th>
+                  <th class="stats-num"><button class="stats-sort" :class="{ on: statsSort === 'shares' }" @click="setStatsSort('shares')">分享次数{{ statsSort === 'shares' ? ' ↓' : '' }}</button></th>
+                  <th class="stats-num"><button class="stats-sort" :class="{ on: statsSort === 'opens' }" @click="setStatsSort('opens')">打开次数{{ statsSort === 'opens' ? ' ↓' : '' }}</button></th>
+                  <th class="stats-num"><button class="stats-sort" :class="{ on: statsSort === 'downloads' }" @click="setStatsSort('downloads')">下载次数{{ statsSort === 'downloads' ? ' ↓' : '' }}</button></th>
+                  <th class="stats-num"><button class="stats-sort" :class="{ on: statsSort === 'conversion' }" @click="setStatsSort('conversion')">转化率{{ statsSort === 'conversion' ? ' ↓' : '' }}</button></th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="(r, i) in stats.rows" :key="r.code">
+                  <td class="stats-rank"><span class="stats-rank-badge" :class="'stats-rank-' + (i + 1)">{{ i + 1 }}</span></td>
+                  <td class="stats-name">
+                    <span class="stats-kind">{{ r.kind === 'folder' ? '文件夹' : '文件' }}</span>
+                    <span class="stats-file-name" :title="r.key || ''">{{ r.name || '（已删除）' }}</span>
+                    <span v-if="r.key && r.key !== r.name" class="stats-path">{{ r.key }}</span>
+                  </td>
+                  <td><code>{{ r.code }}</code></td>
+                  <td class="stats-num">{{ r.shares }}</td>
+                  <td class="stats-num">{{ r.opens }}</td>
+                  <td class="stats-num stats-downloads">{{ r.downloads }}</td>
+                  <td class="stats-num">
+                    <span v-if="r.conversion === null" class="stats-none">—</span>
+                    <span v-else class="stats-conv"><span class="stats-conv-bar"><span class="stats-conv-fill" :style="{ width: Math.min(100, r.conversion * 100) + '%' }"></span></span>{{ Math.round(r.conversion * 100) }}%</span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div v-else class="admin-empty">这个范围内还没有统计数据<br /><span>创建分享、访客打开分享页或下载文件后，这里会出现排行。</span></div>
+        </div>
+      </section>
+
       <!-- WebDAV 页 -->
       <section v-if="tab === 'dav'">
         <h2>WebDAV</h2>
@@ -951,6 +1018,18 @@ export default {
     shareBusy: false,
     shareFilterPrefix: 'all',
     shareFilterStatus: 'all',
+    // 统计排行（GET /api/admin/stats）：范围 + 排序都走服务端。
+    stats: null,
+    statsLoading: false,
+    statsError: '',
+    statsRange: '30d',
+    statsSort: 'downloads',
+    statsRanges: [
+      { id: 'today', label: '今天' },
+      { id: '7d', label: '7 天' },
+      { id: '30d', label: '30 天' },
+      { id: 'all', label: '全部' },
+    ],
     shareExpanded: {},
     shareShortlinks: {},
     shareShortlinksLoading: {},
@@ -985,6 +1064,7 @@ export default {
         { id: 'content', label: '内容', items: [
           { id: 'files', label: '文件', badge: o ? o.storage.fileCount : null },
           { id: 'shares', label: '分享', badge: o ? o.shares.count : null },
+          { id: 'stats', label: '统计排行', badge: null },
           { id: 'shorten', label: '短链', badge: null },
         ] },
         { id: 'connection', label: '连接', items: [
@@ -1001,6 +1081,12 @@ export default {
           { id: 'skin', label: '主题皮肤', badge: null },
         ] },
       ];
+    },
+
+    statsConversionText() {
+      if (!this.stats || !this.stats.totals.opens) return '—';
+      return Math.round(
+        this.stats.totals.downloads / this.stats.totals.opens * 100) + '%';
     },
 
     // 存储已用百分比（不限量时为 0）。
@@ -1282,6 +1368,7 @@ export default {
       if (t === 'files') this.fetchFilesAdmin();
       if (t === 'protection') { this.loadProtection(); this.loadProtFolders(); }
       if (t === 'shares') this.loadShares();
+      if (t === 'stats') this.loadStats();
       if (t === 'dav') this.loadDav();
       if (t === 'shorten') this.loadShorten();
       if (t === 'accounts') this.loadAccounts();
@@ -1291,6 +1378,48 @@ export default {
       }
       if (t === 'limits') this.loadLimits();
       if (t === 'mounts') this.loadMounts();
+    },
+
+    setStatsRange(range) {
+      if (this.statsRange === range) return;
+      this.statsRange = range;
+      this.loadStats();
+    },
+
+    setStatsSort(sort) {
+      if (this.statsSort === sort) return;
+      this.statsSort = sort;
+      this.loadStats();
+    },
+
+    // 统计排行：范围/排序参数直达服务端聚合接口。
+    async loadStats() {
+      if (this.statsLoading) return;
+      this.statsLoading = true;
+      this.statsError = '';
+      try {
+        const res = await fetch('/api/admin/stats?range='
+          + encodeURIComponent(this.statsRange)
+          + '&sort=' + encodeURIComponent(this.statsSort));
+        if (res.status === 401) {
+          this.goLogin('登录已失效，请重新登录');
+          return;
+        }
+        if (res.status === 403) {
+          this.statsError = '没有管理员权限';
+          return;
+        }
+        const data = await this.readJson(res);
+        if (!res.ok) {
+          this.statsError = '加载失败，请重试';
+          return;
+        }
+        this.stats = data;
+      } catch (e) {
+        this.statsError = '加载失败，请重试';
+      } finally {
+        this.statsLoading = false;
+      }
     },
 
     // 概览：四个数 + 最近动态（GET /api/admin/overview）。
@@ -4550,5 +4679,44 @@ export default {
   border-radius: 50px;
   background: rgba(57, 144, 155, 0.12);
   color: rgb(45, 115, 124);
+}
+
+/* 统计排行：范围切换、排行表、转化率条（original 浅色语言；
+   starship 覆盖在 skin-starship.css）。 */
+.stats-range { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0; }
+.admin-page .stats-range-btn { border-radius: 50px; padding: 8px 18px; cursor: pointer; }
+.admin-page .stats-range-btn.on { background: rgb(44, 125, 134); color: #fff; }
+.admin-page .stats-refresh { margin-left: auto; border-radius: 50px; cursor: pointer; }
+.stats-totals { grid-template-columns: repeat(4, 1fr); }
+.stats-table-wrap { overflow-x: auto; border-radius: 12px; background: rgba(255, 255, 255, 0.75); }
+.stats-table { width: 100%; min-width: 640px; border-collapse: collapse; font-size: 14px; }
+.stats-table th, .stats-table td { padding: 10px 12px; text-align: left; border-bottom: 1px solid rgba(0, 0, 0, 0.07); vertical-align: middle; }
+.stats-table thead th { font-size: 13px; color: #4c5a61; white-space: nowrap; }
+.stats-table tbody tr:last-child td { border-bottom: none; }
+.stats-table tbody tr:hover { background: rgba(57, 144, 155, 0.07); }
+.stats-rank { width: 44px; text-align: center !important; }
+.stats-rank-badge { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; background: rgba(57, 144, 155, 0.14); color: rgb(44, 125, 134); font-weight: bold; font-size: 13px; }
+.stats-rank-1 { background: linear-gradient(135deg, #f6c453, #e09f1f); color: #fff; }
+.stats-rank-2 { background: linear-gradient(135deg, #c9d1d9, #9aa7b4); color: #fff; }
+.stats-rank-3 { background: linear-gradient(135deg, #e0a370, #b97a45); color: #fff; }
+.stats-name { min-width: 180px; }
+.stats-kind { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 50px; background: rgba(57, 144, 155, 0.12); color: rgb(44, 125, 134); margin-right: 8px; white-space: nowrap; }
+.stats-file-name { font-weight: 600; word-break: break-all; }
+.stats-path { display: block; font-size: 12px; color: #5f6b72; word-break: break-all; margin-top: 2px; }
+.stats-num { text-align: right !important; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.stats-downloads { font-weight: bold; }
+.admin-page .stats-sort { background: none; padding: 2px 4px; font-size: 13px; color: inherit; cursor: pointer; border-radius: 6px; }
+.admin-page .stats-sort:hover:not(:disabled) { background: rgba(57, 144, 155, 0.12); }
+.admin-page .stats-sort.on { color: rgb(44, 125, 134); font-weight: bold; }
+.stats-none { color: #8a959c; }
+.stats-conv { display: inline-flex; align-items: center; gap: 8px; }
+.stats-conv-bar { display: inline-block; width: 56px; height: 6px; border-radius: 50px; background: rgba(0, 0, 0, 0.10); overflow: hidden; }
+.stats-conv-fill { display: block; height: 100%; border-radius: 50px; background: rgb(57, 144, 155); }
+@media (max-width: 640px) {
+  .stats-totals { grid-template-columns: repeat(2, 1fr); }
+  .admin-page .stats-refresh { margin-left: 0; }
+  /* 窄屏纵向布局下主区须撑满列宽，否则排行表 min-width 会把整页撑宽 */
+  .admin-main { width: 100%; box-sizing: border-box; }
+  .stats-table-wrap { max-width: 100%; }
 }
 </style>

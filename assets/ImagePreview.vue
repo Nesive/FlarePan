@@ -3,7 +3,7 @@
     <div class="image-top">
       <span class="image-name" :title="current.name">{{ current.name }}</span>
       <span class="image-count">{{ currentIndex + 1 }} / {{ images.length }}</span>
-      <a class="image-btn" :href="current.url" download>下载</a>
+      <a class="image-btn" :href="downloadUrl(current.url)" download>下载</a>
       <button class="image-btn image-close" @click="$emit('close')" title="关闭">✕</button>
     </div>
     <button
@@ -20,7 +20,7 @@
         :alt="current.name"
         @error="failed = true">
       <div v-else class="image-error">
-        浏览器无法显示该图片，请<a :href="current.url" download>下载后查看</a>。
+        浏览器无法显示该图片，请<a :href="downloadUrl(current.url)" download>下载后查看</a>。
       </div>
     </div>
     <button
@@ -33,6 +33,7 @@
 </template>
 
 <script>
+import { downloadUrl } from '/assets/main.mjs';
 // 站内图片灯箱：同一文件夹的图片可上一张 / 下一张切换，
 // 点图片在适应窗口与原始尺寸之间切换，左右方向键切换、Esc 关闭。
 // 图片用 <img> 加载（不执行 SVG 里的脚本）；浏览器解不了的格式
@@ -89,6 +90,7 @@ export default {
   },
 
   methods: {
+    downloadUrl,
     step(d) {
       const next = this.currentIndex + d;
       if (next < 0 || next >= this.images.length) return;

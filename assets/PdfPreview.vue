@@ -2,7 +2,7 @@
   <div class="pdf-preview" :style="{ bottom: playerVisible ? '64px' : '0' }">
     <div class="pdf-head">
       <span class="pdf-name" :title="name">{{ name }}</span>
-      <a class="pdf-btn" :href="url" download>下载</a>
+      <a class="pdf-btn" :href="downloadUrl(url)" download>下载</a>
       <a class="pdf-btn" :href="url" target="_blank" rel="noopener">新标签页打开</a>
       <button class="pdf-btn pdf-close" @click="$emit('close')" title="关闭预览">✕</button>
     </div>
@@ -22,6 +22,7 @@
 </template>
 
 <script>
+import { downloadUrl } from '/assets/main.mjs';
 // 站内 PDF 预览两种渲染：
 // - iframe：浏览器自带查看器（桌面端，含选词/打印等完整能力）。
 // - canvas：pdf.js 逐页渲染到画布（窄屏端）。手机浏览器内嵌查看器
@@ -106,6 +107,7 @@ export default {
   },
 
   methods: {
+    downloadUrl,
     // fetch 不发 fragment：取 url 去掉 # 后的部分，贴合页宽参数
     // 只给浏览器查看器用，画布模式不需要。
     canvasFetchUrl() {

@@ -9,16 +9,16 @@
       <template v-else>
         <button v-if="canEdit" class="text-btn" @click="startEdit">编辑</button>
         <button v-if="loaded" class="text-btn" @click="copyText">{{ copied ? '已复制' : '复制' }}</button>
-        <a class="text-btn" :href="url" download>下载</a>
+        <a class="text-btn" :href="downloadUrl(url)" download>下载</a>
       </template>
       <button class="text-btn text-close" @click="$emit('close')" title="关闭预览">✕</button>
     </div>
     <div v-if="status === 'loading'" class="text-state">加载中…</div>
     <div v-else-if="status === 'error'" class="text-state">
-      加载失败，请<a :href="url" download>下载后查看</a>。
+      加载失败，请<a :href="downloadUrl(url)" download>下载后查看</a>。
     </div>
     <div v-else-if="tooLarge" class="text-state">
-      文件过大（{{ sizeText }}），站内不直接渲染，请<a :href="url" download>下载后查看</a>。
+      文件过大（{{ sizeText }}），站内不直接渲染，请<a :href="downloadUrl(url)" download>下载后查看</a>。
     </div>
     <textarea v-else-if="editing" class="text-edit" v-model="editText" spellcheck="false"></textarea>
     <div v-else-if="isMarkdown" class="text-md" v-html="renderedHtml"></div>
@@ -28,7 +28,7 @@
 </template>
 
 <script>
-import { copyTextToClipboard, showPanToast } from '/assets/main.mjs';
+import { copyTextToClipboard, downloadUrl, showPanToast } from '/assets/main.mjs';
 
 // 站内文本 / Markdown 查看器。
 // - 纯文本用插值渲染（Vue 自动转义，绝不走 v-html）。
@@ -212,6 +212,7 @@ export default {
   },
 
   methods: {
+    downloadUrl,
     load() {
       this.status = 'loading';
       this.rawText = '';

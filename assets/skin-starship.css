@@ -1593,3 +1593,44 @@ html[data-skin="starship"] .manual-copy-input {
 html[data-skin="starship"] .ap-play:hover:not(:disabled) {
   background: linear-gradient(135deg, #33ecff, #b79aff);
 }
+
+/* 统计排行（星际）：深空玻璃表 + 青紫辉光。 */
+html[data-skin="starship"] .admin-page .stats-range-btn.on {
+  background: linear-gradient(135deg, #00b8d4, #7c5cff);
+  color: #fff;
+  box-shadow: 0 0 14px rgba(0, 229, 255, 0.35);
+}
+html[data-skin="starship"] .stats-table-wrap {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+}
+html[data-skin="starship"] .stats-table th,
+html[data-skin="starship"] .stats-table td {
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+  color: #c9d1d9;
+}
+html[data-skin="starship"] .stats-table thead th { color: #8b9bb8; }
+html[data-skin="starship"] .stats-table tbody tr:hover {
+  background: rgba(0, 229, 255, 0.07);
+}
+html[data-skin="starship"] .stats-rank-badge {
+  background: rgba(0, 229, 255, 0.14);
+  color: #7df3ff;
+}
+html[data-skin="starship"] .stats-rank-1 { background: linear-gradient(135deg, #f6c453, #e09f1f); color: #fff; }
+html[data-skin="starship"] .stats-rank-2 { background: linear-gradient(135deg, #c9d1d9, #9aa7b4); color: #fff; }
+html[data-skin="starship"] .stats-rank-3 { background: linear-gradient(135deg, #e0a370, #b97a45); color: #fff; }
+html[data-skin="starship"] .stats-kind {
+  background: rgba(0, 229, 255, 0.12);
+  color: #7df3ff;
+}
+html[data-skin="starship"] .stats-path { color: #a8b3bd; }
+html[data-skin="starship"] .admin-page .stats-sort.on { color: #00e5ff; }
+html[data-skin="starship"] .admin-page .stats-sort:hover:not(:disabled) {
+  background: rgba(0, 229, 255, 0.12);
+}
+html[data-skin="starship"] .stats-none { color: #6b7a8f; }
+html[data-skin="starship"] .stats-conv-bar { background: rgba(255, 255, 255, 0.12); }
+html[data-skin="starship"] .stats-conv-fill {
+  background: linear-gradient(90deg, #00e5ff, #a78bfa);
+}

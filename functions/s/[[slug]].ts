@@ -12,6 +12,9 @@
 // otherwise the same loader is served inline (verbatim copy of the
 // index.html bootstrap, which only loads /assets/App.vue fresh),
 // so the route never depends on one asset mechanism alone.
+import { getShareRow } from '@/utils/read-auth';
+import { recordStatInBackground, statsCodeForKey } from '@/utils/share-stats';
+
 const FALLBACK_SHELL = `<!DOCTYPE html>
 <html>
   <head>
@@ -61,6 +64,24 @@ const FALLBACK_SHELL = `<!DOCTYPE html>
 `;
 
 export async function onRequestGet(context) {
+  // Aggregate statistics: a live share page load counts as one
+  // share_open on the folder's index code. Unknown/disabled/expired
+  // slugs and crawler user agents never count; the extraction code
+  // (query or otherwise) is never read or stored here.
+  try {
+    const db = context.env['DB'] || null;
+    const segs = context.params.slug || [];
+    const slug = Array.isArray(segs) ? segs[0] || '' : segs || '';
+    const row = db ? await getShareRow(db, slug) : null;
+    const now = Math.floor(Date.now() / 1000);
+    if (row && row.enabled
+      && (row.expiresAt === null || row.expiresAt > now)) {
+      const folderCode = await statsCodeForKey(db, row.prefix, 'folder');
+      if (folderCode) {
+        recordStatInBackground(context, folderCode, 'share_open');
+      }
+    }
+  } catch { /* statistics never block the share page */ }
   let body = null;
   try {
     const url = new URL(context.request.url);

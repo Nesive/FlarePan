@@ -33,16 +33,17 @@
     </div>
     <div v-if="hasError" class="video-error">
       <span v-if="transcodeFailed">
-        转码失败，此文件可能已损坏，请<a :href="src" download>下载后观看</a>，或<button class="video-retry" @click="startTranscode(true)">重试转码</button>。
+        转码失败，此文件可能已损坏，请<a :href="downloadUrl(src)" download>下载后观看</a>，或<button class="video-retry" @click="startTranscode(true)">重试转码</button>。
       </span>
       <span v-else>
-        此格式浏览器无法直接播放，请<a :href="src" download>下载后观看</a>。
+        此格式浏览器无法直接播放，请<a :href="downloadUrl(src)" download>下载后观看</a>。
       </span>
     </div>
   </div>
 </template>
 
 <script>
+import { downloadUrl } from '/assets/main.mjs';
 // 站内视频播放器（与音频播放器同款挂载方式）：
 // - 挂在 App 根级，不随文件夹切换卸载；打开时不压历史，
 //   因此网页前进/后退只换文件夹，绝不中断播放；
@@ -114,6 +115,7 @@ export default {
   },
 
   methods: {
+    downloadUrl,
     onFullscreenChange() {
       this.isFullscreen = !!(
         document.fullscreenElement || document.webkitFullscreenElement

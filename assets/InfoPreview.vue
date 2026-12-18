@@ -15,7 +15,7 @@
       </div>
       <div class="info-note">{{ note }}</div>
       <div class="info-actions">
-        <a v-if="!file.noDownload" class="info-btn info-btn-primary" :href="file.url" download>
+        <a v-if="!file.noDownload" class="info-btn info-btn-primary" :href="downloadUrl(file.url)" download>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0 4.5-4.5M12 15 7.5 10.5M5 20h14"/></svg>
           <span>下载{{ file.sizeText ? ' · ' + file.sizeText : '' }}</span>
         </a>
@@ -39,6 +39,7 @@
 // （旧版按钮写死星际近白字 #e6edf3，白底上对比度仅 1.18:1，
 // 「下载/关闭」几乎看不见，用户截图实证后重做。）
 import Dialog from './Dialog.vue';
+import { downloadUrl } from '/assets/main.mjs';
 
 const EXT_TYPES = {
   apk: ['Android 安装包', 'apk'],
@@ -67,6 +68,10 @@ export default {
   },
 
   emits: ['close'],
+
+  methods: {
+    downloadUrl,
+  },
 
   computed: {
     ext() {

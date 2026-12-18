@@ -1,5 +1,21 @@
 const THUMBNAIL_SIZE = 144;
 
+// 下载动作标记：站内所有「下载」按钮/链接统一走这个助手，给本地
+// /raw/ 地址加 ?dl=1 并去掉预览标记（preview/play），服务端据此把
+// 实际下载与预览/流式播放区分计数。挂载/Drive 代理地址原样返回。
+export function downloadUrl(url) {
+  if (!url || typeof url !== 'string' || !url.startsWith('/raw/')) {
+    return url;
+  }
+  const q = url.indexOf('?');
+  const path = q >= 0 ? url.slice(0, q) : url;
+  const params = new URLSearchParams(q >= 0 ? url.slice(q + 1) : '');
+  params.delete('preview');
+  params.delete('play');
+  params.set('dl', '1');
+  return path + '?' + params.toString();
+}
+
 /**
  * @param {File} file
  */
