@@ -816,7 +816,13 @@ pass = &lt;你的密码&gt;</pre>
 
 <script>
 import MimeIcon from './MimeIcon.vue';
-import { copyTextToClipboard, multipartUpload } from '/assets/main.mjs';
+import {
+  beginClipboardCopy,
+  copyTextToClipboard,
+  multipartUpload,
+  showPanToast,
+  showPanToastPending,
+} from '/assets/main.mjs';
 
 // 前端文件列表用的文件夹图标原物（App.vue 内联 SVG，viewBox 0 0 576 512），
 // 管理后台文件行与受保护勾选行直接复用同一图形，不再用 emoji 占位。
@@ -1904,9 +1910,22 @@ export default {
       }
     },
 
+    // 复制反馈统一走 main.mjs 共享 toast（与前台同款双皮肤惊喜提示）；
+    // shareOk/actionOk 行内文字保留备查，但不再是唯一反馈（可能在视口外）。
+    async copyWithToast(text, successText, sub) {
+      const ok = await copyTextToClipboard(text);
+      if (ok) showPanToast(successText, 'success', sub || '粘贴即可分享');
+      return ok;
+    },
+
+    // 需先请求接口再复制的入口：点击同步阶段 beginClipboardCopy()
+    // 锚定手势（iOS await 后写剪贴板会被拒），pending 提示立刻可见，
+    // 成功后同一提示变形。run(gesture, toast) 负责请求与 complete/cancel。
     async copyShortLink(target) {
       if (!this.shortenEnabled) return;
       this.actionError = '';
+      const gesture = beginClipboardCopy();
+      const toast = showPanToastPending('正在生成短链…', '马上就好');
       try {
         const res = await fetch('/api/shorten', {
           method: 'POST',
@@ -1915,25 +1934,37 @@ export default {
         });
         const data = await this.readJson(res);
         if (res.status === 401) {
+          gesture.cancel();
+          toast.dismiss();
           this.goLogin('登录已失效，请重新登录');
           return;
         }
         if (!res.ok || !data.shortLink) {
+          gesture.cancel();
           this.actionError = data.error ? `复制短链失败：${data.error}` : '复制短链失败，请重试';
+          toast.error('复制短链失败', '请稍后重试');
           return;
         }
-        if (await copyTextToClipboard(data.shortLink)) {
+        if (await gesture.complete(data.shortLink)) {
           this.actionOk = data.degraded
             ? (data.warning || '短链服务暂不可用，已复制长链')
               + '：' + data.shortLink
             : '短链已复制：' + data.shortLink;
+          if (data.degraded) {
+            toast.warning(data.warning || '短链服务暂不可用，已复制长链', '粘贴即可分享');
+          } else {
+            toast.success('短链已复制', '粘贴即可分享');
+          }
         } else {
+          toast.error('自动复制没成功', '请手动复制下面的地址');
           this.openManualCopy(data.degraded
             ? '长链地址（短链服务暂不可用，请手动复制）：'
             : '短链地址（请手动复制）：', data.shortLink);
         }
       } catch (e) {
+        gesture.cancel();
         this.actionError = '复制短链失败，请重试';
+        toast.error('复制短链失败', '请稍后重试');
       }
     },
 
@@ -2413,9 +2444,10 @@ export default {
 
     async copyDavAddr() {
       this.davCopyOk = '';
-      if (await copyTextToClipboard(this.davAddr)) {
+      if (await this.copyWithToast(this.davAddr, 'WebDAV 地址已复制', '粘贴即可使用')) {
         this.davCopyOk = '已复制';
       } else {
+        showPanToast('自动复制没成功', 'error', '请手动复制下面的地址');
         this.openManualCopy('WebDAV 地址（请手动复制）：', this.davAddr);
       }
     },
@@ -2835,6 +2867,8 @@ export default {
       this.shareError = '';
       this.shareOk = '';
       this.shareResult = null;
+      const gesture = beginClipboardCopy();
+      const toast = showPanToastPending('正在生成新提取码…', '马上就好');
       try {
         const res = await fetch(
           `/api/admin/shares/${encodeURIComponent(s.slug)}`, {
@@ -2844,25 +2878,33 @@ export default {
           });
         const data = await this.readJson(res);
         if (res.status === 401) {
+          gesture.cancel();
+          toast.dismiss();
           this.goLogin('登录已失效，请重新登录');
           return;
         }
         if (!res.ok) {
+          gesture.cancel();
           this.shareError = '重新生成失败，请重试';
+          toast.error('重新生成失败', '请稍后重试');
           return;
         }
         this.shareResult = data;
         this.shareOk = '新提取码已生成，旧码已失效，请立即复制';
         const link = window.location.origin + data.shareUrl
           + '?code=' + encodeURIComponent(data.code);
-        if (await copyTextToClipboard(link)) {
+        if (await gesture.complete(link)) {
           this.shareOk = '带提取码的链接已复制，新码见上方结果框';
+          toast.success('带提取码的链接已复制', '粘贴即可分享');
         } else {
+          toast.error('自动复制没成功', '请手动复制下面的地址');
           this.openManualCopy('带提取码的链接（请手动复制）：', link);
         }
         await this.loadShares();
       } catch (e) {
+        gesture.cancel();
         this.shareError = '重新生成失败，请重试';
+        toast.error('重新生成失败', '请稍后重试');
       }
     },
 
@@ -2873,9 +2915,10 @@ export default {
 
     async copyShortlinkRow(r) {
       if (!r.shortLink) return;
-      if (await copyTextToClipboard(r.shortLink)) {
+      if (await this.copyWithToast(r.shortLink, '短链已复制')) {
         this.shareOk = '短链已复制：' + r.shortLink;
       } else {
+        showPanToast('自动复制没成功', 'error', '请手动复制下面的地址');
         this.openManualCopy('短链地址（请手动复制）：', r.shortLink);
       }
     },
@@ -2957,9 +3000,10 @@ export default {
     },
 
     async copyShareLink(s) {
-      if (await copyTextToClipboard(this.shareLinkOf(s))) {
+      if (await this.copyWithToast(this.shareLinkOf(s), '分享链接已复制')) {
         this.shareOk = '链接已复制';
       } else {
+        showPanToast('自动复制没成功', 'error', '请手动复制下面的地址');
         this.openManualCopy('链接地址（请手动复制）：', this.shareLinkOf(s));
       }
     },
@@ -2967,6 +3011,8 @@ export default {
     async copyShareShortLink(s) {
       if (!this.shortenEnabled) return;
       this.shareError = '';
+      const gesture = beginClipboardCopy();
+      const toast = showPanToastPending('正在生成短链…', '马上就好');
       try {
         const res = await fetch('/api/shorten', {
           method: 'POST',
@@ -2975,36 +3021,48 @@ export default {
         });
         const data = await this.readJson(res);
         if (res.status === 401) {
+          gesture.cancel();
+          toast.dismiss();
           this.goLogin('登录已失效，请重新登录');
           return;
         }
         if (!res.ok || !data.shortLink) {
+          gesture.cancel();
           this.shareError = data.error ? `复制短链失败：${data.error}` : '复制短链失败，请重试';
+          toast.error('复制短链失败', '请稍后重试');
           return;
         }
-        if (await copyTextToClipboard(data.shortLink)) {
+        if (await gesture.complete(data.shortLink)) {
           this.shareOk = data.degraded
             ? (data.warning || '短链服务暂不可用，已复制长链')
               + '：' + data.shortLink
             : '短链已复制：' + data.shortLink;
+          if (data.degraded) {
+            toast.warning(data.warning || '短链服务暂不可用，已复制长链', '粘贴即可分享');
+          } else {
+            toast.success('短链已复制', '粘贴即可分享');
+          }
         } else {
+          toast.error('自动复制没成功', '请手动复制下面的地址');
           this.openManualCopy(data.degraded
             ? '长链地址（短链服务暂不可用，请手动复制）：'
             : '短链地址（请手动复制）：', data.shortLink);
         }
-        // 短链已生成并记入映射；详情区若正展开，刷新短链列表。
         if (this.shareExpanded[s.slug]) await this.loadShareShortlinks(s);
       } catch (e) {
+        gesture.cancel();
         this.shareError = '复制短链失败，请重试';
+        toast.error('复制短链失败', '请稍后重试');
       }
     },
 
     async copyShareResult() {
       if (!this.shareResult) return;
       const text = `链接：${this.shareResultLink}\n提取码：${this.shareResult.code}`;
-      if (await copyTextToClipboard(text)) {
+      if (await this.copyWithToast(text, '链接与提取码已复制')) {
         this.shareOk = '链接与提取码已复制';
       } else {
+        showPanToast('自动复制没成功', 'error', '请手动复制下面的内容');
         this.openManualCopy('链接与提取码（请手动复制）：', text);
       }
     },
@@ -3015,9 +3073,10 @@ export default {
       if (!this.shareResult) return;
       const link = this
       .shareResultLink + '?code=' + encodeURIComponent(this.shareResult.code);
-      if (await copyTextToClipboard(link)) {
+      if (await this.copyWithToast(link, '带提取码的链接已复制')) {
         this.shareOk = '带提取码的链接已复制';
       } else {
+        showPanToast('自动复制没成功', 'error', '请手动复制下面的地址');
         this.openManualCopy('带提取码的链接（请手动复制）：', link);
       }
     },
@@ -3028,6 +3087,8 @@ export default {
     async copyShareCodeShortLink() {
       if (!this.shareResult) return;
       this.shareError = '';
+      const gesture = beginClipboardCopy();
+      const toast = showPanToastPending('正在生成短链…', '马上就好');
       try {
         const res = await fetch('/api/shorten', {
           method: 'POST',
@@ -3038,26 +3099,38 @@ export default {
           }),
         });
         if (res.status === 401) {
+          gesture.cancel();
+          toast.dismiss();
           this.goLogin('登录已失效，请重新登录');
           return;
         }
         const data = await this.readJson(res);
         if (!res.ok || !data.shortLink) {
+          gesture.cancel();
           this.shareError = data.error ? `复制失败：${data.error}` : '复制失败，请重试';
+          toast.error('复制失败', '请稍后重试');
           return;
         }
-        if (await copyTextToClipboard(data.shortLink)) {
+        if (await gesture.complete(data.shortLink)) {
           this.shareOk = data.degraded
             ? (data.warning || '短链服务暂不可用，已复制长链')
               + '：' + data.shortLink
             : '带提取码的短链已复制：' + data.shortLink;
+          if (data.degraded) {
+            toast.warning(data.warning || '短链服务暂不可用，已复制长链', '粘贴即可分享');
+          } else {
+            toast.success('带提取码的短链已复制', '粘贴即可分享');
+          }
         } else {
+          toast.error('自动复制没成功', '请手动复制下面的地址');
           this.openManualCopy(data.degraded
             ? '长链地址（短链服务暂不可用，请手动复制）：'
             : '带提取码的短链（请手动复制）：', data.shortLink);
         }
       } catch (e) {
+        gesture.cancel();
         this.shareError = '复制失败，请重试';
+        toast.error('复制失败', '请稍后重试');
       }
     },
 

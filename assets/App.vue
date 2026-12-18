@@ -550,7 +550,8 @@
         </li>
       </ul>
     </div>
-    <div v-if="toastText" class="pan-toast">{{ toastText }}</div>
+    <!-- 复制提示由 main.mjs 的 showPanToast 统一渲染（双皮肤、弹簧入场、
+         安全区适配），不在模板里留第二套 toast。 -->
     <!-- 自定义状态提示（替代原生 title）：fixed 浮层，标题“显示名 · 状态”
          + 说明行；桌面悬停、手机长按 600ms 显示，点别处关闭。
          pointer-events:none，不挡住下面的点击。 -->
@@ -850,8 +851,11 @@
 
 <script>
 import {
+  beginClipboardCopy,
   blobDigest,
   copyTextToClipboard,
+  showPanToast,
+  showPanToastPending,
   generateThumbnail,
   multipartUpload,
   SIZE_LIMIT,
@@ -997,9 +1001,7 @@ export default {
     // 首次挂载的 immediate watcher 不回顶（页面本来就在顶部）。
     // 注意：data 里以下划线开头的键不会被代理到实例上，所以不用 _ 前缀。
     cwdFirstRun: true,
-    // 复制反馈：toast 文案（2.5 秒自动消失）与手动复制兜底框。
-    toastText: '',
-    toastTimer: null,
+    // 复制反馈走 main.mjs 共享 toast；这里只留手动复制兜底框状态。
     // 自定义状态提示（替代原生 title）：桌面悬停、手机长按 600ms 显示，
     // 内容就是 mountTooltip 的两行文案（标题“显示名 · 状态”+ 说明行）。
     // 原生 title 手机长按不触发，所以另做这一套。
@@ -1024,7 +1026,7 @@ export default {
     // 前端版本戳：每次部署同步 bump（见 assets/version.json）。
     // 手机浏览器常把标签页留存数日不刷新，旧代码会让视频继续走新标签页；
     // 已加载的旧页在切回可见时发现版本不一致就自动重载，之后不再有旧代码。
-    appVersion: '20261217-05', // 注意：与 assets/version.json 的 version 必须同步改，两处不一致时前台挂载即循环 reload（2026-11-04 -21 教训）
+    appVersion: '20261218-01', // 注意：与 assets/version.json 的 version 必须同步改，两处不一致时前台挂载即循环 reload（2026-11-04 -21 教训）
     // 播放器挂在 App 根节点，文件夹切换、前进后退、PDF 浮层都不卸载它。
     playerQueue: [],
     playerStartIndex: 0,
@@ -1469,13 +1471,10 @@ export default {
     },
 
     // 底部 toast：任何复制结果都必须有可见反馈，不能静默。
-    showToast(text) {
-      this.toastText = text;
-      if (this.toastTimer) clearTimeout(this.toastTimer);
-      this.toastTimer = setTimeout(() => {
-        this.toastText = '';
-        this.toastTimer = null;
-      }, 2500);
+    // 样式与动画在 main.mjs（双皮肤液态玻璃/星舰辉光、弹簧入场、
+    // 对勾描边+星尘、安全区、reduced-motion），前台/后台/文本预览共用。
+    showToast(text, variant, sub) {
+      showPanToast(text, variant, sub);
     },
 
     // 手动复制兜底框：剪贴板两种写法都失败时用（替代 window.prompt，
@@ -1503,58 +1502,76 @@ export default {
     },
 
     // 复制链接（菜单唯一入口）：短链优先，长链兜底。
-    // 短链总开关开着时先调 /api/shorten 拿短链并复制；短链未配置、
-    // 短链接口报错或写剪贴板失败时，一律回落到复制长链（不 alert、
-    // 不中断）。401 时弹站内登录框，登录成功后重试本次复制。
+    // 手势保活：点击同步阶段就 beginClipboardCopy() 启动剪贴板写入
+    // （ClipboardItem + Promise<Blob>），短链请求在途期间手势不失效，
+    // iOS Safari/内置浏览器不再因 await 后写剪贴板被拒而静默失败。
+    // 点下立刻出 pending 提示，成功后同一提示变形为成功态；短链降级/
+    // 接口失败回落长链并以 warning 说清复制的是长链；401 干净取消
+    // 剪贴板写入（不写错误内容）并弹登录框，登录后重试本次复制。
     async copyLink(link, itemKey) {
       this.showContextMenu = false;
       const key = itemKey || (typeof this.focusedItem === 'string'
         ? 'folder:' + this.focusedItem
         : (this.focusedItem && this.focusedItem.key
           ? 'file:' + this.focusedItem.key : null));
-      if (this.siteShortlinkEnabled) {
-        try {
-          const res = await fetch('/api/shorten', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ target: link }),
-          });
-          const data = await res.json().catch(() => ({}));
-          if (res.ok && data.shortLink) {
-            // 注意：写剪贴板发生在 await fetch 之后，用户手势可能已失效
-            //（iOS Safari 与内置浏览器常见），助手内部先试 Clipboard
-            // API 再试 execCommand，都失败才弹手动复制框。
-            const ok = await copyTextToClipboard(data.shortLink);
-            if (ok) {
-              this.markCopied(key);
-              this.showToast(data.degraded
-                ? (data.warning || '短链服务暂不可用，已复制长链')
-                : '短链已复制');
-            } else {
-              this.openManualCopy(data.degraded
-                ? '长链地址（短链服务暂不可用，请手动复制）：'
-                : '短链地址（请手动复制）：', data.shortLink);
-            }
-            return;
-          }
-          if (res.status === 401) {
-            // 无权访问：弹站内登录框，登录成功后重试本次复制。
-            this.openLoginModal(() => this.copyLink(link, itemKey));
-            return;
-          }
-          // 其他短链失败（接口报错/无短链）：回落到长链。
-        } catch (e) {
-          // 网络异常：回落到长链。
+      const longUrl = new URL(link, window.location.origin).toString();
+      if (!this.siteShortlinkEnabled) {
+        const ok = await copyTextToClipboard(longUrl);
+        if (ok) {
+          this.markCopied(key);
+          this.showToast('长链已复制', 'success', '粘贴即可分享');
+        } else {
+          this.showToast('自动复制没成功', 'error', '请手动复制下面的地址');
+          this.openManualCopy('链接地址（请手动复制）：', longUrl);
         }
+        return;
       }
-      const url = new URL(link, window.location.origin).toString();
-      const ok = await copyTextToClipboard(url);
+      const gesture = beginClipboardCopy();
+      const toast = showPanToastPending('正在生成短链…', '马上就好');
+      let data = null;
+      try {
+        const res = await fetch('/api/shorten', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ target: link }),
+        });
+        data = await res.json().catch(() => ({}));
+        if (res.status === 401) {
+          gesture.cancel();
+          toast.dismiss();
+          this.openLoginModal(() => this.copyLink(link, itemKey));
+          return;
+        }
+        if (!(res.ok && data.shortLink)) data = null;
+      } catch (e) {
+        data = null;
+      }
+      if (data) {
+        const ok = await gesture.complete(data.shortLink);
+        if (ok) {
+          this.markCopied(key);
+          if (data.degraded) {
+            toast.warning(
+              data.warning || '短链服务暂不可用，已复制长链', '粘贴即可分享');
+          } else {
+            toast.success('短链已复制', '粘贴即可分享');
+          }
+        } else {
+          toast.error('自动复制没成功', '请手动复制下面的地址');
+          this.openManualCopy(data.degraded
+            ? '长链地址（短链服务暂不可用，请手动复制）：'
+            : '短链地址（请手动复制）：', data.shortLink);
+        }
+        return;
+      }
+      // 短链接口失败/无短链：仍用手势锚定的写入回落长链。
+      const ok = await gesture.complete(longUrl);
       if (ok) {
-        // 行内 ✓：按当前聚焦项换算（菜单里点的是它）。
         this.markCopied(key);
-        this.showToast('链接已复制');
+        toast.warning('短链生成失败，已复制长链', '粘贴即可分享');
       } else {
-        this.openManualCopy('链接地址（请手动复制）：', url);
+        toast.error('自动复制没成功', '请手动复制下面的地址');
+        this.openManualCopy('链接地址（请手动复制）：', longUrl);
       }
     },
 
@@ -3940,8 +3957,11 @@ export default {
       const rel = typeof item === 'string' ? item : (item && item.key) || '';
       const text = mount.name + ':/' + rel;
       const ok = await copyTextToClipboard(text);
-      if (ok) this.showToast('挂载内路径已复制');
-      else this.openManualCopy('挂载内路径（请手动复制）：', text);
+      if (ok) this.showToast('挂载内路径已复制', 'success', '粘贴即可使用');
+      else {
+        this.showToast('自动复制没成功', 'error', '请手动复制下面的路径');
+        this.openManualCopy('挂载内路径（请手动复制）：', text);
+      }
     },
 
     // 挂载内文件下载：经代理取回后触发浏览器下载（blob 方式；
@@ -4073,8 +4093,11 @@ export default {
     async copyShareQrText() {
       if (!this.shareQrText) return;
       const ok = await copyTextToClipboard(this.shareQrText);
-      if (ok) this.showToast('二维码内容已复制');
-      else this.openManualCopy('二维码内容（请手动复制）：', this.shareQrText);
+      if (ok) this.showToast('二维码内容已复制', 'success', '粘贴即可使用');
+      else {
+        this.showToast('自动复制没成功', 'error', '请手动复制下面的内容');
+        this.openManualCopy('二维码内容（请手动复制）：', this.shareQrText);
+      }
     },
 
     clearShareQr() {
@@ -5064,40 +5087,6 @@ export default {
   margin-top: 14px;
   font-size: 12px;
   color: #888;
-}
-
-/* 复制反馈 toast：底部居中，两皮肤通用深底浅字。 */
-.pan-toast {
-  position: fixed;
-  left: 50%;
-  bottom: 28px;
-  transform: translateX(-50%);
-  z-index: 10001;
-  padding: 10px 20px;
-  font-size: 14px;
-  color: #fff;
-  background: rgba(20, 24, 28, 0.92);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  border-radius: 999px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
-  white-space: nowrap;
-  max-width: calc(100vw - 32px);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  pointer-events: none;
-  /* 每次出现都重建节点，动画随之重播一次。 */
-  animation: toast-in 0.18s ease-out;
-}
-
-@keyframes toast-in {
-  from {
-    opacity: 0;
-    transform: translate(-50%, 8px);
-  }
-  to {
-    opacity: 1;
-    transform: translate(-50%, 0);
-  }
 }
 
 /* 手动复制兜底框里的只读输入框：整段地址可点选/长按复制。 */

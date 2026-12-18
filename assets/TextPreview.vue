@@ -28,6 +28,8 @@
 </template>
 
 <script>
+import { copyTextToClipboard, showPanToast } from '/assets/main.mjs';
+
 // 站内文本 / Markdown 查看器。
 // - 纯文本用插值渲染（Vue 自动转义，绝不走 v-html）。
 // - Markdown 用内置渲染器：先全文转义，再只生成白名单标签
@@ -240,16 +242,20 @@ export default {
         });
     },
 
-    copyText() {
+    // 复制全文：走共享剪贴板助手（writeText/ClipboardItem/execCommand
+    // 三级回落），成功与失败都出同款 toast，绝不静默吞掉失败
+    // （旧写法 catch 空转，iOS 上点完无反应也无提示）。
+    async copyText() {
       const text = this.rawText;
       if (!text) return;
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text)
-          .then(() => {
-            this.copied = true;
-            setTimeout(() => { this.copied = false; }, 2000);
-          })
-          .catch(() => {});
+      const ok = await copyTextToClipboard(text);
+      if (ok) {
+        this.copied = true;
+        setTimeout(() => { this.copied = false; }, 2000);
+        showPanToast('文本已复制', 'success', '粘贴即可使用');
+      } else {
+        this.copied = false;
+        showPanToast('自动复制没成功', 'error', '请长按选择文本手动复制');
       }
     },
 
