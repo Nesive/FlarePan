@@ -1,7 +1,15 @@
 # Versioned asset URLs (?v=<version>) make long caching safe: a deploy
 # bumps the version, which changes every asset URL. version.json is
-# the update probe and must always revalidate.
+# the update probe and must always revalidate: detach the immutable
+# rule above (matching _headers rules merge, so without the detach
+# the probe was served as "immutable, no-cache" and could be held by
+# the edge cache, hiding new versions).
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
 /assets/version.json
+  ! Cache-Control
   Cache-Control: no-cache
+/favicon.ico
+  Cache-Control: public, max-age=86400
+/robots.txt
+  Cache-Control: public, max-age=86400

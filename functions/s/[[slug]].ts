@@ -1,64 +1,35 @@
 // Share landing route. GET /s/<slug> serves the public SPA shell
-// (index.html) so the client-side share view can read the slug from
-// the path. The slug itself is never validated here: the SPA asks
-// /api/share/<slug> for validity and /api/share/verify for the code,
-// and the folder contents are only ever served through the
-// authenticated children/raw endpoints. Without this route, the
-// static 404 page would redirect /s/<slug> back to / and drop the
-// slug. No-store: a share page must never be cached across
-// revocation.
+// (the precompiled index page) so the client-side share view can
+// read the slug from the path. The slug itself is never validated
+// here: the SPA asks /api/share/<slug> for validity and
+// /api/share/verify for the code, and the folder contents are only
+// ever served through the authenticated children/raw endpoints.
+// Without this route, the static 404 page would redirect
+// /s/<slug> back to / and drop the slug. No-store: a share page
+// must never be cached across revocation.
 //
-// The shell is served through the ASSETS binding when it answers;
-// otherwise the same loader is served inline (verbatim copy of the
-// index.html bootstrap, which only loads /assets/App.vue fresh),
-// so the route never depends on one asset mechanism alone.
+// The shell comes from the ASSETS binding at '/' — NOT
+// '/index.html': Workers Assets answers /index.html with a 307
+// redirect to /, so res.ok was false and every share page silently
+// fell back to the old runtime-compile shell (CDN loader +
+// axios, ~682 KB of synchronous scripts) until
+// 2026-12-22. If ASSETS cannot serve the shell we now return a
+// plain error page instead of a degraded shell, so the failure is
+// visible rather than silently slow. The index shell itself skips
+// the InsightFlare stats script on /s/ paths (see index.html), so
+// share pages still load no tracker.
 import { getShareRow } from '@/utils/read-auth';
 import { recordStatInBackground, statsCodeForKey } from '@/utils/share-stats';
 
-const FALLBACK_SHELL = `<!DOCTYPE html>
-<html>
+const ERROR_SHELL = `<!DOCTYPE html>
+<html lang="zh-CN">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>分享 - FlarePan</title>
-    <script src="https://cdn.jsdmirror.com/npm/vue@3.2.37/dist/vue.global.min.js"></script>
-    <script src="https://cdn.jsdmirror.com/npm/axios@0.27.2/dist/axios.min.js"></script>
-    <script src="https://cdn.jsdmirror.com/npm/vue3-sfc-loader@0.9.5/dist/vue3-sfc-loader.min.js"></script>
-    <link rel="stylesheet" href="/assets/main.css" />
-    <link rel="icon" type="image/png" href="/favicon.ico" />
   </head>
   <body>
-    <div id="app"></div>
-    <script>
-      const { loadModule } = window["vue3-sfc-loader"];
-      const options = {
-        moduleCache: { vue: Vue },
-        async getFile(url) {
-          const res = await fetch(url);
-          if (!res.ok)
-            throw Object.assign(new Error(res.statusText + " " + url), { res });
-          return {
-            getContentData: (asBinary) =>
-              asBinary ? res.arrayBuffer() : res.text(),
-          };
-        },
-        addStyle(textContent) {
-          const style = document.createElement("style");
-          style.textContent = textContent;
-          const ref = document.head.getElementsByTagName("style")[0] || null;
-          document.head.insertBefore(style, ref);
-        },
-      };
-      const app = Vue.createApp({
-        components: {
-          App: Vue.defineAsyncComponent(() =>
-            loadModule("/assets/App.vue", options)
-          ),
-        },
-        template: "<App></App>",
-      });
-      app.mount("#app");
-    </script>
+    <p>分享页面暂时无法打开，请稍后刷新重试。</p>
   </body>
 </html>
 `;
@@ -85,7 +56,7 @@ export async function onRequestGet(context) {
   let body = null;
   try {
     const url = new URL(context.request.url);
-    url.pathname = '/index.html';
+    url.pathname = '/';
     url.search = '';
     const res = await context.env.ASSETS.fetch(new Request(url,
     context.request));
@@ -93,7 +64,15 @@ export async function onRequestGet(context) {
   } catch {
     body = null;
   }
-  if (!body) body = FALLBACK_SHELL;
+  if (!body) {
+    return new Response(ERROR_SHELL, {
+      status: 503,
+      headers: {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-store',
+      },
+    });
+  }
   return new Response(body, {
     headers: {
       'Content-Type': 'text/html; charset=utf-8',

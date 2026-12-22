@@ -46,12 +46,24 @@ async function handle(context) {
   }
 
   const isThumbnail = path.startsWith('_$flaredrive$/thumbnails/');
+  // Existence check and the four credential/config reads are
+  // independent; run them concurrently instead of serially. The
+  // head result is reused by serveR2Object (no duplicate R2 head).
+  const [head, config, permConfig, identity, grant0] = isThumbnail
+    ? [null, null, null, null, null]
+    : await Promise.all([
+      bucket.head(path),
+      getProtectionConfig(db),
+      getPermissionsConfig(db),
+      getReadIdentity(context, db),
+      verifyShareGrant(context, db),
+    ]);
   // Index-code alias fallback: a pre-index long link (or an old Sink
   // short link pointing at one) names the object's previous path.
   // When the object itself is gone but an alias exists, redirect to
   // the stable /f/<code> link, which resolves the current path.
   // Protection is enforced at the destination, as for any link.
-  if (!isThumbnail && !(await bucket.head(path))) {
+  if (!isThumbnail && !head) {
     const entry = await resolveAlias(db, path);
     if (entry) {
       const u = new URL(context.request.url);
@@ -67,14 +79,11 @@ async function handle(context) {
   }
   let grant = null;
   if (!isThumbnail) {
-    const config = await getProtectionConfig(db);
     if (config.corrupted) return configCorruptResponse();
-    const permConfig = await getPermissionsConfig(db);
     const rules = permConfig.corrupted ? [] : permConfig.rules;
-    const identity = await getReadIdentity(context, db);
     // Share grants are a second, independent read credential (see
     // children); DAV never consults them, so shares are web-only.
-    grant = await verifyShareGrant(context, db);
+    grant = grant0;
     if (
       !canReadPath(path, identity, config.protected, rules) &&
       !shareGrantCovers(grant, path)
@@ -104,25 +113,33 @@ async function handle(context) {
   // event lands on the file's index code, plus the share folder's
   // code when a share grant authorized this download.
   if (!isThumbnail && isDownloadRequest(context.request)) {
-    const fileCode = await statsCodeForKey(db, path, 'file');
-    if (fileCode) {
-      recordStatInBackground(context, fileCode, 'download',
-        { dedupe: true });
-    }
-    if (grant && shareGrantCovers(grant, path)) {
-      const folderCode = await statsCodeForKey(db, grant.prefix, 'folder');
-      if (folderCode) {
-        recordStatInBackground(context, folderCode, 'download',
+    // Statistics never delay the download: even the index-code
+    // lookups run in the background now (they used to be awaited
+    // before the first byte).
+    const statsJob = (async () => {
+      const fileCode = await statsCodeForKey(db, path, 'file');
+      if (fileCode) {
+        await recordStatInBackground(context, fileCode, 'download',
           { dedupe: true });
       }
+      if (grant && shareGrantCovers(grant, path)) {
+        const folderCode = await statsCodeForKey(db, grant.prefix, 'folder');
+        if (folderCode) {
+          await recordStatInBackground(context, folderCode, 'download',
+            { dedupe: true });
+        }
+      }
+    })().catch(() => {});
+    if (typeof context.waitUntil === 'function') {
+      context.waitUntil(statsJob);
     }
   }
 
   const extraHeaders = {};
   if (isThumbnail) {
-    extraHeaders['Cache-Control'] = 'max-age=31536000';
+    extraHeaders['Cache-Control'] = 'public, max-age=31536000';
   }
-  return serveR2Object(context, bucket, path, extraHeaders);
+  return serveR2Object(context, bucket, path, extraHeaders, head);
 }
 
 export async function onRequestGet(context) {

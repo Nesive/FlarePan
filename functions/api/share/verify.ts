@@ -1,5 +1,5 @@
 // Share verification (public). POST /api/share/verify
-// { slug, code } -> on success { ok: true, prefix } plus a
+// { slug, code } -> on success { ok: true, prefix, expiresAt } plus a
 // Set-Cookie share-grant (HttpOnly, SameSite=Lax, Path=/, 24h).
 // The prefix is only revealed after the code checks out.
 // Failure shape is deliberately uniform for dead shares:
@@ -86,7 +86,7 @@ export async function onRequestPost(context) {
   if (!grant) return json({ error: 'share_not_configured' }, 500);
   await clearShareFailures(db, row.slug);
   return json(
-    { ok: true, prefix: row.prefix },
+    { ok: true, prefix: row.prefix, expiresAt: row.expiresAt },
     200,
     { 'Set-Cookie': shareGrantCookieHeader(grant) }
   );

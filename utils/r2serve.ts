@@ -40,9 +40,12 @@ function parseRange(header, size) {
 
 // Serves key from bucket. method is "GET" or "HEAD". extraHeaders are
 // merged in (e.g. long Cache-Control for thumbnails).
-export async function serveR2Object(context, bucket, key, extraHeaders) {
+export async function serveR2Object(
+  context, bucket, key, extraHeaders, knownHead) {
   const method = context.request.method;
-  const head = await bucket.head(key);
+  // Callers that already head()ed the object (existence/alias check)
+  // pass it in, saving a duplicate R2 round trip per download.
+  const head = knownHead || await bucket.head(key);
   if (!head) return notFound();
 
   const size = head.size;
@@ -79,14 +82,40 @@ export async function serveR2Object(context, bucket, key, extraHeaders) {
   headers.set('Content-Type', contentType);
   if (isPdf) {
     headers.set('Content-Disposition', 'inline');
-    headers.set('Cache-Control', 'no-cache');
+    headers.set('Cache-Control', 'private, no-cache');
   }
   if (normalizedVideoType || normalizedAudioType) {
-    headers.set('Cache-Control', 'no-cache');
+    headers.set('Cache-Control', 'private, no-cache');
   }
   headers.set('Accept-Ranges', 'bytes');
   if (head.httpEtag) headers.set('ETag', head.httpEtag);
   if (head.uploaded) headers.set('Last-Modified', head.uploaded.toUTCString());
+  // Default policy: revalidate, never heuristic-cache. The file at a
+  // key can be overwritten, and it may be protected, so shared caches
+  // must not store it; with the ETag below, revalidation is a cheap
+  // bodyless 304 instead of a full re-download. Callers that pass an
+  // explicit Cache-Control (thumbnails) keep theirs.
+  if (!headers.has('Cache-Control')) {
+    headers.set('Cache-Control', 'private, no-cache');
+  }
+  // Conditional GET/HEAD (no Range): a matching If-None-Match, or an
+  // If-Modified-Since at/after the upload time, answers 304 with no
+  // body and no R2 get(). Range requests skip this so resumable
+  // downloads and media seeking always receive their bytes.
+  if (!context.request.headers.get('Range')) {
+    const inm = context.request.headers.get('If-None-Match');
+    const ims = context.request.headers.get('If-Modified-Since');
+    const etagHit = inm && head.httpEtag && inm.split(',').some(
+      (part) => {
+        const c = part.trim().replace(/^W\//, '');
+        return c === '*' || c === head.httpEtag.replace(/^W\//, '');
+      });
+    const imsHit = !inm && ims && head.uploaded
+      && Date.parse(ims) >= Math.floor(head.uploaded.getTime() / 1000) * 1000;
+    if (etagHit || imsHit) {
+      return new Response(null, { status: 304, headers });
+    }
+  }
 
   const range = parseRange(context.request.headers.get('Range'), size);
   if (range && range.invalid) {

@@ -12,7 +12,7 @@
           <svg v-if="i === currentIndex && playing" class="ap-eq" viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="10" width="3.4" height="9" rx="1.7"/><rect x="10.3" y="5" width="3.4" height="14" rx="1.7"/><rect x="16.6" y="8" width="3.4" height="11" rx="1.7"/></svg>
           <svg v-else-if="i === currentIndex" viewBox="0 0 24 24" fill="currentColor"><rect x="6.5" y="5.5" width="3.6" height="13" rx="1.8"/><rect x="13.9" y="5.5" width="3.6" height="13" rx="1.8"/></svg>
         </span>
-        <span class="ap-list-name">{{ t.name }}</span>
+        <span class="ap-list-name" :title="t.name">{{ t.name }}</span>
       </div>
     </div>
     <div class="ap-bar">
@@ -27,7 +27,7 @@
         <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="16.5" y="5.6" width="2.9" height="12.8" rx="1.45"/><path d="M4.8 6.1v11.8c0 .9 1 1.5 1.8 1l7.8-5.9c.7-.5.7-1.5 0-2L6.6 5.1c-.8-.5-1.8.1-1.8 1z"/></svg>
       </button>
       <div class="ap-track" @click="showList = !showList" title="播放列表">
-        <span class="ap-name">{{ current ? current.name : '' }}</span>
+        <span class="ap-name" :title="current ? current.name : ''">{{ current ? current.name : '' }}</span>
         <span class="ap-count" v-if="queue.length > 1">{{ currentIndex + 1 }} / {{ queue.length }}</span>
       </div>
       <div v-if="skin === 'starship'" class="ap-vu" :class="{ on: playing }" aria-hidden="true"><i></i><i></i><i></i><i></i></div>

@@ -109,6 +109,12 @@ html[data-skin="starship"] .file-icon.tile-pdf {
 html[data-skin="starship"] .file-icon.tile-zip {
   background: linear-gradient(135deg, #fbbf24, #ec4899);
 }
+html[data-skin="starship"] .file-icon.tile-apk {
+  background: linear-gradient(135deg, #4ade80, #15803d);
+}
+html[data-skin="starship"] .file-icon.tile-code {
+  background: linear-gradient(135deg, #0ea5e9, #1d4ed8);
+}
 html[data-skin="starship"] .file-icon.tile-other {
   background: linear-gradient(135deg, #64748b, #334155);
 }
@@ -1718,4 +1724,154 @@ html[data-skin="starship"] .admin-list li.share-row {
   flex-wrap: nowrap;
   padding: 16px 18px;
   border-radius: 16px;
+}
+
+/* ---- 2026-12-22 前台 UX 批次 B ---- */
+html[data-skin="starship"] .chip {
+  min-height: 40px;
+  line-height: 1.35;
+  box-sizing: border-box;
+}
+html[data-skin="starship"] .chip.add,
+html[data-skin="starship"] .chip.manage {
+  min-width: 40px;
+  justify-content: center;
+}
+html[data-skin="starship"] .listhead button {
+  min-height: 40px;
+}
+html[data-skin="starship"] .iconbtn {
+  width: 40px;
+  height: 40px;
+}
+html[data-skin="starship"] .create-btn {
+  min-height: 40px;
+}
+html[data-skin="starship"] .crumbs {
+  flex-wrap: nowrap;
+  overflow: hidden;
+  min-width: 0;
+}
+html[data-skin="starship"] .search-clear {
+  color: #a5f3fc;
+}
+html[data-skin="starship"] .search-count {
+  color: #8b9bb8;
+}
+html[data-skin="starship"] .ctrl-search input[type="search"] {
+  min-height: 40px;
+}
+html[data-skin="starship"] .share-title-name {
+  color: #e6edf3;
+}
+html[data-skin="starship"] .share-title-meta,
+html[data-skin="starship"] .share-code-label {
+  color: #8b9bb8;
+}
+html[data-skin="starship"] .list-state {
+  color: #c9d1d9;
+}
+html[data-skin="starship"] .state-spinner {
+  border-color: rgba(0, 229, 255, 0.25);
+  border-top-color: #00e5ff;
+}
+html[data-skin="starship"] .empty-state-sub {
+  color: #8b9bb8;
+}
+html[data-skin="starship"] .list-error-bar {
+  background: rgba(251, 113, 133, 0.12);
+  border-color: rgba(251, 113, 133, 0.45);
+  color: #fecdd3;
+}
+html[data-skin="starship"] .list-error-bar button {
+  background: rgba(16, 10, 48, 0.7);
+  border-color: rgba(251, 113, 133, 0.55);
+  color: #fecdd3;
+}
+html[data-skin="starship"] .undo-bar {
+  color: #e8f6ff;
+  background: linear-gradient(135deg, rgba(16, 10, 48, 0.92), rgba(6, 18, 44, 0.88));
+  border-color: rgba(0, 229, 255, 0.45);
+  box-shadow: 0 0 28px rgba(0, 229, 255, 0.22), 0 14px 40px rgba(0, 0, 0, 0.55);
+}
+html[data-skin="starship"] .undo-btn {
+  background: linear-gradient(135deg, #00e5ff, #2563eb);
+  color: #04121f;
+}
+html[data-skin="starship"] .create-menu a.create-menu-link {
+  color: #e6edf3;
+}
+html[data-skin="starship"] .create-menu a.create-menu-link:hover {
+  background: rgba(0, 229, 255, 0.10);
+}
+html[data-skin="starship"] .share-expiry-select {
+  background: rgba(2, 1, 8, 0.55);
+  border-color: rgba(0, 229, 255, 0.35);
+  color: #e6edf3;
+}
+html[data-skin="starship"] .iconbtn:focus-visible,
+html[data-skin="starship"] .file-item:focus-visible,
+html[data-skin="starship"] .chip:focus-visible {
+  outline-color: #00e5ff;
+}
+
+/* ==== 批次 C 后台 UX（星际覆盖） ==== */
+html[data-skin="starship"] .admin-page input[type="checkbox"],
+html[data-skin="starship"] .admin-page input[type="radio"] { accent-color: #00e5ff; }
+html[data-skin="starship"] .admin-page button:focus-visible,
+html[data-skin="starship"] .admin-page a:focus-visible,
+html[data-skin="starship"] .admin-page input:focus-visible,
+html[data-skin="starship"] .admin-page select:focus-visible,
+html[data-skin="starship"] .admin-page summary:focus-visible { outline-color: #00e5ff; }
+html[data-skin="starship"] .admin-help > summary { color: #00e5ff; }
+html[data-skin="starship"] .admin-help > summary::before { border-color: #00e5ff; }
+html[data-skin="starship"] .admin-help p { color: #8b949e; }
+html[data-skin="starship"] .admin-help-box > summary { color: #e6edf3; }
+html[data-skin="starship"] .admin-loading { color: #8b9bb8; }
+html[data-skin="starship"] .admin-spinner {
+  border-color: rgba(0, 229, 255, 0.25); border-top-color: #00e5ff;
+}
+html[data-skin="starship"] .admin-file-search input,
+html[data-skin="starship"] .admin-rename-dialog input {
+  background-color: rgba(2, 1, 8, 0.55); color: #e6edf3;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+html[data-skin="starship"] .admin-page .admin-search-clear { color: #8b9bb8; background: transparent; }
+html[data-skin="starship"] .admin-file-count { color: #8b9bb8; }
+html[data-skin="starship"] .admin-page .admin-file-sort button {
+  background: rgba(255, 255, 255, 0.07); color: #c9d1d9;
+}
+html[data-skin="starship"] .admin-page .admin-file-sort button.on {
+  background: linear-gradient(135deg, #00e5ff, #a78bfa); color: #0b0630;
+}
+html[data-skin="starship"] .admin-confirm-body { color: #e6edf3; }
+html[data-skin="starship"] .admin-undo-bar {
+  color: #e8f6ff;
+  background: linear-gradient(135deg, rgba(16, 10, 48, 0.94), rgba(6, 18, 44, 0.92));
+  border: 1px solid rgba(0, 229, 255, 0.45);
+  box-shadow: 0 0 28px rgba(0, 229, 255, 0.22), 0 14px 40px rgba(0, 0, 0, 0.55);
+}
+html[data-skin="starship"] .admin-page .admin-undo-btn {
+  background: linear-gradient(135deg, #00e5ff, #2563eb); color: #04121f;
+}
+html[data-skin="starship"] .admin-ov-act-status.is-active { color: #3fb950; background: rgba(63, 185, 80, 0.14); }
+html[data-skin="starship"] .admin-ov-act-status.is-expired { color: #f0ab6d; background: rgba(240, 171, 109, 0.14); }
+html[data-skin="starship"] .admin-ov-act-status.is-disabled { color: #8b9bb8; background: rgba(255, 255, 255, 0.08); }
+html[data-skin="starship"] .admin-ov-act-status.is-locked { color: #f2cc60; background: rgba(242, 204, 96, 0.14); }
+html[data-skin="starship"] .admin-page select option { background: #0b0630; color: #e6edf3; }
+@media (max-width: 640px) {
+  html[data-skin="starship"] .stats-table tbody tr {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+  }
+  html[data-skin="starship"] .stats-table td { border-bottom-color: rgba(255, 255, 255, 0.08); }
+  html[data-skin="starship"] .stats-table td::before { color: #8b9bb8; }
+}
+@media (max-width: 600px) {
+  html[data-skin="starship"] .admin-nav-shell::before {
+    background: linear-gradient(to right, rgba(8, 8, 28, 0.95), rgba(8, 8, 28, 0));
+  }
+  html[data-skin="starship"] .admin-nav-shell::after {
+    background: linear-gradient(to left, rgba(8, 8, 28, 0.95), rgba(8, 8, 28, 0));
+  }
 }

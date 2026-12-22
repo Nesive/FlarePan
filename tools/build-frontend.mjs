@@ -18,6 +18,7 @@ import { fileURLToPath } from 'node:url';
 import {
   compileScript, compileStyle, compileTemplate, parse,
 } from '@vue/compiler-sfc';
+import { transform as esbuildTransform } from 'esbuild';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const ASSETS = join(ROOT, 'assets');
@@ -101,7 +102,16 @@ for (const file of files) {
     'export default __sfc__;',
     '',
   ].join('\n');
-  writeFileSync(join(OUT, `${name}.mjs`), out);
+  // Minify compiled output (2026-12-22 performance batch A):
+  // App.mjs alone drops ~275 KB -> ~135 KB raw, halving parse cost
+  // on warm cache too. __PAN_VERSION__ placeholders (e.g. Admin
+  // background URL) are stamped with the current version here so a
+  // version bump can never leave a stale ?v= behind.
+  const stamped = out.replaceAll('__PAN_VERSION__', version);
+  const { code: minified } = await esbuildTransform(stamped, {
+    loader: 'js', minify: true, target: 'es2022', charset: 'utf8',
+  });
+  writeFileSync(join(OUT, `${name}.mjs`), minified);
 
   for (const style of descriptor.styles) {
     const compiled = compileStyle({
@@ -113,12 +123,40 @@ for (const file of files) {
     (name === 'Admin' ? adminCss : frontCss).push(
       `/* ${file} */\n${compiled.code}`);
   }
-  console.log(`compiled ${file} -> ${OUT_NAME}/${name}.mjs (${out.length} B)`);
+  console.log(`compiled ${file} -> ${OUT_NAME}/${name}.mjs (${out.length} -> ${minified.length} B)`);
 }
 
-writeFileSync(join(OUT, 'front.css'), frontCss.join('\n'));
-writeFileSync(join(OUT, 'admin.css'), adminCss.join('\n'));
-console.log(`front.css ${frontCss.join('').length} B, admin.css ${adminCss.join('').length} B`);
+for (const [cssName, parts] of [['front.css', frontCss], ['admin.css', adminCss]]) {
+  const joined = parts.join('\n').replaceAll('__PAN_VERSION__', version);
+  const { code } = await esbuildTransform(joined, {
+    loader: 'css', minify: true, charset: 'utf8',
+  });
+  writeFileSync(join(OUT, cssName), code);
+  console.log(`${cssName} ${joined.length} -> ${code.length} B`);
+}
+
+// Stale-version guard: any ?v=20YYMMDD-NN in compiled output or the
+// HTML shells that is not the current version fails the build. This
+// is the check that would have caught the Admin background image
+// downloading twice under an old version URL (2026-12-22 audit).
+const stalePattern = /\?v=(20\d{6}-\d{2})/g;
+const guardFiles = [
+  ...readdirSync(OUT).map((f) => join(OUT, f)),
+  join(ROOT, 'index.html'), join(ROOT, 'admin.html'), join(ROOT, '404.html'),
+  // font.css carries the font-core ?v= stamp and is not compiled,
+  // so it needs the same guard (2026-12-22 batch D).
+  join(ASSETS, 'font.css'),
+];
+for (const file of guardFiles) {
+  const text = readFileSync(file, 'utf8');
+  for (const match of text.matchAll(stalePattern)) {
+    if (match[1] !== version) {
+      throw new Error(
+        `stale ?v=${match[1]} in ${file} (current version ${version})`);
+    }
+  }
+}
+console.log(`stale ?v= guard passed (version ${version})`);
 if (!existsSync(join(ASSETS, 'vendor/vue.runtime.esm-browser.prod.js'))) {
   throw new Error('vue runtime copy failed');
 }

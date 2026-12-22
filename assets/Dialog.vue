@@ -1,5 +1,5 @@
 <script setup>
-import { onBeforeUnmount, watch } from 'vue';
+import { nextTick, onBeforeUnmount, ref, watch } from 'vue';
 
 const props = defineProps({
   modelValue: Boolean,
@@ -7,16 +7,74 @@ const props = defineProps({
 });
 
 const emit = defineEmits(['update:modelValue']);
+const container = ref(null);
+let returnFocusTo = null;
 
-// Esc 关闭与点遮罩关闭一致；只在打开期间挂监听。
-function onKey(e) {
-  if (e.key === 'Escape') emit('update:modelValue', false);
+const FOCUSABLE = 'a[href], button:not([disabled]), '
+  + 'input:not([disabled]), select:not([disabled]), '
+  + 'textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+function focusables() {
+  if (!container.value) return [];
+  return [...container.value.querySelectorAll(FOCUSABLE)]
+    .filter((el) => el.offsetParent !== null
+      || el === document.activeElement);
 }
+
+// Esc 关闭；Tab 在弹窗内循环（焦点陷阱）；打开时记住触发元素、
+// 焦点进弹窗（优先 autofocus / 首个输入框 / 首个可聚焦元素），
+// 关闭后焦点归还触发元素。
+function onKey(e) {
+  if (e.key === 'Escape') {
+    emit('update:modelValue', false);
+    return;
+  }
+  if (e.key !== 'Tab') return;
+  const items = focusables();
+  if (!items.length) {
+    e.preventDefault();
+    return;
+  }
+  const first = items[0];
+  const last = items[items.length - 1];
+  if (e.shiftKey && document.activeElement === first) {
+    e.preventDefault();
+    last.focus();
+  } else if (!e.shiftKey && document.activeElement === last) {
+    e.preventDefault();
+    first.focus();
+  } else if (!container.value.contains(document.activeElement)) {
+    e.preventDefault();
+    first.focus();
+  }
+}
+
 watch(
   () => props.modelValue,
-  (open) => {
-    if (open) window.addEventListener('keydown', onKey);
-    else window.removeEventListener('keydown', onKey);
+  async (open) => {
+    if (open) {
+      returnFocusTo = document.activeElement;
+      window.addEventListener('keydown', onKey);
+      await nextTick();
+      if (!container.value) return;
+      const target = container.value.querySelector('[autofocus]')
+        || container.value.querySelector(
+          'input:not([type="hidden"]):not([disabled]), textarea, select')
+        || focusables()[0]
+        || container.value;
+      target.focus();
+      if (target.select && target.tagName === 'INPUT'
+          && target.type === 'text') {
+        try { target.select(); } catch (e) {}
+      }
+    } else {
+      window.removeEventListener('keydown', onKey);
+      if (returnFocusTo && returnFocusTo.isConnected
+          && returnFocusTo.focus) {
+        returnFocusTo.focus();
+      }
+      returnFocusTo = null;
+    }
   },
   { immediate: true }
 );
@@ -31,9 +89,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
       @click.self="emit('update:modelValue', false)"
     >
       <div
+        ref="container"
         class="dialog-container"
         role="dialog"
         aria-modal="true"
+        tabindex="-1"
         :aria-label="ariaLabel || undefined"
         @click.stop>
         <slot></slot>
@@ -75,6 +135,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
   max-height: calc(100dvh - 32px);
   overflow-y: auto;
   animation: dialog-spring 0.5s cubic-bezier(0.22, 1.45, 0.36, 1) both;
+}
+.dialog-container:focus {
+  outline: none;
 }
 
 @keyframes dialog-spring {

@@ -325,7 +325,7 @@ export default {
   border-radius: 12px;
   padding: 6px 12px;
   cursor: pointer;
-  color: rgb(57, 144, 155);
+  color: #256b73;
   text-decoration: none;
   font-size: 14px;
   white-space: nowrap;
@@ -409,12 +409,35 @@ export default {
   background: #fff;
 }
 .text-save {
-  border-color: rgb(57, 144, 155);
-  background: rgb(57, 144, 155);
+  border-color: #2c7d86;
+  background: #2c7d86;
   color: #fff;
 }
 .text-save:disabled {
   opacity: 0.6;
   cursor: default;
+}
+
+/* Markdown 列表恢复标记与缩进（全局 ul 重置会杀掉圆点）。 */
+.text-md ul {
+  list-style: disc;
+  padding-left: 1.6em;
+  margin: 8px 0;
+}
+.text-md ol {
+  list-style: decimal;
+  padding-left: 1.6em;
+  margin: 8px 0;
+}
+.text-md li {
+  margin: 4px 0;
+}
+.text-md li > ul, .text-md li > ol {
+  margin: 4px 0;
+}
+.text-btn {
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
 }
 </style>

@@ -1,6 +1,6 @@
 <template>
   <footer class="footer">
-    <div style="margin:10px 0;">© Contributors · Released under the MIT License.</div>
+    <div style="margin:10px 0;">© 贡献者 · 基于 MIT 许可证发布</div>
   </footer>
 </template>
 

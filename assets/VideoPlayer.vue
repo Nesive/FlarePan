@@ -236,6 +236,7 @@ export default {
 
 <style>
 .video-player {
+  color-scheme: dark;
   position: fixed;
   z-index: 95;
   display: flex;
@@ -321,6 +322,7 @@ export default {
 .video-btn {
   flex: none;
   padding: 4px 12px;
+  min-height: 40px;
   font-size: 13px;
   color: #fff;
   background: rgba(255, 255, 255, 0.14);
@@ -330,6 +332,7 @@ export default {
 }
 
 .video-player video {
+  color-scheme: dark;
   display: block;
   width: 100%;
   aspect-ratio: 16 / 9;

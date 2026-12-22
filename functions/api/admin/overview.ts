@@ -2,7 +2,8 @@
 // page — storage usage, shares, accounts, mount providers, recent shares.
 // GET /api/admin/overview ->
 //   { storage: { totalBytes, fileCount, totalMb, truncated },
-//     shares: { count, recent: [{ slug, prefix, createdAt, enabled }] },
+//     shares: { count, recent: [{ slug, prefix, createdAt, enabled,
+//       expiresAt, lockedUntil }] },
 //     accounts: { count, adminCount },
 //     mounts: { enabled: [{ id, name }] } }
 // Storage is computed by listing R2 objects (paginated, capped) and
@@ -102,14 +103,19 @@ export async function onRequestGet(context) {
     db.prepare(
       `SELECT key, value FROM settings WHERE key IN (${placeholders})`
     ).bind(...settingsKeys),
-    db.prepare('SELECT COUNT(*) AS n FROM shares'),
+    // 「分享中」只数启用且未过期的（expires_at NULL = 永久）。
+    db.prepare(
+      'SELECT COUNT(*) AS n FROM shares WHERE enabled = 1 '
+      + 'AND (expires_at IS NULL OR expires_at > ?)'
+    ).bind(Math.floor(Date.now() / 1000)),
     db.prepare(
       "SELECT COUNT(*) AS n, "
       + "SUM(CASE WHEN role = 'admin' THEN 1 ELSE 0 END) AS admins "
       + 'FROM accounts'
     ),
     db.prepare(
-      'SELECT slug, prefix, created_at AS createdAt, enabled '
+      'SELECT slug, prefix, created_at AS createdAt, enabled, '
+      + 'expires_at AS expiresAt, locked_until AS lockedUntil '
       + 'FROM shares ORDER BY created_at DESC LIMIT 3'
     ),
   ]).catch(() => null);
@@ -210,6 +216,8 @@ export async function onRequestGet(context) {
         prefix: r.prefix,
         createdAt: r.createdAt,
         enabled: r.enabled === 1,
+        expiresAt: r.expiresAt == null ? null : r.expiresAt,
+        lockedUntil: r.lockedUntil || 0,
       })),
     },
     accounts: {

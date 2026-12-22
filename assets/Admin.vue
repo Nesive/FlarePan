@@ -2,45 +2,45 @@
   <div class="admin-page">
     <!-- 登录页：整页表单，杜绝遮罩冒泡误关 -->
     <div v-if="view === 'login'" class="admin-login">
-      <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png" alt="" />FlarePan 管理后台</a></h1>
-      <p class="admin-sub">请登录后管理文件、受保护文件夹、分享、WebDAV、短链、账号与权限。</p>
-      <div class="admin-form">
-        <label>账号
-          <input v-model="loginUser" placeholder="账号" autocomplete="username" />
+      <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261222-01" alt="" />FlarePan 管理后台</a></h1>
+      <form class="admin-form" @submit.prevent="doLogin">
+        <label for="admin-login-user">账号
+          <input id="admin-login-user" ref="loginUserInput" v-model="loginUser" placeholder="账号" autocomplete="username" autofocus />
         </label>
-        <label>密码
+        <label for="admin-login-pass">密码
           <input
+            id="admin-login-pass"
             v-model="loginPass"
             type="password"
             placeholder="密码"
-            autocomplete="current-password"
-            @keyup.enter="doLogin" />
+            autocomplete="current-password" />
         </label>
-        <div v-if="loginError" class="admin-error">{{ loginError }}</div>
+        <div v-if="loginError" class="admin-error" role="alert">{{ loginError }}</div>
         <button
-          @click="doLogin"
+          type="submit"
           :disabled="loginBusy"
           class="admin-btn-primary">
-          {{ loginBusy ? "登录中..." : "登录" }}
+          {{ loginBusy ? "登录中…" : "登录" }}
         </button>
-      </div>
+      </form>
     </div>
 
     <!-- 控制台 -->
     <div v-else class="admin-console">
       <div class="admin-bar">
-        <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png" alt="" />FlarePan 管理后台</a></h1>
+        <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261222-01" alt="" />FlarePan 管理后台</a></h1>
         <span v-if="user" class="admin-who">当前账号：{{ user }}</span>
         <button @click="doLogout" class="admin-btn">退出</button>
       </div>
       <div class="admin-layout">
-        <nav class="admin-sidebar">
-          <button class="admin-nav-item" :class="{ on: tab === 'overview' }" @click="switchTab('overview')">
+        <div class="admin-nav-shell" :class="{ 'nav-at-start': navAtStart, 'nav-at-end': navAtEnd }">
+        <nav class="admin-sidebar" ref="adminNav" aria-label="后台导航" @scroll="onNavScroll">
+          <button class="admin-nav-item" data-tab="overview" :class="{ on: tab === 'overview' }" @click="switchTab('overview')">
             <span class="admin-nav-label">概览</span>
           </button>
           <div v-for="group in navGroups" :key="group.id" class="admin-nav-group">
             <div class="admin-nav-group-title">{{ group.label }}</div>
-            <button v-for="item in group.items" :key="item.id" class="admin-nav-item" :class="{ on: tab === item.id }" @click="switchTab(item.id)">
+            <button v-for="item in group.items" :key="item.id" class="admin-nav-item" :data-tab="item.id" :class="{ on: tab === item.id }" @click="switchTab(item.id)">
               <span class="admin-nav-label">{{ item.label }}</span>
               <span v-if="item.badge !== null && item.badge !== undefined" class="admin-nav-badge">{{ item.badge }}</span>
             </button>
@@ -50,6 +50,7 @@
             <span>{{ overviewStatusText }}</span>
           </div>
         </nav>
+        </div>
         <main class="admin-main">
           <div v-if="globalError" class="admin-error">{{ globalError }}</div>
 
@@ -95,14 +96,15 @@
                 </div>
               </div>
               <p class="admin-ov-sentence">{{ overviewSentence }}</p>
-              <h3 class="admin-ov-h3">最近动态</h3>
+              <h3 class="admin-ov-h3">最近分享</h3>
               <ul class="admin-ov-activity">
                 <li v-for="a in overview.shares.recent" :key="a.slug">
                   <span class="admin-ov-act-kind">分享</span>
                   <span class="admin-ov-act-main" :title="(a.prefix || '/') + (a.slug ? ' · ' + a.slug : '')">{{ a.prefix || '/' }}<span v-if="a.slug"> · {{ a.slug }}</span></span>
+                  <span :class="'admin-ov-act-status is-' + recentShareStatus(a)">{{ recentShareStatusText(a) }}</span>
                   <span class="admin-ov-act-time">{{ formatTime(a.createdAt) }}</span>
                 </li>
-                <li v-if="!overview.shares.recent || !overview.shares.recent.length" class="admin-ov-act-empty">暂无动态</li>
+                <li v-if="!overview.shares.recent || !overview.shares.recent.length" class="admin-ov-act-empty">暂无分享</li>
               </ul>
               <div class="admin-ov-actions">
                 <button class="admin-btn-primary" @click="switchTab('files')">上传文件</button>
@@ -116,14 +118,27 @@
           <section v-if="tab === 'files'">
         <h2>文件</h2>
         <div class="admin-row">
-          <span>当前目录：{{ cwd || "/" }}</span>
+          <span class="admin-cwd" :title="cwd || '/'">当前目录：{{ cwd || "/" }}</span>
         </div>
-        <div v-if="filesError" class="admin-error">{{ filesError }}</div>
+        <div class="admin-file-toolbar">
+          <label class="admin-file-search">
+            <span class="admin-sr-only">搜索当前文件夹</span>
+            <input v-model="fileSearch" type="search" placeholder="搜索当前文件夹" aria-label="搜索当前文件夹" />
+            <button v-if="fileSearch" type="button" class="admin-search-clear" aria-label="清除搜索" @click="fileSearch = ''">✕</button>
+          </label>
+          <span v-if="fileSearch.trim()" class="admin-file-count">找到 {{ visibleFolders.length + visibleFiles.length }} 个</span>
+          <div class="admin-file-sort" role="group" aria-label="排序方式">
+            <button type="button" :class="{ on: fileSortKey === 'name' }" @click="onFileSort('name')">名称{{ fileSortArrow('name') }}</button>
+            <button type="button" :class="{ on: fileSortKey === 'size' }" @click="onFileSort('size')">大小{{ fileSortArrow('size') }}</button>
+            <button type="button" :class="{ on: fileSortKey === 'date' }" @click="onFileSort('date')">修改时间{{ fileSortArrow('date') }}</button>
+          </div>
+        </div>
+        <div v-if="filesError" class="admin-error">{{ filesError }} <button @click="fetchFilesAdmin">重试</button></div>
         <!-- 加载态只在列表为空时占位；有旧列表时保留旧列表、顶部一条
              细加载条，切文件夹不再整列表闪白。 -->
-        <div v-if="filesLoading && !files.length && !folders.length">加载中...</div>
+        <div v-if="filesLoading && !files.length && !folders.length" class="admin-loading" role="status"><span class="admin-spinner" aria-hidden="true"></span>正在加载…</div>
         <div v-if="filesLoading && (files.length || folders.length)" class="list-loading-bar"></div>
-        <ul v-if="files.length || folders.length || !filesLoading" class="admin-list">
+        <ul v-if="visibleFiles.length || visibleFolders.length || cwd !== '' || !filesLoading" class="admin-list">
           <li
             v-if="cwd !== ''"
             class="admin-file-row admin-up-row"
@@ -133,10 +148,10 @@
               <span class="admin-file-name">返回上级目录</span>
             </div>
           </li>
-          <li v-for="f in folders" :key="f" class="admin-file-row">
+          <li v-for="f in visibleFolders" :key="f" class="admin-file-row">
             <div class="admin-file-icon"><FolderIcon /></div>
             <div class="admin-file-info">
-              <span class="admin-file-name admin-folder-name" @click="cwd = f; fetchFilesAdmin()">{{ folderDisplayName(f) }}</span>
+              <span class="admin-file-name admin-folder-name" :title="folderDisplayName(f)" @click="enterFolder(f)">{{ folderDisplayName(f) }}</span>
               <span class="admin-file-meta">文件夹</span>
             </div>
             <div class="admin-file-actions">
@@ -147,7 +162,7 @@
                 class="admin-danger">删除</button>
             </div>
           </li>
-          <li v-for="file in files" :key="file.key" class="admin-file-row">
+          <li v-for="file in visibleFiles" :key="file.key" class="admin-file-row">
             <div class="admin-file-icon">
               <MimeIcon :content-type="file.httpMetadata ? file.httpMetadata.contentType : ''"
                 :thumbnail="file.customMetadata && file.customMetadata.thumbnail
@@ -156,7 +171,7 @@
             </div>
             <div class="admin-file-info">
               <span
-                class="admin-file-name">{{ file.key.split("/").pop() }}</span>
+                class="admin-file-name" :title="file.key.split('/').pop()">{{ file.key.split("/").pop() }}</span>
               <span class="admin-file-meta">{{ formatDate(file.uploaded) }} · {{ formatSize(file.size) }}</span>
             </div>
             <div class="admin-file-actions">
@@ -170,7 +185,8 @@
             </div>
           </li>
         </ul>
-        <div v-if="!filesLoading && !files.length && !folders.length && !filesError" class="admin-empty">没有文件</div>
+        <div v-if="!filesLoading && fileSearch.trim() && !visibleFiles.length && !visibleFolders.length && !filesError" class="admin-empty">没有找到匹配的文件<br /><span>只搜索当前文件夹。</span><br /><button @click="fileSearch = ''">清除搜索</button></div>
+        <div v-else-if="!filesLoading && !files.length && !folders.length && !filesError" class="admin-empty">没有文件</div>
         <div class="admin-box">
           <h3>上传到当前目录</h3>
           <input
@@ -203,6 +219,10 @@
                 <span v-if="row.note" class="admin-upload-note">{{ row.note }}</span>
                 <span class="admin-upload-actions">
                   <button
+                    v-if="row.status === 'done'"
+                    @click="retryRow(row)"
+                    :disabled="uploading">重新上传</button>
+                  <button
                     v-if="row.status === 'failed' || row.status === 'cleaned'"
                     @click="retryRow(row)"
                     :disabled="uploading">重试</button>
@@ -211,7 +231,7 @@
                     @click="cleanAndRetryRow(row)"
                     :disabled="uploading">清理并重试</button>
                   <button
-                    v-if="row.status === 'queued' || row.status === 'failed' || row.status === 'cleaned'"
+                    v-if="row.status !== 'uploading'"
                     @click="removeRow(row)"
                     :disabled="uploading">移除</button>
                 </span>
@@ -233,7 +253,8 @@
         </div>
         <div class="admin-box">
           <h3>新建文件夹</h3>
-          <input v-model="newFolderName" placeholder="文件夹名称" />
+          <label class="admin-sr-only" for="admin-new-folder">文件夹名称</label>
+          <input id="admin-new-folder" v-model="newFolderName" placeholder="文件夹名称" @keyup.enter="mkdirItem" />
           <button @click="mkdirItem">新建</button>
         </div>
       </section>
@@ -241,7 +262,7 @@
       <!-- 受保护文件夹页：勾选即自动保存，无两步歧义；增加保护走文件夹选择器，不手输前缀 -->
       <section v-if="tab === 'protection'">
         <h2>受保护文件夹</h2>
-        <p class="admin-desc">未登录访客看不到这些文件夹，也打不开里面的文件。勾选或取消勾选会立即保存，立即生效。点 ▸ 可展开子文件夹，任意深度都能勾选；勾选父级后其下内容在读取时一并被挡，子级不会被自动勾选。</p>
+        <details class="admin-help"><summary>说明</summary><p>未登录访客看不到这些文件夹，也打不开里面的文件。勾选或取消勾选会立即保存，立即生效。点 ▸ 可展开子文件夹，任意深度都能勾选；勾选父级后其下内容在读取时一并被挡，子级不会被自动勾选。</p></details>
         <div v-if="protCorrupted" class="admin-warn">配置损坏：下方列表以服务端为准。如列表无误，点“用当前列表覆盖修复”即可覆盖损坏的配置；平时勾选或取消勾选一项也会自动覆盖。</div>
         <div v-if="protCorrupted" class="admin-row">
           <button
@@ -252,7 +273,7 @@
         <div v-if="protError" class="admin-error">{{ protError }}</div>
         <div v-if="protOk" class="admin-ok">{{ protOk }}</div>
         <div v-if="protBusy" class="admin-busy">保存中…</div>
-        <div v-if="protFoldersLoading">正在加载文件夹…</div>
+        <div v-if="protFoldersLoading" class="admin-loading" role="status"><span class="admin-spinner" aria-hidden="true"></span>正在加载…</div>
         <div v-else>
           <ul class="admin-list">
             <li v-for="row in protTreeRows" :key="row.key">
@@ -272,7 +293,7 @@
                       :disabled="protBusy"
                       @change="toggleProtection(row.prefix, $event.target.checked)" />
                     <span class="admin-tree-icon"><FolderIcon /></span>
-                    <span class="admin-name">{{ folderDisplayName(row.prefix) }}</span>
+                    <span class="admin-name" :title="folderDisplayName(row.prefix)">{{ folderDisplayName(row.prefix) }}</span>
                     <span
                       v-if="isProtected(row.prefix)"
                       class="admin-prot-tag">受保护</span>
@@ -284,7 +305,7 @@
                       @click="shareFolder(row.prefix)">分享</button>
                   </label>
                 </div>
-                <div v-if="protTreeLoading[row.prefix]" class="admin-tree-status" :style="{ paddingLeft: (row.depth * 16 + 32) + 'px' }">加载中…</div>
+                <div v-if="protTreeLoading[row.prefix]" class="admin-tree-status" :style="{ paddingLeft: (row.depth * 16 + 32) + 'px' }">正在加载…</div>
                 <div v-if="protTreeFailed.includes(row.prefix)" class="admin-tree-status" :style="{ paddingLeft: (row.depth * 16 + 32) + 'px' }">加载失败，点击 ▸ 重试</div>
               </template>
               <div v-else class="admin-tree-empty" :style="{ paddingLeft: (row.depth * 16 + 32) + 'px' }">空文件夹</div>
@@ -308,7 +329,7 @@
                     :checked="true"
                     :disabled="protBusy"
                     @change="toggleProtection(p, $event.target.checked)" />
-                  <span class="admin-name">🔒 {{ p }}</span>
+                  <span class="admin-name" :title="p">🔒 {{ p }}</span>
                 </label>
                 <button @click="shareFolder(p)">分享</button>
               </li>
@@ -316,7 +337,7 @@
           </div>
           <div class="admin-box">
             <h3>增加保护</h3>
-            <p class="admin-desc">从文件夹树里选一个文件夹，再点增加。要保护新文件夹时，先在文件页建好文件夹，再回来从树里选。</p>
+            <p class="admin-desc">新文件夹先在文件页建好，再回来从树里选。</p>
             <div class="admin-row">
               <span>已选文件夹：{{ protPick || "未选择" }}</span>
               <button @click="openPicker('protection')">选择文件夹</button>
@@ -332,7 +353,7 @@
       <!-- 分享页 -->
       <section v-if="tab === 'shares'">
         <h2>分享</h2>
-        <p class="admin-desc">给受保护文件夹生成分享链接与提取码，访客不用登录，输对码就能浏览和下载该文件夹。提取码只在创建或重新生成时显示一次，之后任何地方都拿不回原文，丢了只能重新生成。带码链接与带码短链也只在生成时显示一次；之后如需新的带码形态，请在列表里重新生成提取码（旧码立即失效）。</p>
+        <details class="admin-help"><summary>说明</summary><p>给受保护文件夹生成分享链接与提取码，访客不用登录，输对码就能浏览和下载该文件夹。提取码只在创建或重新生成时显示一次，之后任何地方都拿不回原文，丢了只能重新生成。带码链接与带码短链也只在生成时显示一次；之后如需新的带码形态，请在列表里重新生成提取码（旧码立即失效）。</p></details>
         <div v-if="shareError" class="admin-error">{{ shareError }}</div>
         <div v-if="shareOk" class="admin-ok">{{ shareOk }}</div>
         <div v-if="shareWarn" class="admin-warn">{{ shareWarn }}</div>
@@ -341,10 +362,14 @@
           <div class="admin-row">
             <span>文件夹：{{ shareForm.prefix || "未选择" }}</span>
             <button @click="openPicker('share')">选择文件夹</button>
+            <label class="admin-sr-only" for="admin-share-code">提取码</label>
             <input
+              id="admin-share-code"
               v-model="shareForm.code"
+              autocomplete="off"
               placeholder="提取码（留空自动生成，4-8 位字母数字）" />
-            <select v-model="shareForm.expiresIn">
+            <label class="admin-sr-only" for="admin-share-expires">有效期</label>
+            <select id="admin-share-expires" v-model="shareForm.expiresIn" aria-label="有效期">
               <option value="30d">30 天</option>
               <option value="7d">7 天</option>
               <option value="permanent">永久</option>
@@ -357,15 +382,17 @@
         </div>
         <div v-if="shareResult" class="admin-box">
           <h3>分享已生成（提取码只显示这一次）</h3>
-          <div>链接：<code>{{ shareResultLink }}</code></div>
-          <div>提取码：<code>{{ shareResult.code }}</code></div>
+          <div v-if="shareResultLink">链接：<code>{{ shareResultLink }}</code></div>
+          <div v-else class="admin-error">分享链接返回异常，请在下方列表中查看该分享。</div>
+          <div v-if="shareResult.code">提取码：<code>{{ shareResult.code }}</code></div>
           <div class="admin-row">
             <button
               @click="copyShareResult"
+              :disabled="!shareResultLink || !shareResult.code"
               class="admin-btn-primary">复制链接与提取码</button>
-            <button @click="copyShareCodeLink">复制带提取码的链接</button>
-            <button @click="copyShareCodeShortLink">复制带提取码的短链</button>
-            <button v-if="shortenEnabled" @click="copyShareShortLink(shareResult)">复制短链</button>
+            <button @click="copyShareCodeLink" :disabled="!shareResultLink || !shareResult.code">复制带提取码的链接</button>
+            <button @click="copyShareCodeShortLink" :disabled="!shareResultLink || !shareResult.code">复制带提取码的短链</button>
+            <button v-if="shortenEnabled && shareResult.slug" @click="copyShareShortLink(shareResult)">复制短链</button>
           </div>
         </div>
         <div v-if="shares.length" class="share-filter" role="toolbar" aria-label="分享筛选">
@@ -431,7 +458,7 @@
               </div>
               <div v-if="shortenEnabled" class="share-detail-section">
                 <h4>短链<span v-if="typeof s.shortlinkCount === 'number'">（{{ s.shortlinkCount }} 条）</span></h4>
-                <div v-if="shareShortlinksLoading[s.slug]">加载中…</div>
+                <div v-if="shareShortlinksLoading[s.slug]" class="admin-loading" role="status"><span class="admin-spinner" aria-hidden="true"></span>正在加载…</div>
                 <div v-else-if="shareShortlinksError[s.slug]" class="admin-error">{{ shareShortlinksError[s.slug] }}</div>
                 <ul v-else-if="shareShortlinksRows(s).length" class="admin-list">
                   <li v-for="r in shareShortlinksRows(s)" :key="r.shortCode" class="share-shortlink-row">
@@ -456,14 +483,22 @@
       <!-- 统计排行页 -->
       <section v-if="tab === 'stats'">
         <h2>统计排行</h2>
-        <p class="admin-desc">服务端聚合统计：创建分享与打开分享页记在被分享的文件夹上，实际下载记在文件上（经分享下载的也同时记到该文件夹，转化率才有意义）。预览与流式播放不算下载，同一访客 10 分钟内重复下载同一文件只计一次。统计只存索引码、日期与次数，不存提取码、链接、IP 与文件名；文件名在这里按索引码反查显示。</p>
+        <details class="admin-help"><summary>统计口径</summary><p>创建分享与打开分享页记在被分享的文件夹上，实际下载记在文件上（经分享下载的也同时记到该文件夹）。预览与流式播放不算下载，同一访客 10 分钟内重复下载同一文件只计一次。统计只存索引码、日期与次数，不存提取码、链接、IP 与文件名；文件名在这里按索引码反查显示。</p></details>
         <div class="admin-row stats-range" role="group" aria-label="统计范围">
           <button v-for="r in statsRanges" :key="r.id" class="stats-range-btn"
             :class="{ on: statsRange === r.id }" @click="setStatsRange(r.id)">{{ r.label }}</button>
+          <label class="stats-sort-select"><span>排序</span>
+            <select v-model="statsSort" aria-label="排序方式" @change="loadStats">
+              <option value="downloads">下载次数</option>
+              <option value="shares">分享次数</option>
+              <option value="opens">打开次数</option>
+              <option value="conversion">转化率</option>
+            </select>
+          </label>
           <button class="stats-refresh" :disabled="statsLoading" @click="loadStats">{{ statsLoading ? '刷新中…' : '刷新' }}</button>
         </div>
         <div v-if="statsError" class="admin-error">{{ statsError }} <button @click="loadStats">重试</button></div>
-        <div v-else-if="statsLoading && !stats">正在加载…</div>
+        <div v-else-if="statsLoading && !stats" class="admin-loading" role="status"><span class="admin-spinner" aria-hidden="true"></span>正在加载…</div>
         <div v-else-if="stats">
           <div class="admin-ov-grid stats-totals">
             <div class="admin-ov-card">
@@ -498,17 +533,17 @@
               </thead>
               <tbody>
                 <tr v-for="(r, i) in stats.rows" :key="r.code">
-                  <td class="stats-rank"><span class="stats-rank-badge" :class="'stats-rank-' + (i + 1)">{{ i + 1 }}</span></td>
-                  <td class="stats-name">
+                  <td class="stats-rank" data-label="排名"><span class="stats-rank-badge" :class="'stats-rank-' + (i + 1)">{{ i + 1 }}</span></td>
+                  <td class="stats-name" data-label="文件 / 文件夹">
                     <span class="stats-kind">{{ r.kind === 'folder' ? '文件夹' : '文件' }}</span>
                     <span class="stats-file-name" :title="r.key || ''">{{ r.name || '（已删除）' }}</span>
-                    <span v-if="r.key && r.key !== r.name" class="stats-path">{{ r.key }}</span>
+                    <span v-if="r.key && r.key !== r.name" class="stats-path" :title="r.key">{{ r.key }}</span>
                   </td>
-                  <td><code>{{ r.code }}</code></td>
-                  <td class="stats-num">{{ r.shares }}</td>
-                  <td class="stats-num">{{ r.opens }}</td>
-                  <td class="stats-num stats-downloads">{{ r.downloads }}</td>
-                  <td class="stats-num">
+                  <td data-label="索引码"><code>{{ r.code }}</code></td>
+                  <td class="stats-num" data-label="分享次数">{{ r.shares }}</td>
+                  <td class="stats-num" data-label="打开次数">{{ r.opens }}</td>
+                  <td class="stats-num stats-downloads" data-label="下载次数">{{ r.downloads }}</td>
+                  <td class="stats-num" data-label="转化率">
                     <span v-if="r.conversion === null" class="stats-none">—</span>
                     <span v-else class="stats-conv"><span class="stats-conv-bar"><span class="stats-conv-fill" :style="{ width: Math.min(100, r.conversion * 100) + '%' }"></span></span>{{ Math.round(r.conversion * 100) }}%</span>
                   </td>
@@ -543,8 +578,8 @@
           </div>
           <div v-if="davCopyOk" class="admin-ok">{{ davCopyOk }}</div>
         </div>
-        <div class="admin-box">
-          <h3>接入指引</h3>
+        <details class="admin-box admin-help-box">
+          <summary>接入指引</summary>
           <p>Finder：前往 → 连接服务器，输入上方 WebDAV 地址，按提示输入账号密码。</p>
           <p>Windows：文件资源管理器 → 映射网络驱动器，文件夹填上方 WebDAV 地址，勾选“使用其他凭据连接”。</p>
           <p>rclone 配置示例（请把占位符换成你自己的账号）：</p>
@@ -555,14 +590,14 @@ vendor = other
 user = &lt;你的账号&gt;
 pass = &lt;你的密码&gt;</pre>
           <p>每账号的 DAV 开关在“账号”页里单独设置。</p>
-        </div>
+        </details>
         </div>
       </section>
 
       <!-- 短链页 -->
       <section v-if="tab === 'shorten'">
         <h2>短链</h2>
-        <p class="admin-desc">复制短链用的短链服务配置。保存后立即生效，不用重部署；Token 只在服务端用，保存后不会再显示。Token 以 Sink 的密钥为准，保存时会自动去掉首尾空白。后台没配齐时沿用部署环境变量。</p>
+        <details class="admin-help"><summary>说明</summary><p>复制短链用的短链服务配置。保存后立即生效，不用重部署；Token 只在服务端用，保存后不会再显示。Token 以 Sink 的密钥为准，保存时会自动去掉首尾空白。后台没配齐时沿用部署环境变量。</p></details>
         <div class="admin-row">
           <label class="switch-row">
             <span class="switch-label">启用短链功能</span>
@@ -584,16 +619,20 @@ pass = &lt;你的密码&gt;</pre>
           <span>当前生效来源：{{ shortenSourceText }}</span>
         </div>
         <div class="admin-row">
-          <span>服务地址</span>
+          <label for="admin-shorten-url">服务地址</label>
           <input
+            id="admin-shorten-url"
             v-model="shortenBaseUrl"
+            autocomplete="url"
             placeholder="https://your-shortlink-service.example" />
         </div>
         <div class="admin-row">
-          <span>Token</span>
+          <label for="admin-shorten-token">Token</label>
           <input
+            id="admin-shorten-token"
             v-model="shortenToken"
             type="password"
+            autocomplete="off"
             :placeholder="shortenHasToken ? '已配置，留空不改' : '未配置，必填'" />
         </div>
         <div class="admin-row">
@@ -605,38 +644,48 @@ pass = &lt;你的密码&gt;</pre>
       <!-- 账号页 -->
       <section v-if="tab === 'accounts'">
         <h2>账号</h2>
-        <p>这里只显示账号名、角色与开关，绝不显示口令或哈希值。</p>
         <div v-if="acctError" class="admin-error">{{ acctError }}</div>
         <div v-if="acctOk" class="admin-ok">{{ acctOk }}</div>
         <div class="admin-box">
           <h3>修改我的密码</h3>
-          <p>当前登录：{{ user || "—" }}。已在账号库里的账号直接改库；部署口令账号首次设置时，会在库里为该账号建 admin 行，此后登录口令以库里为准、原部署口令对该账号不再生效。当前登录会话不受影响。</p>
+          <p class="admin-desc">当前登录：{{ user || "—" }}</p>
+          <details class="admin-help"><summary>说明</summary><p>已在账号库里的账号直接改库；部署口令账号首次设置时，会在库里为该账号建管理员行，此后登录口令以库里为准、原部署口令对该账号不再生效。当前登录会话不受影响。</p></details>
           <div class="admin-row">
+            <label class="admin-sr-only" for="admin-my-new-pass">新密码</label>
             <input
+              id="admin-my-new-pass"
               v-model="myNewPass"
               type="password"
+              autocomplete="new-password"
               placeholder="新密码" />
+            <label class="admin-sr-only" for="admin-my-new-pass2">确认新密码</label>
             <input
+              id="admin-my-new-pass2"
               v-model="myNewPass2"
               type="password"
+              autocomplete="new-password"
               placeholder="确认新密码" />
             <button @click="changeMyPassword" class="admin-btn-primary">保存新密码</button>
           </div>
         </div>
         <ul class="admin-list">
           <li v-for="u in users" :key="u.user" class="admin-user-row">
-            <strong>{{ u.user }}</strong>
+            <strong :title="u.user">{{ u.user }}</strong>
             <label>角色
-              <select v-model="u.role">
-                <option value="admin">admin</option>
-                <option value="user">user</option>
+              <select v-model="u.role" :aria-label="'角色：' + u.user">
+                <option value="admin">管理员</option>
+                <option value="user">普通账号</option>
               </select>
             </label>
-            <label><input type="checkbox" v-model="u.enabled" /> 启用</label>
-            <label><input type="checkbox" v-model="u.davEnabled" /> DAV</label>
+            <label class="admin-check-inline"><input type="checkbox" v-model="u.enabled" :aria-label="'启用：' + u.user" /> 启用</label>
+            <label class="admin-check-inline"><input type="checkbox" v-model="u.davEnabled" :aria-label="'WebDAV：' + u.user" /> WebDAV</label>
+            <label class="admin-sr-only" :for="'admin-pass-' + u.user">新密码（留空不改）</label>
             <input
+              :id="'admin-pass-' + u.user"
               v-model="u._newPass"
               type="password"
+              autocomplete="new-password"
+              :aria-label="'新密码（留空不改）：' + u.user"
               placeholder="新密码（留空不改）" />
             <button @click="saveUser(u)">保存</button>
             <button @click="deleteUser(u.user)" class="admin-danger">删除</button>
@@ -645,16 +694,21 @@ pass = &lt;你的密码&gt;</pre>
         <div class="admin-box">
           <h3>新建账号</h3>
           <div class="admin-row">
-            <input v-model="newAcct.user" placeholder="账号" />
+            <label class="admin-sr-only" for="admin-new-acct-user">账号</label>
+            <input id="admin-new-acct-user" v-model="newAcct.user" autocomplete="off" placeholder="账号" />
+            <label class="admin-sr-only" for="admin-new-acct-pass">密码</label>
             <input
+              id="admin-new-acct-pass"
               v-model="newAcct.password"
               type="password"
+              autocomplete="new-password"
               placeholder="密码" />
-            <select v-model="newAcct.role">
-              <option value="user">user</option>
-              <option value="admin">admin</option>
+            <label class="admin-sr-only" for="admin-new-acct-role">角色</label>
+            <select id="admin-new-acct-role" v-model="newAcct.role" aria-label="角色">
+              <option value="user">普通账号</option>
+              <option value="admin">管理员</option>
             </select>
-            <label><input type="checkbox" v-model="newAcct.davEnabled" /> DAV</label>
+            <label class="admin-check-inline"><input type="checkbox" v-model="newAcct.davEnabled" aria-label="WebDAV" /> WebDAV</label>
             <button @click="createUser" class="admin-btn-primary">新建</button>
           </div>
         </div>
@@ -668,7 +722,7 @@ pass = &lt;你的密码&gt;</pre>
         <div v-if="permOk" class="admin-ok">{{ permOk }}</div>
         <ul class="admin-list">
           <li v-for="r in rules" :key="r.user + '|' + r.prefix">
-            <span>{{ r.user }} — {{ r.prefix }} — {{ r.access }}</span>
+            <span :title="r.user + ' — ' + r.prefix">{{ r.user }} — {{ r.prefix }} — {{ accessText(r.access) }}</span>
             <button @click="deleteRule(r)" class="admin-danger">删除</button>
           </li>
         </ul>
@@ -676,7 +730,8 @@ pass = &lt;你的密码&gt;</pre>
         <div class="admin-box">
           <h3>新增规则</h3>
           <div class="admin-row">
-            <select v-model="newRule.user">
+            <label class="admin-sr-only" for="admin-rule-user">账号</label>
+            <select id="admin-rule-user" v-model="newRule.user" aria-label="账号">
               <option disabled value="">请选择账号</option>
               <option
                 v-for="u in permUserOptions"
@@ -685,10 +740,11 @@ pass = &lt;你的密码&gt;</pre>
             </select>
             <span>文件夹：{{ newRule.prefix || "未选择" }}</span>
             <button @click="openPicker('rule')">选择文件夹</button>
-            <select v-model="newRule.access">
-              <option value="read">read</option>
-              <option value="write">write</option>
-              <option value="none">none</option>
+            <label class="admin-sr-only" for="admin-rule-access">权限</label>
+            <select id="admin-rule-access" v-model="newRule.access" aria-label="权限">
+              <option value="read">只读</option>
+              <option value="write">可写</option>
+              <option value="none">无权限</option>
             </select>
             <button @click="createRule" class="admin-btn-primary">新增</button>
           </div>
@@ -697,7 +753,7 @@ pass = &lt;你的密码&gt;</pre>
 
       <section v-if="tab === 'skin'">
         <h2>主题皮肤</h2>
-        <p class="admin-desc">皮肤是全站设置，点一下立即换装，其他已打开的页面也会同步换装。默认皮肤为原始主题。</p>
+        <p class="admin-desc">全站设置，点一下立即换装。</p>
         <div v-if="skinError" class="admin-error">{{ skinError }}</div>
         <div v-if="skinOk" class="admin-ok">{{ skinOk }}</div>
         <div class="admin-skin-cards">
@@ -718,38 +774,38 @@ pass = &lt;你的密码&gt;</pre>
 
       <section v-if="tab === 'limits'">
         <h2>上传限制</h2>
-        <p class="admin-desc">防恶意上传的额度：单文件上限、每身份每日量、存储总量、过期时间。总量填 0 表示不限量，过期填 0 表示永不过期；其余两项必须大于 0。过期文件在每次上传时顺带清理（每次最多 50 条），总量上限是硬兜底，即使清理延迟也不会冲爆额度。</p>
+        <details class="admin-help"><summary>说明</summary><p>防恶意上传的额度：单文件上限、每身份每日量、存储总量、过期时间。总量填 0 表示不限量，过期填 0 表示永不过期；其余两项必须大于 0。过期文件在每次上传时顺带清理（每次最多 50 条），总量上限是硬兜底，即使清理延迟也不会冲爆额度。</p></details>
         <div v-if="limitError" class="admin-error">{{ limitError }}</div>
         <div v-if="limitOk" class="admin-ok">{{ limitOk }}</div>
         <div class="admin-limit-grid">
           <div class="admin-limit-card">
-            <div class="admin-limit-label">单文件上限</div>
+            <label class="admin-limit-label" for="admin-limit-max">单文件上限</label>
             <div class="admin-limit-field">
-              <input v-model.number="limitMaxFile" type="number" min="1" />
+              <input id="admin-limit-max" v-model.number="limitMaxFile" aria-label="单文件上限" type="number" min="1" />
               <span class="admin-limit-unit">MB</span>
             </div>
             <div class="admin-limit-hint">必须大于 0</div>
           </div>
           <div class="admin-limit-card">
-            <div class="admin-limit-label">每身份每日量</div>
+            <label class="admin-limit-label" for="admin-limit-daily">每身份每日量</label>
             <div class="admin-limit-field">
-              <input v-model.number="limitDaily" type="number" min="1" />
+              <input id="admin-limit-daily" v-model.number="limitDaily" aria-label="每身份每日量" type="number" min="1" />
               <span class="admin-limit-unit">MB</span>
             </div>
             <div class="admin-limit-hint">必须大于 0</div>
           </div>
           <div class="admin-limit-card">
-            <div class="admin-limit-label">存储总量</div>
+            <label class="admin-limit-label" for="admin-limit-total">存储总量</label>
             <div class="admin-limit-field">
-              <input v-model.number="limitTotal" type="number" min="0" />
+              <input id="admin-limit-total" v-model.number="limitTotal" aria-label="存储总量" type="number" min="0" />
               <span class="admin-limit-unit">MB</span>
             </div>
             <div class="admin-limit-hint">0 = 不限量</div>
           </div>
           <div class="admin-limit-card">
-            <div class="admin-limit-label">过期时间</div>
+            <label class="admin-limit-label" for="admin-limit-expiry">过期时间</label>
             <div class="admin-limit-field">
-              <input v-model.number="limitExpiry" type="number" min="0" />
+              <input id="admin-limit-expiry" v-model.number="limitExpiry" aria-label="过期时间" type="number" min="0" />
               <span class="admin-limit-unit">小时</span>
             </div>
             <div class="admin-limit-hint">0 = 永不过期</div>
@@ -763,29 +819,28 @@ pass = &lt;你的密码&gt;</pre>
           <!-- 挂载页 -->
           <section v-if="tab === 'mounts'">
             <h2>挂载</h2>
-            <p class="admin-desc">第三方网盘挂载的 OAuth 配置存在这里。配好后，前台「添加挂载」里才会出现对应的入口；停用后入口消失，已绑的挂载不受影响。Client Secret 只保存在服务端，保存时留空表示不改。</p>
+            <details class="admin-help"><summary>说明</summary><p>第三方网盘挂载的 OAuth 配置存在这里。配好后，前台「添加挂载」里才会出现对应的入口；停用后入口消失，已绑的挂载不受影响。Client Secret 只保存在服务端，保存时留空表示不改。</p></details>
             <div v-if="mountError" class="admin-error">{{ mountError }}</div>
             <div v-if="mountOk" class="admin-ok">{{ mountOk }}</div>
             <div class="admin-box">
               <h3>Google Drive</h3>
-              <p class="admin-desc">用 Google OAuth2 连接，只读。重定向 URI 须与 Google Cloud Console 里填的一致（本站同源，含尾部斜杠）。</p>
+              <details class="admin-help"><summary>说明</summary><p>用 Google OAuth2 连接，只读。重定向 URI 须与 Google Cloud Console 里填的一致（本站同源，含尾部斜杠）。</p></details>
               <div class="admin-row">
-                <span class="admin-field-label">启用</span>
-                <input type="checkbox" v-model="mountGoogle.enabled" />
+                <label class="admin-check-inline" for="admin-mount-google-enabled"><input id="admin-mount-google-enabled" type="checkbox" v-model="mountGoogle.enabled" /> 启用</label>
                 <span class="admin-desc">关掉后前台不再显示 Google Drive 入口</span>
               </div>
               <div class="admin-row">
-                <span class="admin-field-label">Client ID</span>
-                <input v-model="mountGoogle.clientId" placeholder="xxx.apps.googleusercontent.com" />
+                <label class="admin-field-label" for="admin-mount-client-id">Client ID</label>
+                <input id="admin-mount-client-id" v-model="mountGoogle.clientId" autocomplete="off" placeholder="xxx.apps.googleusercontent.com" />
               </div>
               <div class="admin-row">
-                <span class="admin-field-label">Client Secret</span>
-                <input v-model="mountGoogle.clientSecret" type="password" placeholder="留空表示不改" />
+                <label class="admin-field-label" for="admin-mount-client-secret">Client Secret</label>
+                <input id="admin-mount-client-secret" v-model="mountGoogle.clientSecret" type="password" autocomplete="off" placeholder="留空表示不改" />
                 <span v-if="mountGoogle.hasSecret" class="admin-desc">已配置</span>
               </div>
               <div class="admin-row">
-                <span class="admin-field-label">重定向 URI</span>
-                <input v-model="mountGoogle.redirectUri" placeholder="https://pan.nesive.com/" />
+                <label class="admin-field-label" for="admin-mount-redirect">重定向 URI</label>
+                <input id="admin-mount-redirect" v-model="mountGoogle.redirectUri" autocomplete="url" placeholder="https://pan.nesive.com/" />
               </div>
               <div class="admin-row">
                 <span class="admin-field-label">作用域</span>
@@ -797,11 +852,11 @@ pass = &lt;你的密码&gt;</pre>
             </div>
             <div class="admin-box">
               <h3>OneDrive <span class="admin-coming">即将推出</span></h3>
-              <p class="admin-desc">OneDrive 挂载正在开发中，配置入口稍后开放。</p>
+              
             </div>
             <div class="admin-box">
               <h3>Dropbox <span class="admin-coming">即将推出</span></h3>
-              <p class="admin-desc">Dropbox 挂载正在开发中，配置入口稍后开放。</p>
+              
             </div>
           </section>
         </main>
@@ -820,12 +875,12 @@ pass = &lt;你的密码&gt;</pre>
       v-if="pickerOpen"
       class="admin-picker-backdrop"
       @click.self="closePicker">
-      <div class="admin-picker">
+      <div class="admin-picker" role="dialog" aria-modal="true" aria-label="选择文件夹">
         <h3>选择文件夹</h3>
         <p
           v-if="pickerTarget === 'move'"
           class="admin-desc">选择移动目标文件夹，或选根目录。</p>
-        <div v-if="pickerRootLoading">正在加载文件夹…</div>
+        <div v-if="pickerRootLoading" class="admin-loading" role="status"><span class="admin-spinner" aria-hidden="true"></span>正在加载…</div>
         <div v-else-if="pickerRootError" class="admin-error">{{ pickerRootError }} <button @click="loadPickerRoot">重试</button></div>
         <ul v-else class="admin-list">
           <li
@@ -842,9 +897,9 @@ pass = &lt;你的密码&gt;</pre>
                 <button class="admin-tree-exp" :disabled="!!pickerLoading[row.prefix]" @click.stop="togglePickerNode(row)">{{ pickerExpanded[row.prefix] ? "▾" : "▸" }}</button>
                 <span class="admin-tree-icon"><FolderIcon /></span>
                 <span
-                  class="admin-name">{{ folderDisplayName(row.prefix) }}</span>
+                  class="admin-name" :title="folderDisplayName(row.prefix)">{{ folderDisplayName(row.prefix) }}</span>
               </div>
-              <div v-if="pickerLoading[row.prefix]" class="admin-tree-status" :style="{ paddingLeft: (row.depth * 16 + 32) + 'px' }">加载中…</div>
+              <div v-if="pickerLoading[row.prefix]" class="admin-tree-status" :style="{ paddingLeft: (row.depth * 16 + 32) + 'px' }">正在加载…</div>
               <div v-if="pickerFailed.includes(row.prefix)" class="admin-tree-status" :style="{ paddingLeft: (row.depth * 16 + 32) + 'px' }">加载失败，点击 ▸ 重试</div>
             </template>
             <div
@@ -870,9 +925,11 @@ pass = &lt;你的密码&gt;</pre>
       v-if="showManualCopy"
       class="admin-picker-backdrop"
       @click.self="closeManualCopy">
-      <div class="admin-picker">
+      <div class="admin-picker" role="dialog" aria-modal="true" :aria-label="manualCopyTitle">
         <h3>{{ manualCopyTitle }}</h3>
+        <label class="admin-sr-only" for="admin-manual-copy">手动复制地址</label>
         <input
+          id="admin-manual-copy"
           ref="manualCopyInput"
           :value="manualCopyText"
           readonly
@@ -892,14 +949,14 @@ pass = &lt;你的密码&gt;</pre>
       v-if="deleteConfirm"
       class="admin-picker-backdrop"
       @click.self="closeDeleteConfirm">
-      <div class="admin-picker admin-delete-confirm">
+      <div class="admin-picker admin-delete-confirm" role="alertdialog" aria-modal="true" aria-label="删除文件夹">
         <div class="admin-delete-confirm-head">
           <span class="admin-delete-confirm-icon">!</span>
           <h3>删除文件夹</h3>
         </div>
-        <p class="admin-delete-confirm-name">{{ deleteConfirm.name }}</p>
+        <p class="admin-delete-confirm-name" :title="deleteConfirm.name">{{ deleteConfirm.name }}</p>
         <p class="admin-delete-confirm-desc">
-          其中包含 {{ deleteConfirm.info.count }} 个对象<span v-if="deleteConfirm.info.truncated">（仅统计前 1000 个）</span>，删除后无法恢复。
+          其中包含 {{ deleteConfirm.info.count }} 个对象<span v-if="deleteConfirm.info.truncated">（仅统计前 1000 个）</span>，删除后 5 秒内可撤销。
         </p>
         <ul
           v-if="deleteConfirm.info.shares || deleteConfirm.info.permissions || deleteConfirm.info.protected"
@@ -913,9 +970,59 @@ pass = &lt;你的密码&gt;</pre>
           <button
             @click="confirmDeleteFolder"
             :disabled="deleteConfirmBusy"
-            class="admin-btn-danger">{{ deleteConfirmBusy ? '删除中…' : '删除' }}</button>
+            class="admin-btn-danger">{{ deleteConfirmBusy ? '处理中…' : '删除' }}</button>
         </div>
       </div>
+    </div>
+    <!-- 通用确认弹窗：替代全部原生 confirm，危险操作红色隔离。 -->
+    <div
+      v-if="confirmDialog"
+      class="admin-picker-backdrop"
+      @click.self="closeConfirmDialog">
+      <div class="admin-picker admin-confirm-dialog" role="alertdialog" aria-modal="true" :aria-label="confirmDialog.title">
+        <div class="admin-delete-confirm-head" v-if="confirmDialog.danger">
+          <span class="admin-delete-confirm-icon">!</span>
+          <h3>{{ confirmDialog.title }}</h3>
+        </div>
+        <h3 v-else>{{ confirmDialog.title }}</h3>
+        <p class="admin-confirm-body">{{ confirmDialog.body }}</p>
+        <div v-if="confirmDialog.error" class="admin-error" role="alert">{{ confirmDialog.error }}</div>
+        <div class="admin-row admin-delete-confirm-actions">
+          <button @click="closeConfirmDialog" :disabled="confirmDialog.busy">取消</button>
+          <button
+            ref="confirmDialogBtn"
+            @click="runConfirmDialog"
+            :disabled="confirmDialog.busy"
+            :class="confirmDialog.danger ? 'admin-btn-danger' : 'admin-btn-primary'">{{ confirmDialog.busy ? '处理中…' : confirmDialog.confirmText }}</button>
+        </div>
+      </div>
+    </div>
+    <!-- 改名弹窗：替代原生 prompt，带校验错误位。 -->
+    <div
+      v-if="renameDialog"
+      class="admin-picker-backdrop"
+      @click.self="closeRenameDialog">
+      <form class="admin-picker admin-rename-dialog" role="dialog" aria-modal="true" aria-label="改名" @submit.prevent="submitRename">
+        <h3>{{ renameDialog.kind === 'folder' ? '文件夹改名' : '文件改名' }}</h3>
+        <label for="admin-rename-input">新名称</label>
+        <input
+          id="admin-rename-input"
+          ref="renameInput"
+          v-model="renameDialog.name"
+          autocomplete="off"
+          :aria-invalid="!!renameDialog.error"
+          @input="renameDialog.error = ''" />
+        <div v-if="renameDialog.error" class="admin-error" role="alert">{{ renameDialog.error }}</div>
+        <div class="admin-row admin-delete-confirm-actions">
+          <button type="button" @click="closeRenameDialog" :disabled="renameDialog.busy">取消</button>
+          <button type="submit" :disabled="renameDialog.busy" class="admin-btn-primary">{{ renameDialog.busy ? '保存中…' : '保存' }}</button>
+        </div>
+      </form>
+    </div>
+    <!-- 删除撤销条：与前台一致，5 秒后才真正删除。 -->
+    <div v-if="pendingDelete" class="admin-undo-bar" role="status">
+      <span class="admin-undo-text">已删除「{{ pendingDelete.name }}」，5 秒后真正删除</span>
+      <button class="admin-undo-btn" @click="undoPendingDelete">撤销</button>
     </div>
   </div>
 </template>
@@ -951,6 +1058,7 @@ export default {
     // 概览（GET /api/admin/overview）：存储、分享、挂载、账号四个数
     // + 最近动态；登录后默认落地页。
     overview: null,
+    overviewSeq: 0,
     overviewLoading: false,
     overviewError: '',
     // 挂载（GET/POST /api/admin/mounts）：OAuth 配置。clientSecret
@@ -966,6 +1074,14 @@ export default {
     folders: [],
     filesLoading: false,
     filesError: '',
+    fileSearch: '',
+    fileSortKey: 'name',
+    fileSortDir: 'asc',
+    navAtStart: true,
+    navAtEnd: false,
+    confirmDialog: null,
+    renameDialog: null,
+    pendingDelete: null,
     // 请求序号 guard：快速连点文件夹时，旧响应后到直接丢弃。
     adminFetchSeq: 0,
     uploadError: '',
@@ -1176,12 +1292,42 @@ export default {
     },
 
     shareResultLink() {
-      return this
-      .shareResult ? window
-      .location
-      .origin + this
-      .shareResult
-      .shareUrl : '';
+      const r = this.shareResult;
+      if (!r) return '';
+      if (typeof r.shareUrl === 'string' && r.shareUrl.startsWith('/s/')
+          && r.shareUrl.length > 3) {
+        return window.location.origin + r.shareUrl;
+      }
+      if (typeof r.slug === 'string' && /^[A-Za-z0-9_-]+$/.test(r.slug)) {
+        return window.location.origin + '/s/' + r.slug;
+      }
+      return '';
+    },
+
+    visibleFolders() {
+      const q = this.fileSearch.trim().toLowerCase();
+      const list = this.folders.filter((f) => !q
+        || this.folderDisplayName(f).toLowerCase().includes(q));
+      const m = this.fileSortDir === 'asc' ? 1 : -1;
+      return list.slice().sort((a, b) => (this.fileSortKey === 'name'
+        ? this.naturalCompare(this.folderDisplayName(a),
+          this.folderDisplayName(b)) * m : 0));
+    },
+
+    visibleFiles() {
+      const q = this.fileSearch.trim().toLowerCase();
+      const list = this.files.filter((f) => !q
+        || f.key.split('/').pop().toLowerCase().includes(q));
+      const m = this.fileSortDir === 'asc' ? 1 : -1;
+      return list.slice().sort((a, b) => {
+        if (this.fileSortKey === 'size') return ((a.size || 0) - (b.size || 0)) * m;
+        if (this.fileSortKey === 'date') {
+          return ((new Date(a.uploaded || 0).getTime() || 0)
+            - (new Date(b.uploaded || 0).getTime() || 0)) * m;
+        }
+        return this.naturalCompare(a.key.split('/').pop(),
+          b.key.split('/').pop()) * m;
+      });
     },
 
     shareFilterPrefixes() {
@@ -1338,7 +1484,8 @@ export default {
           }
           this.view = 'console';
           this.loadOverview();
-          this.fetchFilesAdmin();
+          // 文件列表不在概览首屏预拉：切到「文件」页时 switchTab
+          // 会拉（2026-12-22 性能批次 A 启动请求裁剪）。
         } else {
           this.view = 'login';
         }
@@ -1439,6 +1586,7 @@ export default {
     switchTab(t) {
       this.tab = t;
       this.globalError = '';
+      this.$nextTick(() => this.scrollNavToCurrent());
       if (t === 'overview') this.loadOverview();
       if (t === 'files') this.fetchFilesAdmin();
       if (t === 'protection') { this.loadProtection(); this.loadProtFolders(); }
@@ -1498,13 +1646,15 @@ export default {
     },
 
     // 概览：四个数 + 最近动态（GET /api/admin/overview）。
-    async loadOverview() {
-      if (this.overviewLoading) return;
+    async loadOverview(force) {
+      if (this.overviewLoading && !force) return;
+      const seq = ++this.overviewSeq;
       this.hydrateOverviewCache();
       this.overviewLoading = true;
       this.overviewError = '';
       try {
-        const res = await fetch('/api/admin/overview');
+        const res = await fetch('/api/admin/overview', { cache: 'no-store' });
+        if (seq !== this.overviewSeq) return;
         if (res.status === 401) {
           this.goLogin('登录已失效，请重新登录');
           return;
@@ -1514,6 +1664,7 @@ export default {
           return;
         }
         const data = await this.readJson(res);
+        if (seq !== this.overviewSeq) return;
         if (!res.ok) {
           if (!this.overview) this.overviewError = '加载失败，请重试';
           return;
@@ -1524,10 +1675,170 @@ export default {
             this.overviewCacheKey(), JSON.stringify(data));
         } catch (e) {}
       } catch (e) {
-        if (!this.overview) this.overviewError = '加载失败，请重试';
+        if (seq === this.overviewSeq && !this.overview) {
+          this.overviewError = '加载失败，请重试';
+        }
       } finally {
-        this.overviewLoading = false;
+        if (seq === this.overviewSeq) this.overviewLoading = false;
       }
+    },
+
+    // 变更后概览/角标实时：先本地同步已知计数（立即可见），
+    // 再强制重拉服务端真相（刷新一致）；重拉失败保留本地值。
+    refreshOverview() {
+      this.loadOverview(true);
+    },
+
+    syncSharesOverview() {
+      if (!this.overview || !this.overview.shares) return;
+      const now = Math.floor(Date.now() / 1000);
+      const active = this.shares.filter((x) => x.enabled
+        && (!x.expiresAt || x.expiresAt > now)).length;
+      const recent = this.shares.slice()
+        .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+        .slice(0, 3)
+        .map((x) => ({ slug: x.slug, prefix: x.prefix,
+          createdAt: x.createdAt, enabled: !!x.enabled,
+          expiresAt: x.expiresAt || null,
+          lockedUntil: x.lockedUntil || 0 }));
+      this.overview = Object.assign({}, this.overview, {
+        shares: Object.assign({}, this.overview.shares,
+          { count: active, recent }),
+      });
+    },
+
+    syncAccountsOverview() {
+      if (!this.overview || !this.overview.accounts) return;
+      this.overview = Object.assign({}, this.overview, {
+        accounts: {
+          count: this.users.length,
+          adminCount: this.users.filter((u) => u.role === 'admin').length,
+        },
+      });
+    },
+
+    recentShareStatus(a) {
+      const now = Math.floor(Date.now() / 1000);
+      if (a.expiresAt && a.expiresAt <= now) return 'expired';
+      if (a.enabled === false) return 'disabled';
+      if (a.lockedUntil && a.lockedUntil > now) return 'locked';
+      return 'active';
+    },
+
+    recentShareStatusText(a) {
+      return { active: '正常', expired: '已过期',
+        disabled: '已停用', locked: '已锁定' }[this.recentShareStatus(a)];
+    },
+
+    accessText(access) {
+      return { read: '只读', write: '可写', none: '无权限' }[access] || access;
+    },
+
+    naturalCompare(a, b) {
+      return String(a).localeCompare(String(b), 'zh', { numeric: true });
+    },
+
+    onFileSort(key) {
+      if (this.fileSortKey === key) {
+        this.fileSortDir = this.fileSortDir === 'asc' ? 'desc' : 'asc';
+      } else {
+        this.fileSortKey = key;
+        this.fileSortDir = key === 'date' ? 'desc' : 'asc';
+      }
+    },
+
+    fileSortArrow(key) {
+      if (this.fileSortKey !== key) return '';
+      return this.fileSortDir === 'asc' ? ' ▲' : ' ▼';
+    },
+
+    enterFolder(f) {
+      this.cwd = f;
+      this.fileSearch = '';
+      this.fetchFilesAdmin();
+    },
+
+    onNavScroll() {
+      const nav = this.$refs.adminNav;
+      if (!nav) return;
+      this.navAtStart = nav.scrollLeft <= 4;
+      this.navAtEnd = nav.scrollLeft + nav.clientWidth >= nav.scrollWidth - 4;
+    },
+
+    scrollNavToCurrent() {
+      const nav = this.$refs.adminNav;
+      if (!nav) return;
+      const item = nav.querySelector('[data-tab="' + this.tab + '"]');
+      if (item && nav.scrollWidth > nav.clientWidth) {
+        item.scrollIntoView({ block: 'nearest', inline: 'center' });
+      }
+      this.onNavScroll();
+    },
+
+    // 通用确认弹窗（替代原生 confirm）：onConfirm 返回 false 或
+    // 抛错时弹窗保留并显示错误，可重试或取消（失败回滚）。
+    openConfirmDialog(opts) {
+      this.confirmDialog = Object.assign(
+        { danger: false, busy: false, error: '', confirmText: '确定' }, opts);
+      this.$nextTick(() => {
+        const btn = this.$refs.confirmDialogBtn;
+        if (btn) btn.focus();
+      });
+    },
+
+    closeConfirmDialog() {
+      if (this.confirmDialog && this.confirmDialog.busy) return;
+      this.confirmDialog = null;
+    },
+
+    async runConfirmDialog() {
+      const dlg = this.confirmDialog;
+      if (!dlg || dlg.busy) return;
+      dlg.busy = true;
+      dlg.error = '';
+      try {
+        const ok = await dlg.onConfirm();
+        if (ok === false) {
+          dlg.busy = false;
+          if (!dlg.error) dlg.error = '操作失败，请重试';
+          return;
+        }
+        this.confirmDialog = null;
+      } catch (e) {
+        dlg.busy = false;
+        dlg.error = '操作失败，请重试';
+      }
+    },
+
+    // 删除撤销（与前台一致语义）：乐观移除 + 5 秒撤销条，
+    // 到时才真删；新删一项时上一项立即真删；真删失败由
+    // execute 内部报错并重拉列表恢复。
+    async queuePendingDelete(name, execute) {
+      if (this.pendingDelete) await this.flushPendingDelete();
+      const timer = setTimeout(async () => {
+        if (this.pendingDelete && this.pendingDelete.timer === timer) {
+          this.pendingDelete = null;
+          await execute();
+        }
+      }, 5000);
+      this.pendingDelete = { name, timer, execute };
+    },
+
+    async flushPendingDelete() {
+      const pending = this.pendingDelete;
+      if (!pending) return;
+      clearTimeout(pending.timer);
+      this.pendingDelete = null;
+      await pending.execute();
+    },
+
+    undoPendingDelete() {
+      const pending = this.pendingDelete;
+      if (!pending) return;
+      clearTimeout(pending.timer);
+      this.pendingDelete = null;
+      this.actionOk = '已撤销删除「' + pending.name + '」';
+      this.fetchFilesAdmin();
     },
 
     // 挂载配置：GET 全部提供商状态（Secret 只回 hasSecret）。
@@ -1600,8 +1911,7 @@ export default {
           this.mountGoogle.hasSecret = !!(data.provider && data.provider.hasSecret);
         }
         this.mountOk = '已保存';
-        // 配置变了，概览的挂载数也变了，下次进概览会重拉。
-        this.overview = null;
+        this.refreshOverview();
       } catch (e) {
         this.mountError = '保存失败，请重试';
       } finally {
@@ -1613,6 +1923,7 @@ export default {
     formatTime(ts) {
       if (!ts) return '';
       const d = new Date(ts * 1000);
+      if (isNaN(d.getTime())) return '';
       const p = (n) => String(n).padStart(2, '0');
       return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
     },
@@ -1620,12 +1931,12 @@ export default {
     formatSize(size) {
       const units = ['B', 'KB', 'MB', 'GB', 'TB'];
       let i = 0;
-      let v = size || 0;
-      while (v >= 1024) {
+      let v = Number(size) || 0;
+      while (v >= 1024 && i < units.length - 1) {
         v /= 1024;
         i++;
       }
-      return `${v.toFixed(1)} ${units[i]}`;
+      return i === 0 ? `${Math.round(v)} B` : `${v.toFixed(1)} ${units[i]}`;
     },
 
     // 与前端一致：只显示文件夹最后一段（"Backup/" → "Backup"）
@@ -1644,7 +1955,10 @@ export default {
     formatDate(t) {
       if (!t) return '—';
       const d = new Date(t);
-      return isNaN(d.getTime()) ? '—' : d.toLocaleString();
+      if (isNaN(d.getTime())) return '—';
+      const p = (n) => String(n).padStart(2, '0');
+      return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-'
+        + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
     },
 
     // ---- 文件 ----
@@ -1686,6 +2000,7 @@ export default {
 
     goUp() {
       this.cwd = this.cwd.replace(/[^\/]+\/$/, '');
+      this.fileSearch = '';
       this.fetchFilesAdmin();
     },
 
@@ -1718,10 +2033,13 @@ export default {
     onPickFiles() {
       const input = this.$refs.uploadInput;
       if (!input || !input.files) return;
+      this.uploadSummary = '';
+      this.uploadError = '';
       let dup = 0;
       for (const file of Array.from(input.files)) {
         const exists = this.uploadQueue.some((row) => row.name === file.name
-          && row.size === file.size);
+          && row.size === file.size
+          && (row.status === 'queued' || row.status === 'uploading'));
         if (exists) {
           dup += 1;
           continue;
@@ -1743,9 +2061,10 @@ export default {
         });
       }
       input.value = '';
-      this.uploadError = dup
-        ? `已跳过 ${dup} 个重复文件（同名同大小已在队列中）`
-        : '';
+      if (dup) {
+        this.uploadSummary = '';
+        this.uploadError = `已跳过 ${dup} 个重复文件（同名同大小已在队列中）`;
+      }
     },
 
     removeRow(row) {
@@ -1890,8 +2209,12 @@ export default {
       }
       this.uploading = false;
       if (!this.uploadLoginExpired) {
+        this.uploadError = '';
         this.uploadSummary = `${ok} 个成功，${fail} 个失败`;
-        if (ok) this.fetchFilesAdmin();
+        if (ok) {
+          this.fetchFilesAdmin();
+          this.refreshOverview();
+        }
       }
       return { ok, fail };
     },
@@ -1900,7 +2223,8 @@ export default {
       const rows = this.uploadQueue.filter((row) => row.status === 'queued'
         || row.status === 'failed' || row.status === 'cleaned');
       if (!rows.length) {
-        this.uploadError = '没有可上传的文件';
+        this.uploadSummary = '';
+        this.uploadError = '没有可上传的文件，请先选择文件';
         return;
       }
       await this.runUploadRows(rows);
@@ -1964,40 +2288,101 @@ export default {
       }
     },
 
-    async deleteItem(key) {
-      if (!window.confirm(`确定要删除 ${key} 吗？`)) return;
-      if (await this.adminFileAction({ action: 'delete', key })) {
-        this.actionOk = '已删除';
-        this.fetchFilesAdmin();
-      }
+    deleteItem(key) {
+      const name = key.split('/').pop();
+      this.openConfirmDialog({
+        title: '删除文件',
+        body: '确定删除「' + name + '」吗？删除后 5 秒内可撤销。',
+        confirmText: '删除',
+        danger: true,
+        onConfirm: async () => {
+          this.files = this.files.filter((f) => f.key !== key);
+          await this.queuePendingDelete(name, async () => {
+            if (await this.adminFileAction({ action: 'delete', key })) {
+              this.actionOk = '已删除「' + name + '」';
+              this.fetchFilesAdmin();
+              this.refreshOverview();
+            } else {
+              this.fetchFilesAdmin();
+            }
+          });
+          return true;
+        },
+      });
     },
 
-    async renameItem(key) {
-      const name = window.prompt('重命名为：', key.split('/').pop());
-      if (!name) return;
-      const dir = key.slice(0, key.length - key.split('/').pop().length);
-      if (await this.adminFileAction({ action: 'rename',
-      key,
-      target: dir + name })) {
-        this.actionOk = '已改名';
-        this.fetchFilesAdmin();
-      }
+    renameItem(key) {
+      this.renameDialog = { kind: 'file', key,
+        name: key.split('/').pop(), error: '', busy: false };
+      this.focusRenameInput();
     },
 
     // 文件夹同级改名：只改最后一段，不跨目录移动。f 带尾斜杠
     // （如 "docs/sub/"），后端 key/target 不带尾斜杠。
-    async renameFolder(prefix) {
-      const name = window.prompt('重命名为：', this.folderDisplayName(prefix));
-      if (!name) return;
-      const folder = prefix.replace(/\/$/, '');
-      const parent = folder.slice(0, folder.length
-        - folder.split('/').pop().length);
-      if (await this.adminFileAction({ action: 'rename-folder',
-      key: folder,
-      target: parent + name })) {
-        this.actionOk = '已改名';
-        this.fetchFilesAdmin();
+    renameFolder(prefix) {
+      this.renameDialog = { kind: 'folder', prefix,
+        name: this.folderDisplayName(prefix), error: '', busy: false };
+      this.focusRenameInput();
+    },
+
+    focusRenameInput() {
+      this.$nextTick(() => {
+        const el = this.$refs.renameInput;
+        if (el) { el.focus(); el.select(); }
+      });
+    },
+
+    closeRenameDialog() {
+      if (this.renameDialog && this.renameDialog.busy) return;
+      this.renameDialog = null;
+    },
+
+    async submitRename() {
+      const dlg = this.renameDialog;
+      if (!dlg || dlg.busy) return;
+      const name = (dlg.name || '').trim();
+      if (!name) { dlg.error = '名称不能为空'; return; }
+      if (name.includes('/') || name.includes('\\')) {
+        dlg.error = '名称不能包含 / 或 \\';
+        return;
       }
+      if (name === '.' || name === '..') {
+        dlg.error = '名称不能是 . 或 ..';
+        return;
+      }
+      const siblings = dlg.kind === 'folder'
+        ? this.folders.map((f) => this.folderDisplayName(f))
+        : this.files.map((f) => f.key.split('/').pop());
+      const current = dlg.kind === 'folder'
+        ? this.folderDisplayName(dlg.prefix) : dlg.key.split('/').pop();
+      if (name !== current && siblings.includes(name)) {
+        dlg.error = '当前目录已有同名' + (dlg.kind === 'folder' ? '文件夹' : '文件');
+        return;
+      }
+      if (name === current) { this.renameDialog = null; return; }
+      dlg.busy = true;
+      dlg.error = '';
+      let body;
+      if (dlg.kind === 'folder') {
+        const folder = dlg.prefix.replace(/\/$/, '');
+        const parent = folder.slice(0, folder.length
+          - folder.split('/').pop().length);
+        body = { action: 'rename-folder', key: folder, target: parent + name };
+      } else {
+        const dir = dlg.key.slice(0,
+          dlg.key.length - dlg.key.split('/').pop().length);
+        body = { action: 'rename', key: dlg.key, target: dir + name };
+      }
+      const ok = await this.adminFileAction(body);
+      if (!ok) {
+        dlg.busy = false;
+        dlg.error = this.actionError || '改名失败，请重试';
+        this.actionError = '';
+        return;
+      }
+      this.renameDialog = null;
+      this.actionOk = '已改名';
+      this.fetchFilesAdmin();
     },
 
     // 删除文件夹：先向后端预览（只计数、不删除），把真实对象数
@@ -2057,45 +2442,40 @@ export default {
     async confirmDeleteFolder() {
       const pending = this.deleteConfirm;
       if (!pending || this.deleteConfirmBusy) return;
-      this.deleteConfirmBusy = true;
-      this.actionError = '';
-      try {
-        const res = await fetch('/api/admin/files/action', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'delete-folder', key: pending.folder }),
-        });
-        if (res.status === 401) {
-          this.deleteConfirm = null;
-          this.deleteConfirmBusy = false;
-          this.goLogin('登录已失效，请重新登录');
-          return;
+      this.deleteConfirm = null;
+      const key = pending.folder + '/';
+      this.folders = (this.folders || []).filter((f) => f !== key);
+      await this.queuePendingDelete(pending.name, async () => {
+        this.actionError = '';
+        try {
+          const res = await fetch('/api/admin/files/action', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'delete-folder',
+              key: pending.folder }),
+          });
+          if (res.status === 401) {
+            this.goLogin('登录已失效，请重新登录');
+            return;
+          }
+          const data = await this.readJson(res);
+          if (!res.ok) {
+            this.actionError = this.deleteFolderErrorText(data && data.error);
+            this.fetchFilesAdmin();
+            return;
+          }
+          this.actionOk = `已删除文件夹 ${pending.name}（${data.deleted || 0} 个对象）`
+            + (data.sinkQueued && data.sinkQueued.length
+              ? `，${data.sinkQueued.length} 个短链已加入自动重试删除队列`
+              : '');
+          this.fetchFilesAdmin();
+          this.refreshOverview();
+          this.syncSharesOverview();
+        } catch (e) {
+          this.actionError = '操作失败，请重试';
+          this.fetchFilesAdmin();
         }
-        const data = await this.readJson(res);
-        if (!res.ok) {
-          this.deleteConfirm = null;
-          this.deleteConfirmBusy = false;
-          this.actionError = this.deleteFolderErrorText(data && data.error);
-          return;
-        }
-        this.actionOk = `已删除文件夹 ${pending.name}（${data.deleted || 0} 个对象）`
-          + (data.sinkQueued && data.sinkQueued.length
-            ? `，${data.sinkQueued.length} 个短链已加入自动重试删除队列`
-            : '');
-        // 删除后列表立即刷新：先乐观地把该文件夹从当前列表里拿掉，
-        // 让它当场消失；再向服务端重拉一份权威列表对齐。
-        // 只乐观移除是不够的——若服务端重拉拿到的是浏览器缓存的旧
-        // 列表，已删文件夹会重新出现，所以重拉走 no-store。
-        const key = pending.folder + '/';
-        this.folders = (this.folders || []).filter((f) => f !== key);
-        this.deleteConfirm = null;
-        this.deleteConfirmBusy = false;
-        this.fetchFilesAdmin();
-      } catch (e) {
-        this.deleteConfirm = null;
-        this.deleteConfirmBusy = false;
-        this.actionError = '操作失败，请重试';
-      }
+      });
     },
 
     // 移动目标走文件夹选择器：选中文件夹即目标，根目录选项对应留空；
@@ -2116,6 +2496,7 @@ export default {
         this.actionOk = '文件夹已创建';
         this.newFolderName = '';
         this.fetchFilesAdmin();
+        this.refreshOverview();
       }
     },
 
@@ -2858,7 +3239,22 @@ export default {
 
     shareExpiryText(s) {
       if (!s.expiresAt) return '永久有效';
-      return '有效期至 ' + new Date(s.expiresAt * 1000).toLocaleString();
+      return '有效期至 ' + this.formatTime(s.expiresAt);
+    },
+
+    // 分享结果链接校验：shareUrl 缺失/异常时用 slug 拼，
+    // 两者都缺返回 null，界面显示错误而非 undefined 坏链接。
+    normalizeShareResult(data) {
+      if (!data || typeof data !== 'object') return null;
+      const slugOk = typeof data.slug === 'string'
+        && /^[A-Za-z0-9_-]+$/.test(data.slug);
+      const urlOk = typeof data.shareUrl === 'string'
+        && data.shareUrl.startsWith('/s/') && data.shareUrl.length > 3;
+      if (!slugOk && !urlOk) return null;
+      return Object.assign({}, data, {
+        slug: slugOk ? data.slug : data.shareUrl.slice(3),
+        shareUrl: urlOk ? data.shareUrl : '/s/' + data.slug,
+      });
     },
 
     async loadShares() {
@@ -2918,10 +3314,17 @@ export default {
           else this.shareError = '生成失败，请重试';
           return;
         }
-        this.shareResult = data;
+        const result = this.normalizeShareResult(data);
         this.shareForm.code = '';
-        this.shareOk = '分享已生成，请立即复制提取码';
         await this.loadShares();
+        this.shareResult = result;
+        if (result) {
+          this.shareOk = '分享已生成，请立即复制提取码';
+        } else {
+          this.shareError = '分享已生成但链接返回异常，请在列表中查看';
+        }
+        this.syncSharesOverview();
+        this.refreshOverview();
       } catch (e) {
         this.shareError = '生成失败，请重试';
       } finally {
@@ -2929,39 +3332,35 @@ export default {
       }
     },
 
-    async deleteShare(s) {
-      if (!confirm('撤销后该分享链接与提取码立即失效，确定撤销？')) return;
-      this.shareError = '';
-      this.shareOk = '';
-      this.shareWarn = '';
-      try {
-        const res = await fetch(`/api/admin/shares/${encodeURIComponent(s.slug)}`, {
-          method: 'DELETE',
-        });
-        if (res.status === 401) {
-          this.goLogin('登录已失效，请重新登录');
-          return;
-        }
-        if (!res.ok) {
-          this.shareError = '撤销失败，请重试';
-          return;
-        }
-        const data = await res.json().catch(() => ({}));
-        this.shareOk = '已撤销';
-        // 撤销本身已成功；短链删除失败已入自动重试队列，只作提醒。
-        const queued = Array
-        .isArray(data.sinkQueued) ? data
-        .sinkQueued : [];
-        if (queued.length) {
-          const codes = queued.map((f) => f.shortCode).filter(Boolean);
-          this.shareWarn = codes.length
-            ? `以下短链已加入自动重试删除队列，无需手动处理：${codes.join('、')}`
-            : '短链已加入自动重试删除队列，无需手动处理';
-        }
-        await this.loadShares();
-      } catch (e) {
-        this.shareError = '撤销失败，请重试';
-      }
+    deleteShare(s) {
+      this.openConfirmDialog({
+        title: '撤销分享',
+        body: '撤销「' + this.shareTitle(s)
+          + '」后，该分享链接与提取码立即失效，访客将无法再访问。此操作无法恢复，确定撤销？',
+        confirmText: '撤销分享',
+        danger: true,
+        onConfirm: async () => {
+          this.shareError = ''; this.shareOk = ''; this.shareWarn = '';
+          try {
+            const res = await fetch(
+              `/api/admin/shares/${encodeURIComponent(s.slug)}`,
+              { method: 'DELETE' });
+            if (res.status === 401) { this.goLogin('登录已失效，请重新登录'); return true; }
+            if (!res.ok) { this.shareError = '撤销失败，请重试'; return false; }
+            const data = await res.json().catch(() => ({}));
+            this.shareOk = '已撤销';
+            const queued = Array.isArray(data.sinkQueued) ? data.sinkQueued : [];
+            if (queued.length) {
+              const codes = queued.map((f) => f.shortCode).filter(Boolean);
+              this.shareWarn = codes.length
+                ? `以下短链已加入自动重试删除队列，无需手动处理：${codes.join('、')}`
+                : '短链已加入自动重试删除队列，无需手动处理';
+            }
+            await this.loadShares(); this.syncSharesOverview(); this.refreshOverview();
+            return true;
+          } catch (e) { this.shareError = '撤销失败，请重试'; return false; }
+        },
+      });
     },
 
     async regenerateShare(s) {
@@ -2983,9 +3382,10 @@ export default {
           this.shareError = '重新生成失败，请重试';
           return;
         }
-        this.shareResult = data;
+        this.shareResult = this.normalizeShareResult(data)
+          || { slug: s.slug, shareUrl: '/s/' + s.slug, code: data.code };
         this.shareOk = '新提取码已生成，旧码已失效，请立即复制';
-        await this.loadShares();
+        await this.loadShares(); this.syncSharesOverview(); this.refreshOverview();
       } catch (e) {
         this.shareError = '重新生成失败，请重试';
       }
@@ -3019,7 +3419,7 @@ export default {
 
     shortlinkTimeText(r) {
       if (!r.createdAt) return '';
-      return new Date(r.createdAt * 1000).toLocaleString();
+      return this.formatTime(r.createdAt);
     },
 
     shareShortlinksRows(s) {
@@ -3064,11 +3464,19 @@ export default {
       }
     },
 
-    async setShareEnabled(s, enabled) {
-      if (!enabled && !confirm(
-        '停用后该分享链接与提取码立即失效，短链跳转后同样无法访问，确定停用？')) return;
-      this.shareError = '';
-      this.shareOk = '';
+    setShareEnabled(s, enabled) {
+      if (enabled) { this.doSetShareEnabled(s, true); return; }
+      this.openConfirmDialog({
+        title: '停用分享',
+        body: '停用「' + this.shareTitle(s)
+          + '」后，该分享链接与提取码立即失效，短链跳转后同样无法访问。之后可重新启用，确定停用？',
+        confirmText: '停用', danger: true,
+        onConfirm: () => this.doSetShareEnabled(s, false),
+      });
+    },
+
+    async doSetShareEnabled(s, enabled) {
+      this.shareError = ''; this.shareOk = '';
       try {
         const res = await fetch(
           `/api/admin/shares/${encodeURIComponent(s.slug)}`, {
@@ -3076,19 +3484,19 @@ export default {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ action: enabled ? 'enable' : 'disable' }),
           });
-        if (res.status === 401) {
-          this.goLogin('登录已失效，请重新登录');
-          return;
-        }
+        if (res.status === 401) { this.goLogin('登录已失效，请重新登录'); return true; }
         const data = await this.readJson(res);
         if (!res.ok) {
           this.shareError = enabled ? '启用失败，请重试' : '停用失败，请重试';
-          return;
+          return false;
         }
         s.enabled = data.enabled !== false;
         this.shareOk = enabled ? '已启用' : '已停用';
+        this.syncSharesOverview(); this.refreshOverview();
+        return true;
       } catch (e) {
         this.shareError = enabled ? '启用失败，请重试' : '停用失败，请重试';
+        return false;
       }
     },
 
@@ -3120,9 +3528,10 @@ export default {
           toast.error('重新生成失败', '请稍后重试');
           return;
         }
-        this.shareResult = data;
+        this.shareResult = this.normalizeShareResult(data)
+          || { slug: s.slug, shareUrl: '/s/' + s.slug, code: data.code };
         this.shareOk = '新提取码已生成，旧码已失效，请立即复制';
-        const link = window.location.origin + data.shareUrl
+        const link = this.shareResultLink
           + '?code=' + encodeURIComponent(data.code);
         if (await gesture.complete(link)) {
           this.shareOk = '带提取码的链接已复制，新码见上方结果框';
@@ -3131,7 +3540,7 @@ export default {
           toast.error('自动复制没成功', '请手动复制下面的地址');
           this.openManualCopy('带提取码的链接（请手动复制）：', link);
         }
-        await this.loadShares();
+        await this.loadShares(); this.syncSharesOverview(); this.refreshOverview();
       } catch (e) {
         gesture.cancel();
         this.shareError = '重新生成失败，请重试';
@@ -3154,75 +3563,64 @@ export default {
       }
     },
 
-    async deleteShortlinkRow(s, r) {
-      if (!confirm(
-        '删除后该短链立即失效，Sink 没有回收站，无法恢复；分享本身不受影响，确定删除？')) return;
-      this.shareError = '';
-      this.shareOk = '';
-      this.shareWarn = '';
-      try {
-        const res = await fetch(
-          `/api/admin/shares/${encodeURIComponent(s.slug)}/shortlinks/${encodeURIComponent(r.shortCode)}`, {
-            method: 'DELETE',
-          });
-        if (res.status === 401) {
-          this.goLogin('登录已失效，请重新登录');
-          return;
-        }
-        const data = await this.readJson(res);
-        if (!res.ok) {
-          this.shareError = '删除短链失败，请重试';
-          return;
-        }
-        const queued = Array.isArray(data.sinkQueued)
-          ? data.sinkQueued : [];
-        if (queued.length) {
-          this.shareWarn = '短链已加入自动重试删除队列，无需手动处理：'
-            + queued.map((f) => f.shortCode).filter(Boolean).join('、');
-        } else {
-          this.shareOk = '短链已删除';
-        }
-        await this.loadShareShortlinks(s);
-        await this.loadShares();
-      } catch (e) {
-        this.shareError = '删除短链失败，请重试';
-      }
+    deleteShortlinkRow(s, r) {
+      this.openConfirmDialog({
+        title: '删除短链',
+        body: '删除后该短链立即失效，无法恢复；分享本身不受影响，确定删除？',
+        confirmText: '删除短链', danger: true,
+        onConfirm: async () => {
+          this.shareError = ''; this.shareOk = ''; this.shareWarn = '';
+          try {
+            const res = await fetch(
+              `/api/admin/shares/${encodeURIComponent(s.slug)}/shortlinks/${encodeURIComponent(r.shortCode)}`,
+              { method: 'DELETE' });
+            if (res.status === 401) { this.goLogin('登录已失效，请重新登录'); return true; }
+            const data = await this.readJson(res);
+            if (!res.ok) { this.shareError = '删除短链失败，请重试'; return false; }
+            const queued = Array.isArray(data.sinkQueued) ? data.sinkQueued : [];
+            if (queued.length) {
+              this.shareWarn = '短链已加入自动重试删除队列，无需手动处理：'
+                + queued.map((f) => f.shortCode).filter(Boolean).join('、');
+            } else { this.shareOk = '短链已删除'; }
+            await this.loadShareShortlinks(s); await this.loadShares();
+            this.syncSharesOverview();
+            return true;
+          } catch (e) { this.shareError = '删除短链失败，请重试'; return false; }
+        },
+      });
     },
 
-    async purgeExpiredShares() {
-      if (!confirm(
-        '将删除全部已过期分享及其已记录短链，此操作不可恢复，确定清理？')) return;
-      this.shareError = '';
-      this.shareOk = '';
-      this.shareWarn = '';
-      try {
-        const res = await fetch('/api/admin/shares', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'purge_expired' }),
-        });
-        if (res.status === 401) {
-          this.goLogin('登录已失效，请重新登录');
-          return;
-        }
-        const data = await this.readJson(res);
-        if (!res.ok) {
-          this.shareError = '清理失败，请重试';
-          return;
-        }
-        this.shareOk = `已清理 ${data.purgedCount || 0} 条过期分享`;
-        const queued = Array.isArray(data.sinkQueued)
-          ? data.sinkQueued : [];
-        if (queued.length) {
-          const codes = queued.map((f) => f.shortCode).filter(Boolean);
-          this.shareWarn = codes.length
-            ? `以下短链已加入自动重试删除队列，无需手动处理：${codes.join('、')}`
-            : '短链已加入自动重试删除队列，无需手动处理';
-        }
-        await this.loadShares();
-      } catch (e) {
-        this.shareError = '清理失败，请重试';
-      }
+    purgeExpiredShares() {
+      const now = Math.floor(Date.now() / 1000);
+      const n = this.shares.filter((x) => x.expiresAt && x.expiresAt <= now).length;
+      this.openConfirmDialog({
+        title: '清理已过期分享',
+        body: '将删除全部 ' + n + ' 条已过期分享及其已记录短链，此操作不可恢复，确定清理？',
+        confirmText: '清理', danger: true,
+        onConfirm: async () => {
+          this.shareError = ''; this.shareOk = ''; this.shareWarn = '';
+          try {
+            const res = await fetch('/api/admin/shares', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ action: 'purge_expired' }),
+            });
+            if (res.status === 401) { this.goLogin('登录已失效，请重新登录'); return true; }
+            const data = await this.readJson(res);
+            if (!res.ok) { this.shareError = '清理失败，请重试'; return false; }
+            this.shareOk = `已清理 ${data.purgedCount || 0} 条过期分享`;
+            const queued = Array.isArray(data.sinkQueued) ? data.sinkQueued : [];
+            if (queued.length) {
+              const codes = queued.map((f) => f.shortCode).filter(Boolean);
+              this.shareWarn = codes.length
+                ? `以下短链已加入自动重试删除队列，无需手动处理：${codes.join('、')}`
+                : '短链已加入自动重试删除队列，无需手动处理';
+            }
+            await this.loadShares(); this.syncSharesOverview(); this.refreshOverview();
+            return true;
+          } catch (e) { this.shareError = '清理失败，请重试'; return false; }
+        },
+      });
     },
 
     clearShareFilters() {
@@ -3288,7 +3686,10 @@ export default {
     },
 
     async copyShareResult() {
-      if (!this.shareResult) return;
+      if (!this.shareResult || !this.shareResultLink || !this.shareResult.code) {
+        this.shareError = '分享链接返回异常，无法复制';
+        return;
+      }
       const text = `链接：${this.shareResultLink}\n提取码：${this.shareResult.code}`;
       if (await this.copyWithToast(text, '链接与提取码已复制')) {
         this.shareOk = '链接与提取码已复制';
@@ -3301,7 +3702,10 @@ export default {
     // 带提取码的链接：origin + /s/<slug> + ?code=<code>，访客打开即自动验码。
     // 只在生成/重新生成结果框里出现（提取码只显示一次，列表里拿不回原文）。
     async copyShareCodeLink() {
-      if (!this.shareResult) return;
+      if (!this.shareResult || !this.shareResultLink || !this.shareResult.code) {
+        this.shareError = '分享链接返回异常，无法复制';
+        return;
+      }
       const link = this
       .shareResultLink + '?code=' + encodeURIComponent(this.shareResult.code);
       if (await this.copyWithToast(link, '带提取码的链接已复制')) {
@@ -3316,7 +3720,10 @@ export default {
     // 在带码链接上、自动验码一次。同样只在结果框里出现（列表行没有
     // 提取码原文，做不出带码短链）。
     async copyShareCodeShortLink() {
-      if (!this.shareResult) return;
+      if (!this.shareResult || !this.shareResultLink || !this.shareResult.code) {
+        this.shareError = '分享链接返回异常，无法复制';
+        return;
+      }
       this.shareError = '';
       const gesture = beginClipboardCopy();
       const toast = showPanToastPending('正在生成短链…', '马上就好');
@@ -3325,7 +3732,7 @@ export default {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            target: this.shareResult.shareUrl + '?code='
+            target: '/s/' + this.shareResult.slug + '?code='
               + encodeURIComponent(this.shareResult.code),
           }),
         });
@@ -3423,12 +3830,13 @@ export default {
           this.acctError = data.error ? `新建失败：${data.error}` : '新建失败，请重试';
           return;
         }
-        this.acctOk = '账号已创建';
         this.newAcct = { user: '',
         password: '',
         role: 'user',
         davEnabled: false };
-        this.loadAccounts();
+        await this.loadAccounts();
+        this.syncAccountsOverview(); this.refreshOverview();
+        if (!this.acctError) this.acctOk = '账号已创建';
       } catch (e) {
         this.acctError = '新建失败，请重试';
       }
@@ -3460,6 +3868,7 @@ export default {
         }
         u._newPass = '';
         this.acctOk = '已保存';
+        this.syncAccountsOverview(); this.refreshOverview();
       } catch (e) {
         this.acctError = '保存失败，请重试';
       }
@@ -3528,6 +3937,7 @@ export default {
         // loadAccounts 会先清掉 acctOk，故成功文案必须在它完成后再写，
         // 否则刚显示就被清掉（删账号旧代码同病，已一并改顺）。
         await this.loadAccounts();
+        this.syncAccountsOverview(); this.refreshOverview();
         if (!this.acctError) {
           this.acctOk = inLibrary
             ? '我的密码已修改，下次登录请用新密码'
@@ -3538,26 +3948,30 @@ export default {
       }
     },
 
-    async deleteUser(username) {
-      if (!window.confirm(`确定要删除账号 ${username} 吗？`)) return;
-      try {
-        const res = await fetch('/api/admin/accounts/'
-          + encodeURIComponent(username),
-        { method: 'DELETE' });
-        if (res.status === 401) {
-          this.goLogin('登录已失效，请重新登录');
-          return;
-        }
-        if (!res.ok) {
-          const data = await this.readJson(res);
-          this.acctError = data.error ? `删除失败：${data.error}` : '删除失败，请重试';
-          return;
-        }
-        await this.loadAccounts();
-        if (!this.acctError) this.acctOk = '账号已删除';
-      } catch (e) {
-        this.acctError = '删除失败，请重试';
-      }
+    deleteUser(username) {
+      this.openConfirmDialog({
+        title: '删除账号',
+        body: '确定删除账号「' + username
+          + '」吗？删除后该账号将无法登录，其权限规则也将失效。此操作无法恢复。',
+        confirmText: '删除账号', danger: true,
+        onConfirm: async () => {
+          this.acctError = ''; this.acctOk = '';
+          try {
+            const res = await fetch('/api/admin/accounts/'
+              + encodeURIComponent(username), { method: 'DELETE' });
+            if (res.status === 401) { this.goLogin('登录已失效，请重新登录'); return true; }
+            if (!res.ok) {
+              const data = await this.readJson(res);
+              this.acctError = data.error ? `删除失败：${data.error}` : '删除失败，请重试';
+              return false;
+            }
+            await this.loadAccounts();
+            this.syncAccountsOverview(); this.refreshOverview();
+            if (!this.acctError) this.acctOk = '账号已删除';
+            return true;
+          } catch (e) { this.acctError = '删除失败，请重试'; return false; }
+        },
+      });
     },
 
     // ---- 权限 ----
@@ -3619,35 +4033,55 @@ export default {
       }
     },
 
-    async deleteRule(r) {
-      try {
-        const res = await fetch('/api/admin/permissions', {
-          method: 'DELETE',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ user: r.user, prefix: r.prefix }),
-        });
-        if (res.status === 401) {
-          this.goLogin('登录已失效，请重新登录');
-          return;
-        }
-        if (!res.ok) {
-          const data = await this.readJson(res);
-          this.permError = data.error ? `删除失败：${data.error}` : '删除失败，请重试';
-          return;
-        }
-        this.permOk = '规则已删除';
-        this.loadPermissions();
-      } catch (e) {
-        this.permError = '删除失败，请重试';
-      }
+    deleteRule(r) {
+      this.openConfirmDialog({
+        title: '删除权限规则',
+        body: '确定删除「' + r.user + ' — ' + r.prefix
+          + '」的权限规则吗？删除后该账号对该文件夹的访问将按默认规则判定。',
+        confirmText: '删除', danger: true,
+        onConfirm: async () => {
+          try {
+            const res = await fetch('/api/admin/permissions', {
+              method: 'DELETE',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ user: r.user, prefix: r.prefix }),
+            });
+            if (res.status === 401) { this.goLogin('登录已失效，请重新登录'); return true; }
+            if (!res.ok) {
+              const data = await this.readJson(res);
+              this.permError = data.error ? `删除失败：${data.error}` : '删除失败，请重试';
+              return false;
+            }
+            this.permOk = '规则已删除';
+            await this.loadPermissions();
+            return true;
+          } catch (e) { this.permError = '删除失败，请重试'; return false; }
+        },
+      });
     },
   },
 
   created() {
     this.checkStatus();
+    this.$nextTick(() => {
+      const el = this.$refs.loginUserInput;
+      if (el && this.view === 'login') el.focus();
+      this.onNavScroll();
+    });
+    this._onAdminKeydown = (e) => {
+      if (e.key !== 'Escape') return;
+      if (this.confirmDialog) this.closeConfirmDialog();
+      else if (this.renameDialog) this.closeRenameDialog();
+      else if (this.shareMenuSlug) this.shareMenuSlug = null;
+      else if (this.pickerOpen) this.closePicker();
+      else if (this.deleteConfirm) this.closeDeleteConfirm();
+    };
+    window.addEventListener('keydown', this._onAdminKeydown);
     // 短链总开关（公开配置；取不到时默认开启，与旧行为一致）。
-    fetch('/api/site-config')
-      .then((res) => res.json())
+    // 复用 App 壳已拉的 site-config promise，全站只拉一次
+    // （2026-12-22 性能批次 A）；独立打开时兜底自拉。
+    (window.__panSiteConfig
+      || fetch('/api/site-config').then((res) => res.json()))
       .then((data) => {
         if (data && typeof data.shortlink_enabled === 'boolean') {
           this.shortenEnabled = data.shortlink_enabled;
@@ -3683,10 +4117,18 @@ export default {
   padding: 24px 16px 60px;
   font-family: "ZhuZiAWan", -apple-system, BlinkMacSystemFont, "Segoe UI Adjusted",
     "Segoe UI", "Liberation Sans", sans-serif;
-  background-image: url("/assets/bg-light-1600.webp?v=20261218-07");
+  background-image: url("/assets/bg-light-1600.webp?v=__PAN_VERSION__");
   background-size: cover;
   background-position: center;
   color: #2c2c2c;
+}
+/* 手机档背景换 900px 版（与预加载同 URL，不重复下载 1600 档）；
+   __PAN_VERSION__ 由 tools/build-frontend.mjs 构建时替换为当前
+   版本，bump 不漏改（原硬编码旧版本号致后台重复下载 117 KB）。 */
+@media (max-width: 768px) {
+  .admin-page {
+    background-image: url("/assets/bg-light-900.webp?v=__PAN_VERSION__");
+  }
 }
 /* 表单控件默认不继承字体（浏览器 UA 样式会盖掉），这里显式继承，
    否则管理后台所有输入框/下拉框都会是系统字体、与前端正文两样。
@@ -3795,6 +4237,7 @@ export default {
 }
 .admin-home-link {
   display: inline-flex;
+  min-height: 40px;
   align-items: center;
   gap: 8px;
   color: inherit;
@@ -5089,4 +5532,192 @@ export default {
   .admin-main { width: 100%; box-sizing: border-box; }
   .stats-table-wrap { max-width: 100%; }
 }
+/* ==== 批次 C（2026-12-22 后台 UX）：热区/弹窗/撤销/搜索排序/
+   导航渐隐/统计卡片/加载态/表单皮肤。浅色一律显式字面值。 ==== */
+.admin-sr-only {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap;
+}
+/* 9 热区 ≥40px */
+.admin-page button { min-height: 40px; cursor: pointer; }
+.admin-page input[type="text"], .admin-page input[type="password"],
+.admin-page input[type="number"], .admin-page input[type="search"],
+.admin-page input:not([type]), .admin-page select { min-height: 40px; }
+.admin-page .admin-nav-item { min-height: 44px; }
+.admin-page .admin-tree-exp { width: 40px; height: 40px; min-height: 40px; }
+.admin-file-actions a {
+  display: inline-flex; align-items: center; min-height: 40px;
+  padding: 0 8px;
+}
+.admin-check-row, .admin-check-inline, .switch-row {
+  min-height: 44px; padding-top: 2px; padding-bottom: 2px;
+  box-sizing: border-box;
+}
+.admin-check-inline {
+  display: inline-flex; align-items: center; gap: 8px; cursor: pointer;
+  white-space: nowrap; font-size: 14px;
+}
+/* 21 checkbox/radio/select 皮肤统一 */
+.admin-page input[type="checkbox"], .admin-page input[type="radio"] {
+  width: 20px; height: 20px; flex: none; margin: 0;
+  accent-color: #2c7d86; cursor: pointer;
+}
+.admin-page select { cursor: pointer; max-width: 100%; }
+.admin-page button:focus-visible, .admin-page a:focus-visible,
+.admin-page input:focus-visible, .admin-page select:focus-visible,
+.admin-page summary:focus-visible {
+  outline: 2px solid #2c7d86; outline-offset: 2px;
+}
+.admin-toast .admin-toast-close {
+  min-width: 40px; min-height: 40px; padding: 0;
+}
+.admin-upload-actions button { min-height: 40px; padding: 6px 14px; }
+.admin-page .stats-sort { min-height: 40px; padding: 6px 10px; }
+.share-filter-field select { min-height: 44px; }
+/* 16 说明收进 ? 展开 */
+.admin-help { margin: 4px 0 12px; }
+.admin-help > summary, .admin-help-box > summary {
+  display: inline-flex; align-items: center; min-height: 40px;
+  cursor: pointer; color: #2c7d86; font-size: 14px; list-style: none;
+}
+.admin-help > summary::before {
+  content: "?"; display: inline-flex; align-items: center;
+  justify-content: center; width: 20px; height: 20px; margin-right: 6px;
+  border: 1px solid #2c7d86; border-radius: 50%; font-size: 12px;
+}
+.admin-help > summary::-webkit-details-marker,
+.admin-help-box > summary::-webkit-details-marker { display: none; }
+.admin-help p { color: #4d5a61; font-size: 14px; line-height: 1.6; margin: 4px 0; }
+.admin-help-box > summary { font-size: 16px; font-weight: 700; color: #2c2c2c; }
+/* 24 加载态统一 */
+.admin-loading {
+  display: flex; align-items: center; gap: 10px;
+  padding: 18px 4px; color: #4d5a61; font-size: 15px;
+}
+.admin-spinner {
+  flex: none; width: 20px; height: 20px; border-radius: 50%;
+  border: 3px solid rgba(44, 125, 134, 0.25); border-top-color: #2c7d86;
+  animation: admin-spin 0.8s linear infinite;
+}
+@keyframes admin-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .admin-spinner { animation: none; }
+}
+/* 28 文件搜索/排序 */
+.admin-cwd { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.admin-file-toolbar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
+  margin: 10px 0 14px;
+}
+.admin-file-search {
+  position: relative; display: flex; align-items: center; flex: 1 1 220px;
+  min-width: 0;
+}
+.admin-file-search input {
+  flex: 1; min-width: 0; width: 100%; box-sizing: border-box;
+  background-color: #f5f5f5; border: none; border-radius: 16px;
+  padding: 10px 48px 10px 14px; font-size: 15px; color: #2c2c2c;
+}
+.admin-page .admin-search-clear {
+  position: absolute; right: 2px; width: 40px; min-height: 40px;
+  padding: 0; background: transparent; color: #4d5a61; border-radius: 50%;
+}
+.admin-file-count { font-size: 13px; color: #4d5a61; white-space: nowrap; }
+.admin-file-sort { display: flex; gap: 6px; flex-wrap: wrap; }
+.admin-page .admin-file-sort button {
+  border-radius: 999px; padding: 8px 16px; background: #f5f5f5;
+  color: #2c2c2c; font-size: 14px; white-space: nowrap;
+}
+.admin-page .admin-file-sort button.on {
+  background: #2c7d86; color: #ffffff; font-weight: 700;
+}
+/* 4/5 通用弹窗 + 改名 + 撤销条 */
+.admin-confirm-dialog, .admin-rename-dialog { max-width: 480px; }
+.admin-confirm-body { color: #2c2c2c; line-height: 1.6; margin: 0 0 8px; }
+.admin-rename-dialog label { display: block; font-size: 14px; margin-bottom: 6px; }
+.admin-rename-dialog input {
+  display: block; width: 100%; box-sizing: border-box;
+  background-color: #f5f5f5; border: none; border-radius: 16px;
+  padding: 10px 14px; font-size: 15px; color: #2c2c2c;
+}
+.admin-undo-bar {
+  position: fixed; left: 50%; transform: translateX(-50%);
+  bottom: calc(24px + env(safe-area-inset-bottom, 0px)); z-index: 210;
+  display: flex; align-items: center; gap: 14px;
+  max-width: calc(100vw - 32px); box-sizing: border-box;
+  padding: 10px 12px 10px 18px; border-radius: 14px;
+  background: #2c2c2c; color: #ffffff;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35); font-size: 15px;
+}
+.admin-undo-text {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.admin-page .admin-undo-btn {
+  flex: none; min-height: 40px; padding: 8px 20px; border-radius: 999px;
+  background: #2c7d86; color: #ffffff; font-weight: 700;
+}
+/* 36 最近分享状态标 */
+.admin-ov-act-status {
+  flex: none; font-size: 12px; font-weight: 600;
+  padding: 2px 10px; border-radius: 999px; white-space: nowrap;
+}
+.admin-ov-act-status.is-active { color: #146c2e; background: rgba(26, 122, 26, 0.12); }
+.admin-ov-act-status.is-expired { color: #8a4b00; background: rgba(255, 145, 0, 0.16); }
+.admin-ov-act-status.is-disabled { color: #4d5a61; background: rgba(0, 0, 0, 0.08); }
+.admin-ov-act-status.is-locked { color: #7a5200; background: rgba(255, 193, 7, 0.22); }
+/* 20 统计标签不折行 + 手机排序选择 */
+.admin-ov-label { white-space: nowrap; }
+.stats-sort-select { display: none; align-items: center; gap: 6px; font-size: 14px; }
+.stats-table-wrap {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+}
+@media (max-width: 640px) {
+  .stats-table-wrap { -webkit-mask-image: none; mask-image: none; background: transparent; overflow: visible; }
+  .stats-sort-select { display: inline-flex; }
+  .stats-table { min-width: 0; display: block; }
+  .stats-table thead { display: none; }
+  .stats-table tbody { display: block; }
+  .stats-table tbody tr {
+    display: block; margin-bottom: 12px; padding: 10px 14px;
+    background: rgba(255, 255, 255, 0.75); border-radius: 12px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+  }
+  .stats-table td {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 14px; padding: 7px 0; border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+    text-align: right !important;
+  }
+  .stats-table td:last-child { border-bottom: none; }
+  .stats-table td::before {
+    content: attr(data-label); flex: none; text-align: left;
+    font-size: 13px; color: #4d5a61; white-space: nowrap;
+  }
+  .stats-table td.stats-name { min-width: 0; flex-wrap: wrap; }
+  .stats-table .stats-rank-badge { flex: none; }
+  .stats-table td.stats-name .stats-path { flex-basis: 100%; text-align: right; }
+  .stats-table td.stats-name .stats-file-name { min-width: 0; overflow-wrap: anywhere; }
+  .stats-totals .admin-ov-label { font-size: 12px; }
+}
+/* 13 手机导航：边缘渐隐提示（滚到头自动消失） */
+.admin-nav-shell { flex: 0 0 200px; position: sticky; top: 16px; min-width: 0; }
+.admin-nav-shell .admin-sidebar { position: static; }
+@media (max-width: 600px) {
+  .admin-nav-shell { flex: none; position: relative; width: 100%; }
+  .admin-nav-shell::before, .admin-nav-shell::after {
+    content: ""; position: absolute; top: 0; bottom: 4px; width: 36px;
+    z-index: 2; pointer-events: none; opacity: 1; transition: opacity 0.2s;
+  }
+  .admin-nav-shell::before {
+    left: 0; background: linear-gradient(to right, rgba(255, 255, 255, 0.78), rgba(255, 255, 255, 0));
+  }
+  .admin-nav-shell::after {
+    right: 0; background: linear-gradient(to left, rgba(255, 255, 255, 0.78), rgba(255, 255, 255, 0));
+  }
+  .admin-nav-shell.nav-at-start::before { opacity: 0; }
+  .admin-nav-shell.nav-at-end::after { opacity: 0; }
+  .admin-page .admin-nav-item { min-height: 44px; }
+  .admin-ov-act-kind { display: none; }
+}
+
 </style>

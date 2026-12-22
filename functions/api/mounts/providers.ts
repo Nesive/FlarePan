@@ -8,6 +8,12 @@
 // GET /api/mounts/providers -> { providers: [{ id, name, client_id, redirect_uri }] }
 
 import { getPublicMountProviders } from '@/utils/read-auth';
+import {
+  edgeCacheMatch,
+  edgeCachePut,
+  jsonWithEtag,
+  withClientCacheControl,
+} from '@/utils/edge-cache';
 
 function json(body, status) {
   return new Response(JSON.stringify(body), {
@@ -27,16 +33,26 @@ export async function onRequestGet(context) {
     return json({ error: 'forbidden_origin' }, 403);
   }
 
+  // Public, identical for every visitor: edge-cache 60s + ETag so
+  // repeat loads skip Worker+D1. The origin check above runs first,
+  // so a cross-site caller still gets 403, never a cached 200.
+  const hit = await edgeCacheMatch(request);
+  if (hit) return hit;
   const db = context.env['DB'] || null;
   // No D1 binding (or a failed query) = no providers configured:
   // fail closed, the frontend simply hides every third-party entry.
-  if (!db) return json({ providers: [] });
-  try {
-    const providers = await getPublicMountProviders(db);
-    return json({ providers });
-  } catch {
-    return json({ providers: [] });
+  let providers = [];
+  if (db) {
+    try {
+      providers = await getPublicMountProviders(db);
+    } catch {
+      providers = [];
+    }
   }
+  const response = await jsonWithEtag(
+    request, { providers }, 'public, max-age=0, s-maxage=60');
+  edgeCachePut(context, request, response);
+  return withClientCacheControl(response);
 }
 
 export async function onRequest(context) {

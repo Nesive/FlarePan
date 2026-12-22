@@ -15,6 +15,12 @@ import {
   verifyShareGrant,
 } from '@/utils/read-auth';
 import { resolveAlias } from '@/utils/file-index';
+import {
+  edgeCacheMatch,
+  edgeCachePut,
+  jsonWithEtag,
+  withClientCacheControl,
+} from '@/utils/edge-cache';
 
 export async function onRequestGet(context) {
   try {
@@ -27,18 +33,37 @@ export async function onRequestGet(context) {
     // listings unless the caller is authenticated for it. Listing the
     // protected prefix itself directly challenges for login instead of
     // pretending it is empty, so the UI can pop the login dialog.
-    const config = await getProtectionConfig(db);
+    // Anonymous listings (no cookie, no Basic Auth) are identical
+    // for every visitor, so they may be served from the edge cache
+    // for a few seconds instead of paying D1+R2 on every load.
+    // Any credential at all bypasses the cache in both directions:
+    // an authenticated listing can reveal protected entries and must
+    // never be shared, and a just-logged-in user must never be
+    // served the anonymous view. Browsers still revalidate
+    // (max-age=0); only the edge holds the copy (s-maxage).
+    const anonymous = !context.request.headers.get('Cookie')
+      && !context.request.headers.get('Authorization');
+    if (anonymous) {
+      const hit = await edgeCacheMatch(context.request);
+      if (hit) return hit;
+    }
+    // The four credential/config reads are independent D1 queries;
+    // run them concurrently instead of serially (they were the bulk
+    // of this endpoint's latency). A corrupt permissions library
+    // reads as no rules: non-admins see no protected path, admins
+    // are unaffected. Share grants are a second, independent read
+    // credential: they cover exactly one shared subtree and never
+    // widen account access. DAV does not consult grants at all (it
+    // never calls this helper), so shares are web-only by
+    // construction.
+    const [config, permConfig, identity, grant] = await Promise.all([
+      getProtectionConfig(db),
+      getPermissionsConfig(db),
+      getReadIdentity(context, db),
+      verifyShareGrant(context, db),
+    ]);
     if (config.corrupted) return configCorruptResponse();
-    // A corrupt permissions library reads as no rules: non-admins see
-    // no protected path, admins are unaffected.
-    const permConfig = await getPermissionsConfig(db);
     const rules = permConfig.corrupted ? [] : permConfig.rules;
-    const identity = await getReadIdentity(context, db);
-    // Share grants are a second, independent read credential: they
-    // cover exactly one shared subtree and never widen account
-    // access. DAV does not consult grants at all (it never calls
-    // this helper), so shares are web-only by construction.
-    const grant = await verifyShareGrant(context, db);
     const listPath = path || '';
     // Single-file share (v23 Sunday: share prefix is a full file key,
     // e.g. "Sermons/.../第4讲-William.pdf"). cleanShareRow normalizes
@@ -95,11 +120,25 @@ export async function onRequestGet(context) {
       }
     }
 
-    const objList = await bucket.list({
-      prefix,
-      delimiter: '/',
-      include: ['httpMetadata', 'customMetadata'],
-    });
+    // R2 list returns at most 1000 keys per call; follow the cursor
+    // so a folder with more entries is listed completely instead of
+    // silently truncating at the first page.
+    const allObjects = [];
+    const allPrefixes = [];
+    let cursor;
+    do {
+      const page = await bucket.list({
+        prefix,
+        delimiter: '/',
+        include: ['httpMetadata', 'customMetadata'],
+        limit: 1000,
+        ...(cursor ? { cursor } : {}),
+      });
+      allObjects.push(...(page.objects || []));
+      allPrefixes.push(...(page.delimitedPrefixes || []));
+      cursor = page.truncated ? page.cursor : undefined;
+    } while (cursor);
+    const objList = { objects: allObjects, delimitedPrefixes: allPrefixes };
     const objKeys = objList.objects
       // Folder markers are storage internals, never user files: hide
       // them here (and in every other listing) via the shared helper
@@ -163,10 +202,16 @@ export async function onRequestGet(context) {
       const entry = await resolveAlias(db, prefix);
       if (entry && entry.kind === 'folder') aliasPrefix = entry.key;
     }
-    return new Response(
-      JSON.stringify({ value: objKeys, folders, aliasPrefix }), {
-      headers: { 'Content-Type': 'application/json' },
-    });
+    const response = await jsonWithEtag(
+      context.request,
+      { value: objKeys, folders, aliasPrefix },
+      anonymous
+        ? 'public, max-age=0, s-maxage=15'
+        : 'private, no-cache'
+    );
+    if (!anonymous) return response;
+    edgeCachePut(context, context.request, response);
+    return withClientCacheControl(response);
   } catch (e) {
     return new Response(e.toString(), { status: 500 });
   }

@@ -76,6 +76,10 @@ ul {
   margin-bottom: 10px;
   border-radius: 10px;
   transition: background-color 0.2s ease-in-out;
+  /* Long folders: skip layout/paint of off-screen rows (fixed row
+     height makes the intrinsic size exact, so no scrollbar jump). */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 74px;
 }
 
 .file-list > li:hover {
@@ -93,6 +97,8 @@ input[type="search"] {
   border-radius: 16px;
   width: 100%;
   padding: 8px 12px;
+  min-height: 42px;
+  box-sizing: border-box;
   /* iOS Safari：输入框字号 < 16px 时点按会整页放大，写死 16px 防放大。 */
   font-size: 16px;
 }
@@ -153,7 +159,7 @@ input[type="search"] {
   text-overflow: ellipsis;
   overflow: hidden;
   margin-top: 4px;
-  color: dimgray;
+  color: #3f4750;
   font-size: 0.8em;
 }
 
@@ -268,4 +274,9 @@ button {
   outline: 2px solid rgb(57, 144, 155);
   outline-offset: 3px;
   border-radius: 8px;
+}
+
+input[type="search"]::placeholder {
+  color: #5f6b72;
+  opacity: 1;
 }

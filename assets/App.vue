@@ -89,13 +89,15 @@
     </div>
     <div class="ctrl">
       <a class="logo-chip" href="/" title="回到网盘首页" aria-label="回到网盘首页" @click.prevent="goHome">⌖</a>
-      <label class="ctrl-search">
+      <label v-if="!shareMode || shareState === 'ready'" class="ctrl-search">
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#8b949e" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
         <input
           type="search"
           v-model="search"
-          aria-label="Search"
-          placeholder="在星图中检索文件…" />
+          aria-label="搜索当前文件夹"
+          placeholder="在星图中检索当前文件夹…" />
+        <button v-if="search" type="button" class="search-clear" aria-label="清除搜索" @click.prevent="clearSearch">✕</button>
+        <span v-if="search.trim()" class="search-count" role="status">找到 {{ searchResultCount }} 个</span>
       </label>
     </div>
 </template>
@@ -108,27 +110,31 @@
         aria-label="回到网盘首页"
         @click.prevent="goHome">
         <img
-          src="/assets/homescreen.png"
+          src="/assets/homescreen.png?v=20261222-01"
           alt="FlarePan"
           style="height: 24px" />
         <h1 class="app-title" style="font-size: 20px;margin: 0 25px 0 8px; user-select: none;">FlarePan</h1>
       </a>
 
-      <input
-        type="search"
-        v-model="search"
-        aria-label="Search"
-        placeholder="🍿 输入以全局搜索文件" />
+      <span v-if="!shareMode || shareState === 'ready'" class="search-wrap">
+        <input
+          type="search"
+          v-model="search"
+          aria-label="搜索当前文件夹"
+          placeholder="🍿 搜索当前文件夹" />
+        <button v-if="search" type="button" class="search-clear" aria-label="清除搜索" @click="clearSearch">✕</button>
+        <span v-if="search.trim()" class="search-count" role="status">找到 {{ searchResultCount }} 个</span>
+      </span>
     </div>
     <div v-if="isStarship && (!shareMode || shareState === 'ready')" class="chart">
       <nav class="crumbs">
         <!-- 根级是当前地名纯文本（IA：位置切换已移到位置标签栏，
              面包屑只剩文件夹路径，不再是下拉）。 -->
-        <span class="here">{{ crumbs[0].label }}</span>
+        <span class="here" :title="crumbs[0].label">{{ crumbs[0].label }}</span>
         <span v-if="crumbs.length > 1" class="chev">▸</span>
         <template v-for="(c, i) in crumbs.slice(1)" :key="activeDriveMount ? 'drive-' + c.driveId : c.path">
-          <a v-if="i < crumbs.length - 2" href="#" @click.prevent="crumbClick(c)">{{ c.label }}</a>
-          <span v-else class="cur">{{ c.label }}</span>
+          <a v-if="i < crumbs.length - 2" href="#" :title="c.label" @click.prevent="crumbClick(c)">{{ c.label }}</a>
+          <span v-else class="cur" :title="c.label">{{ c.label }}</span>
           <span v-if="i < crumbs.length - 2" class="chev">▸</span>
         </template>
       </nav>
@@ -142,10 +148,8 @@
         <span class="num">v{{ appVersion }}</span>
       </div>
     </div>
-    <div
-      v-if="shareMode && shareState === 'loading'"
-      style="margin: 20px 0; text-align: center">
-      <span style="font-size: 20px;">加载中...</span>
+    <div v-if="shareMode && shareState === 'loading'" class="voyager-state list-state">
+      <span class="state-spinner" aria-hidden="true"></span><span>正在加载…</span>
     </div>
     <div
       v-else-if="shareMode && shareState === 'invalid'"
@@ -174,10 +178,16 @@
         <span>正在验证提取码…</span>
       </div>
       <div v-else>
+        <label class="share-code-label" for="share-code-input">提取码</label>
         <input
+          id="share-code-input"
+          ref="shareCodeInput"
           v-model="shareCode"
           maxlength="8"
           placeholder="提取码"
+          autocomplete="one-time-code"
+          autocapitalize="characters"
+          spellcheck="false"
           @keyup.enter="submitShareCode"
           class="share-code-input" />
         <div><button @click="submitShareCode" class="share-enter-btn">进入</button></div>
@@ -192,6 +202,19 @@
       @dragleave="onMountDragLeave"
       @dragover.prevent
       @drop="onMountDrop">
+      <div v-if="shareMode && shareState === 'ready'" class="share-title-row">
+        <span class="share-title-name" :title="shareTitleName">{{ shareTitleName }}</span>
+        <span class="share-title-meta">{{ shareExpiryText }} · 只读</span>
+      </div>
+      <nav v-if="!isStarship && (!shareMode || shareState === 'ready')" class="crumbs crumbs-original" aria-label="当前路径">
+        <span class="here" :title="crumbs[0].label">{{ crumbs[0].label }}</span>
+        <span v-if="crumbs.length > 1" class="chev">▸</span>
+        <template v-for="(c, i) in crumbs.slice(1)" :key="'orig-' + (activeDriveMount ? 'drive-' + c.driveId : c.path)">
+          <a v-if="i < crumbs.length - 2" href="#" :title="c.label" @click.prevent="crumbClick(c)">{{ c.label }}</a>
+          <span v-else class="cur" :title="c.label">{{ c.label }}</span>
+          <span v-if="i < crumbs.length - 2" class="chev">▸</span>
+        </template>
+      </nav>
       <!-- 位置标签栏（IA）：[我的网盘] [挂载…] [+] [管理]，常驻渲染
            （零挂载时也显示“我的网盘”与“＋”，页面不显空）；
            点一下即切换位置（复用 switchLocation）。状态点复用
@@ -200,7 +223,7 @@
            星际皮肤的面包屑在 .chart 行里另有去处，见上）。 -->
       <div v-if="!shareMode" class="places">
         <div class="places-scroll" ref="placesScroll" @scroll="updatePlacesFade">
-          <button class="chip" :class="{ on: !activeLocationMount }" @click="switchLocation('', '')">我的网盘</button>
+          <button class="chip" :class="{ on: !activeLocationMount }" title="我的网盘" @click="switchLocation('', '')"><span class="chip-label">我的网盘</span></button>
           <button
             v-for="m in davMounts" :key="'dav-' + m.id" class="chip"
             :class="{ on: activeMountId === m.id }"
@@ -209,8 +232,9 @@
             @touchstart="onMountTipTouchStart(m, $event)"
             @touchend="onMountTipTouchEnd"
             @touchcancel="onMountTipTouchEnd"
+            :title="m.name"
             @click="switchLocation(m.id, 'dav')">
-            <span class="loc-dot" :class="mountDotClass(m)"></span>{{ m.name }}
+            <span class="loc-dot" :class="mountDotClass(m)"></span><span class="chip-label">{{ m.name }}</span>
           </button>
           <button
             v-for="m in driveMounts" :key="'drive-' + m.id" class="chip"
@@ -220,10 +244,11 @@
             @touchstart="onMountTipTouchStart(m, $event)"
             @touchend="onMountTipTouchEnd"
             @touchcancel="onMountTipTouchEnd"
+            :title="m.name"
             @click="switchLocation(m.id, 'drive')">
-            <span class="loc-dot" :class="mountDotClass(m)"></span>{{ m.name }}
+            <span class="loc-dot" :class="mountDotClass(m)"></span><span class="chip-label">{{ m.name }}</span>
           </button>
-          <button class="chip add" title="添加挂载" @click="openAddMount">＋</button>
+          <button class="chip add" title="添加挂载" aria-label="添加挂载" @click="openAddMount">＋</button>
         </div>
         <button v-if="davMounts.length || driveMounts.length" class="chip manage" @click="openMountManager">管理</button>
       </div>
@@ -236,7 +261,7 @@
         <!-- 挂载内新建入口（二阶段）：列表头右端液态玻璃「＋ 新建」钮，
              点开是玻璃下拉菜单（上传文件 / 新建文件夹）。只在挂载内渲染；
              桌面与手机同一套交互（手机上只剩 ＋ 圆钮）。 -->
-        <div v-if="activeMount && !shareMode" class="create-wrap">
+        <div v-if="(activeMount || canManageMain) && !shareMode" class="create-wrap">
           <button class="create-btn" :class="{ open: showCreateMenu }" @click.stop="toggleCreateMenu" aria-haspopup="true" :aria-expanded="showCreateMenu ? 'true' : 'false'">
             <span class="plus"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14" /></svg></span>
             <span class="lbl">新建</span>
@@ -250,20 +275,36 @@
               <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z" /><path d="M12 11v6M9 14h6" /></svg>
               <span class="mi-text"><span class="mi-label">新建文件夹</span><span class="hint">在当前文件夹内创建</span></span>
             </button>
+            <button v-if="canManageMain" role="menuitem" @click="pickCreate('share')">
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="12" r="3"/><circle cx="18" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="M8.6 10.6l6.8-3.2M8.6 13.4l6.8 3.2"/></svg>
+              <span class="mi-text"><span class="mi-label">分享当前文件夹</span><span class="hint">生成提取码分享链接</span></span>
+            </button>
+            <a v-if="canManageMain" role="menuitem" class="create-menu-link" href="/admin">
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+              <span class="mi-text"><span class="mi-label">管理后台</span><span class="hint">账号、分享与全部设置</span></span>
+            </a>
           </div>
           <input ref="mountFileInput" type="file" multiple style="display:none" @change="onMountFilePicked" />
         </div>
       </div>
-      <div v-if="dragOver && activeMount && !shareMode" class="mount-drop-mask">
+      <div v-if="dragOver && (activeMount || canManageMain) && !shareMode" class="mount-drop-mask">
         松手上传到当前文件夹<span v-if="dragFileCount"> · {{ dragFileCount }} 个文件</span>
       </div>
       <div v-if="navLoading" class="list-loading-bar"></div>
+      <div v-if="listErrorBar" class="list-error-bar" role="alert">
+        <span>{{ listErrorBar }}</span>
+        <button type="button" @click="fetchFiles">重试</button>
+      </div>
       <ul class="file-list">
         <li v-if="(cwd !== '' || (activeDriveMount && driveFolderId !== 'root')) && (!shareMode || cwd !== shareRoot)">
           <div
             tabindex="0"
+            role="button"
+            aria-label="返回上级目录"
             class="file-item"
             @click="onUpRowClick"
+            @keydown.enter.prevent="onUpRowClick"
+            @keydown.space.prevent="onUpRowClick"
             @contextmenu.prevent>
             <div class="file-icon tile-up">
               <svg  viewBox="0 0 576 512"
@@ -278,8 +319,12 @@
         <li v-for="folder in filteredFolders" :key="folderKey(folder)">
           <div
             tabindex="0"
+            role="button"
+            :aria-label="'打开文件夹 ' + folderDisplayName(folder)"
             class="file-item"
             @click="onFolderClick(folder)"
+            @keydown.enter.prevent="onFolderClick(folder)"
+            @keydown.space.prevent="onFolderClick(folder)"
             @contextmenu.prevent="onFolderContextMenu(folder)">
             <div class="file-icon tile-folder">
               <svg  viewBox="0 0 576 512"
@@ -287,11 +332,8 @@
                 <path d="M384 480l48 0c11.4 0 21.9-6 27.6-15.9l112-192c5.8-9.9 5.8-22.1 .1-32.1S555.5 224 544 224l-400 0c-11.4 0-21.9 6-27.6 15.9L48 357.1 48 96c0-8.8 7.2-16 16-16l117.5 0c4.2 0 8.3 1.7 11.3 4.7l26.5 26.5c21 21 49.5 32.8 79.2 32.8L416 144c8.8 0 16 7.2 16 16l0 32 48 0 0-32c0-35.3-28.7-64-64-64L298.5 96c-17 0-33.3-6.7-45.3-18.7L226.7 50.7c-12-12-28.3-18.7-45.3-18.7L64 32C28.7 32 0 60.7 0 96L0 416c0 35.3 28.7 64 64 64l23.7 0L384 480z"/>
               </svg>
             </div>
-            <div class="file-info-container"><span class="file-name" v-text="folderDisplayName(folder)"></span>
-              <span v-if="activeMount" class="dav-badge">{{ activeMountName }}</span>
-              <span v-if="activeDriveMount" class="dav-badge">Google Drive</span>
-            </div>
-            <div v-if="!shareMode && !isDriveFolderObj(folder)" style="margin-right: 10px;" class="iconbtn" @click.stop="
+            <div class="file-info-container"><span class="file-name" :title="folderDisplayName(folder)" v-text="folderDisplayName(folder)"></span></div>
+            <button type="button" v-if="!shareMode && !isDriveFolderObj(folder)" style="margin-right: 10px;" class="iconbtn" :aria-label="'更多操作：' + folderDisplayName(folder)" @click.stop="
               showContextMenu = true;
             focusedItem = folder;
             ">
@@ -305,13 +347,16 @@
                   d="M341.333333 533.333333a128 128 0 0 1 128 128v149.333334a128 128 0 0 1-128 128H192a128 128 0 0 1-128-128v-149.333334a128 128 0 0 1 128-128h149.333333z m469.333334 0a128 128 0 0 1 128 128v149.333334a128 128 0 0 1-128 128h-149.333334a128 128 0 0 1-128-128v-149.333334a128 128 0 0 1 128-128h149.333334z m-469.333334 64H192a64 64 0 0 0-63.893333 60.245334L128 661.333333v149.333334a64 64 0 0 0 60.245333 63.893333L192 874.666667h149.333333a64 64 0 0 0 63.893334-60.245334L405.333333 810.666667v-149.333334a64 64 0 0 0-60.245333-63.893333L341.333333 597.333333z m469.333334 0h-149.333334a64 64 0 0 0-63.893333 60.245334L597.333333 661.333333v149.333334a64 64 0 0 0 60.245334 63.893333L661.333333 874.666667h149.333334a64 64 0 0 0 63.893333-60.245334L874.666667 810.666667v-149.333334a64 64 0 0 0-60.245334-63.893333L810.666667 597.333333zM341.333333 64a128 128 0 0 1 128 128v149.333333a128 128 0 0 1-128 128H192a128 128 0 0 1-128-128V192a128 128 0 0 1 128-128h149.333333z m469.333334 0a128 128 0 0 1 128 128v149.333333a128 128 0 0 1-128 128h-149.333334a128 128 0 0 1-128-128V192a128 128 0 0 1 128-128h149.333334zM341.333333 128H192a64 64 0 0 0-63.893333 60.245333L128 192v149.333333a64 64 0 0 0 60.245333 63.893334L192 405.333333h149.333333a64 64 0 0 0 63.893334-60.245333L405.333333 341.333333V192a64 64 0 0 0-60.245333-63.893333L341.333333 128z m469.333334 0h-149.333334a64 64 0 0 0-63.893333 60.245333L597.333333 192v149.333333a64 64 0 0 0 60.245334 63.893334L661.333333 405.333333h149.333334a64 64 0 0 0 63.893333-60.245333L874.666667 341.333333V192a64 64 0 0 0-60.245334-63.893333L810.666667 128z"
                   :fill="isStarship ? '#c9d1d9' : '#2c2c2c'" p-id="6485"></path>
               </svg>
-            </div>
+            </button>
           </div>
         </li>
         <li v-for="file in filteredFiles" :key="file.key">
-          <div @click="openFile(file)" @contextmenu.prevent="
-            showContextMenu = true;
-          focusedItem = file;" class="file-item" style="position: relative;">
+          <div tabindex="0" role="button" :aria-label="'打开 ' + fileDisplayName(file)"
+            @click="openFile(file)"
+            @keydown.enter.prevent="openFile(file)"
+            @keydown.space.prevent="openFile(file)"
+            @contextmenu.prevent="onFileContextMenu(file)"
+            class="file-item" style="position: relative;">
             <MimeIcon
               :content-type="fileContentType(file)"
               :thumbnail="file.customMetadata && file.customMetadata.thumbnail
@@ -319,15 +364,13 @@
               : null
               " />
             <div class="file-info-container">
-              <div class="file-name" v-text="fileDisplayName(file)"></div>
+              <div class="file-name" :title="fileDisplayName(file)" v-text="fileDisplayName(file)"></div>
               <div class="file-attr">
-                <span v-if="activeMount" class="dav-badge">{{ activeMountName }}</span>
-                <span v-if="activeDriveMount" class="dav-badge">Google Drive</span>
-                <span v-text="new Date(file.uploaded).toLocaleString('zh-CN', { hour12: false })"></span>
+                <span v-text="formatDate(file.uploaded)"></span>
                 <span v-text="fileSizeText(file)"></span>
               </div>
             </div>
-            <div v-if="!shareMode" style="margin-right: 10px;" class="iconbtn" @click.stop="
+            <button type="button" v-if="!shareMode" style="margin-right: 10px;" class="iconbtn" :aria-label="'更多操作：' + fileDisplayName(file)" @click.stop="
               showContextMenu = true;
             focusedItem = file;
             ">
@@ -341,52 +384,47 @@
                   d="M341.333333 533.333333a128 128 0 0 1 128 128v149.333334a128 128 0 0 1-128 128H192a128 128 0 0 1-128-128v-149.333334a128 128 0 0 1 128-128h149.333333z m469.333334 0a128 128 0 0 1 128 128v149.333334a128 128 0 0 1-128 128h-149.333334a128 128 0 0 1-128-128v-149.333334a128 128 0 0 1 128-128h149.333334z m-469.333334 64H192a64 64 0 0 0-63.893333 60.245334L128 661.333333v149.333334a64 64 0 0 0 60.245333 63.893333L192 874.666667h149.333333a64 64 0 0 0 63.893334-60.245334L405.333333 810.666667v-149.333334a64 64 0 0 0-60.245333-63.893333L341.333333 597.333333z m469.333334 0h-149.333334a64 64 0 0 0-63.893333 60.245334L597.333333 661.333333v149.333334a64 64 0 0 0 60.245334 63.893333L661.333333 874.666667h149.333334a64 64 0 0 0 63.893333-60.245334L874.666667 810.666667v-149.333334a64 64 0 0 0-60.245334-63.893333L810.666667 597.333333zM341.333333 64a128 128 0 0 1 128 128v149.333333a128 128 0 0 1-128 128H192a128 128 0 0 1-128-128V192a128 128 0 0 1 128-128h149.333333z m469.333334 0a128 128 0 0 1 128 128v149.333333a128 128 0 0 1-128 128h-149.333334a128 128 0 0 1-128-128V192a128 128 0 0 1 128-128h149.333334zM341.333333 128H192a64 64 0 0 0-63.893333 60.245333L128 192v149.333333a64 64 0 0 0 60.245333 63.893334L192 405.333333h149.333333a64 64 0 0 0 63.893334-60.245333L405.333333 341.333333V192a64 64 0 0 0-60.245333-63.893333L341.333333 128z m469.333334 0h-149.333334a64 64 0 0 0-63.893333 60.245333L597.333333 192v149.333333a64 64 0 0 0 60.245334 63.893334L661.333333 405.333333h149.333334a64 64 0 0 0 63.893333-60.245333L874.666667 341.333333V192a64 64 0 0 0-60.245334-63.893333L810.666667 128z"
                   :fill="isStarship ? '#c9d1d9' : '#2c2c2c'" p-id="6485"></path>
               </svg>
-            </div>
+            </button>
           </div>
         </li>
       </ul>
       <div v-if="activeDriveMount && driveNextPageToken" style="margin: 16px 0; text-align: center">
-        <button @click="loadMoreDriveFiles" :disabled="driveLoadMoreBusy" class="voyager-retry" style="padding: 8px 20px;">{{ driveLoadMoreBusy ? '加载中…' : '加载更多' }}</button>
+        <button @click="loadMoreDriveFiles" :disabled="driveLoadMoreBusy" class="voyager-retry" style="padding: 8px 20px;">{{ driveLoadMoreBusy ? '正在加载…' : '加载更多' }}</button>
       </div>
-    </div>
     <div
       v-if="loading && (!shareMode || shareState === 'ready')"
-      class="voyager-state"
-      style="margin: 20px 0; text-align: center">
-      <span style="font-size: 20px;">加载中...</span>
+      class="voyager-state list-state">
+      <span class="state-spinner" aria-hidden="true"></span><span>正在加载…</span>
     </div>
-    <div v-else-if="loadError === 'forbidden' && (!shareMode || shareState === 'ready')" class="voyager-state" style="margin: 20px 0; text-align: center">
-      <span style="font-size: 20px;">该文件夹无权访问</span>
+    <div v-else-if="loadError === 'forbidden' && !hasListContent && (!shareMode || shareState === 'ready')" class="voyager-state list-state">
+      <span>该文件夹无权访问</span>
       <div style="margin-top: 10px;"><button @click="openLoginModal(() => fetchFiles())" class="voyager-retry" style="padding: 8px 20px;">登录后查看</button></div>
     </div>
     <div
-      v-else-if="loadError && (!shareMode || shareState === 'ready')"
-      class="voyager-state"
-      style="margin: 20px 0; text-align: center">
-      <span style="font-size: 20px;">加载失败，请稍后重试</span>
+      v-else-if="loadError && !hasListContent && (!shareMode || shareState === 'ready')"
+      class="voyager-state list-state">
+      <span>加载失败，请稍后重试</span>
       <div style="margin-top: 10px;"><button @click="fetchFiles" class="voyager-retry" style="padding: 8px 20px;">重试</button></div>
     </div>
     <div
-      v-else-if="activeMount && mountLoadError && (!shareMode || shareState === 'ready')"
-      class="voyager-state"
-      style="margin: 20px 0; text-align: center">
-      <span style="font-size: 20px;">{{ mountLoadError === 'auth' ? '用户名或密码错误' : '挂载加载失败，请稍后重试' }}</span>
+      v-else-if="activeMount && mountLoadError && !hasListContent && (!shareMode || shareState === 'ready')"
+      class="voyager-state list-state">
+      <span>{{ mountLoadError === 'auth' ? '用户名或密码错误' : '挂载加载失败，请稍后重试' }}</span>
       <div style="margin-top: 10px;">
         <button v-if="activeMount && !activeMount.rememberPassword" @click="openMountPassword(activeMount)" class="voyager-retry" style="padding: 8px 20px;">重新输入密码</button>
         <button @click="fetchFiles" class="voyager-retry" style="padding: 8px 20px;">重试</button>
       </div>
     </div>
     <div
-      v-else-if="activeDriveMount && mountLoadError && (!shareMode || shareState === 'ready')"
-      class="voyager-state"
-      style="margin: 20px 0; text-align: center">
-      <span style="font-size: 20px;">{{ driveLoadErrorText }}</span>
+      v-else-if="activeDriveMount && mountLoadError && !hasListContent && (!shareMode || shareState === 'ready')"
+      class="voyager-state list-state">
+      <span>{{ driveLoadErrorText }}</span>
       <div style="margin-top: 10px;">
         <button v-if="mountLoadError === 'auth'" @click="reauthDriveMount(activeDriveMount)" class="voyager-retry" style="padding: 8px 20px;">重新授权</button>
         <button @click="fetchFiles" class="voyager-retry" style="padding: 8px 20px;">重试</button>
       </div>
     </div>
-    <div v-else-if="(!shareMode || shareState === 'ready') && !filteredFiles.length && !filteredFolders.length" class="voyager-state" style="margin: 20px 0; text-align: center">
+    <div v-else-if="(!shareMode || shareState === 'ready') && !loading && !filteredFiles.length && !filteredFolders.length" class="voyager-state list-state empty-in-panel">
       <!-- 空态插画（内联 SVG，自包含不引外部图片）：敞开的文件夹 +
            漂浮的星点 + 虚线轨道，贴合星际主题；颜色走 currentColor，
            原始皮肤青色、星际皮肤荧光绿（见 skin-starship.css）。
@@ -414,35 +452,46 @@
       </svg>
       <div class="empty-state-text">{{ emptyStateText }}</div>
       <div class="empty-state-sub">{{ emptyStateSub }}</div>
+      <div class="empty-state-actions">
+        <button v-if="search.trim()" class="voyager-retry" @click="clearSearch">清除搜索</button>
+        <template v-else-if="(canManageMain || activeMount) && !shareMode">
+          <button class="voyager-retry" @click="pickCreate('upload')">上传文件</button>
+          <button class="voyager-retry" @click="pickCreate('mkdir')">新建文件夹</button>
+        </template>
+        <template v-else-if="!shareMode && !activeLocationMount">
+          <button class="voyager-retry" @click="openLoginModal(() => { refreshAuthState(); fetchFiles(); })">登录</button>
+          <button class="voyager-retry" @click="openAddMount">添加挂载</button>
+        </template>
+      </div>
     </div>
-    <Dialog v-model="showContextMenu">
+    </div>
+    <Dialog v-model="showContextMenu" aria-label="文件操作">
       <div class="contextmenu-head">
         <div
           v-text="focusedItemName"
+          :title="focusedItemName"
           class="contextmenu-filename"
           @click.stop.prevent
           style="height:20px;width: 100%; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"></div>
       </div>
       <ul v-if="typeof focusedItem === 'string'" class="contextmenu-list">
         <li v-if="activeMount">
-          <button @click="copyMountPath(focusedItem)">
-            <span>复制挂载内路径</span>
-          </button>
+          <button @click="copyMountPath(focusedItem)"><span>复制挂载内路径</span></button>
         </li>
-        <li v-if="activeMount">
-          <button @click="openRenameDialog(focusedItem)">
-            <span>重命名</span>
-          </button>
+        <li v-if="activeMount || canManageMain">
+          <button @click="openRenameDialog(focusedItem)"><span>重命名</span></button>
         </li>
-        <li v-if="activeMount">
-          <button @click="openDeleteDialog(focusedItem)" class="dav-danger-text">
-            <span>删除</span>
-          </button>
+        <li v-if="canManageMain">
+          <button @click="openShareCreate(focusedItem)"><span>分享此文件夹</span></button>
         </li>
-        <li v-else>
-          <button @click="copyLink(`/?p=${encodeURIComponent(focusedItem)}`, 'folder:' + focusedItem)">
-            <span>复制链接</span>
-          </button>
+        <li v-if="activeMount || canManageMain">
+          <button @click="openDeleteDialog(focusedItem)" class="dav-danger-text"><span>删除</span></button>
+        </li>
+        <li v-if="!activeMount && !shareMode">
+          <button @click="copyLink(`/?p=${encodeURIComponent(focusedItem)}`, 'folder:' + focusedItem)"><span>复制链接</span></button>
+        </li>
+        <li v-if="shareMode">
+          <button @click="onFolderClick(focusedItem); showContextMenu = false"><span>打开文件夹</span></button>
         </li>
       </ul>
       <ul v-else class="contextmenu-list">
@@ -453,29 +502,21 @@
           </button>
         </li>
         <li v-if="activeMount">
-          <button @click="copyMountPath(focusedItem)">
-            <span>复制挂载内路径</span>
-          </button>
+          <button @click="copyMountPath(focusedItem)"><span>复制挂载内路径</span></button>
         </li>
-        <li v-if="activeMount">
-          <button @click="openRenameDialog(focusedItem)">
-            <span>重命名</span>
-          </button>
+        <li v-if="activeMount || canManageMain">
+          <button @click="openRenameDialog(focusedItem)"><span>重命名</span></button>
         </li>
-        <li v-if="activeMount">
-          <button @click="openDeleteDialog(focusedItem)" class="dav-danger-text">
-            <span>删除</span>
-          </button>
+        <li v-if="activeMount || canManageMain">
+          <button @click="openDeleteDialog(focusedItem)" class="dav-danger-text"><span>删除</span></button>
         </li>
-        <li v-else>
-          <button @click="copyLink('/raw/' + focusedItem.key.split('/').map(encodeURIComponent).join('/'), 'file:' + focusedItem.key)">
-            <span>复制链接</span>
-          </button>
+        <li v-if="!activeMount && !shareMode">
+          <button @click="copyLink('/raw/' + focusedItem.key.split('/').map(encodeURIComponent).join('/'), 'file:' + focusedItem.key)"><span>复制链接</span></button>
         </li>
       </ul>
     </Dialog>
     <!-- 挂载内写操作（二阶段） -->
-    <Dialog :model-value="showMkdirDialog" @update:model-value="($event) => { if (!$event) showMkdirDialog = false; }">
+    <Dialog aria-label="新建文件夹" :model-value="showMkdirDialog" @update:model-value="($event) => { if (!$event) showMkdirDialog = false; }">
       <div class="dav-write-dialog">
         <div class="dav-modal-title">新建文件夹</div>
         <label class="login-field"><span>文件夹名称</span>
@@ -488,7 +529,7 @@
         </div>
       </div>
     </Dialog>
-    <Dialog :model-value="showRenameDialog" @update:model-value="($event) => { if (!$event) showRenameDialog = false; }">
+    <Dialog aria-label="重命名" :model-value="showRenameDialog" @update:model-value="($event) => { if (!$event) showRenameDialog = false; }">
       <div class="dav-write-dialog">
         <div class="dav-modal-title">重命名</div>
         <label class="login-field"><span>新名称</span>
@@ -501,7 +542,7 @@
         </div>
       </div>
     </Dialog>
-    <Dialog :model-value="showDeleteDialog" @update:model-value="($event) => { if (!$event) showDeleteDialog = false; }">
+    <Dialog aria-label="删除确认" :model-value="showDeleteDialog" @update:model-value="($event) => { if (!$event) showDeleteDialog = false; }">
       <div class="dav-write-dialog">
         <div class="dav-modal-title">删除</div>
         <div class="dav-delete-text">{{ deleteText }}</div>
@@ -511,19 +552,19 @@
         </div>
       </div>
     </Dialog>
-    <Dialog :model-value="!!uploadConflict" @update:model-value="($event) => { if (!$event) resolveUploadConflict('cancel'); }">
+    <Dialog aria-label="同名文件冲突" :model-value="!!uploadConflict" @update:model-value="($event) => { if (!$event) resolveUploadConflict('cancel'); }">
       <div class="dav-write-dialog" v-if="uploadConflict">
         <div class="dav-modal-title">已存在同名文件</div>
         <div class="dav-delete-text">「{{ uploadConflict.item.name }}」已存在，要怎么处理？</div>
         <label class="dav-check"><input type="checkbox" v-model="uploadConflict.applyToAll" /> 本次批量都这样处理</label>
-        <div class="dav-form-btns">
+        <div class="dav-form-btns conflict-btns">
           <button class="login-modal-cancel" @click="resolveUploadConflict('cancel')">取消</button>
           <button class="login-modal-cancel" @click="resolveUploadConflict('rename')">改名上传</button>
-          <button class="login-modal-primary" @click="resolveUploadConflict('overwrite')">覆盖</button>
+          <button class="login-modal-cancel conflict-overwrite" @click="resolveUploadConflict('overwrite')">覆盖</button>
         </div>
       </div>
     </Dialog>
-    <Dialog :model-value="!!textConflict" @update:model-value="($event) => { if (!$event) resolveTextConflict(false); }">
+    <Dialog aria-label="文件冲突" :model-value="!!textConflict" @update:model-value="($event) => { if (!$event) resolveTextConflict(false); }">
       <div class="dav-write-dialog" v-if="textConflict">
         <div class="dav-modal-title">文件已被改过</div>
         <div class="dav-delete-text">{{ textConflict.detail }}</div>
@@ -558,7 +599,7 @@
       <div class="mount-tip-title"><span class="loc-dot" :class="mountTip.dotClass"></span>{{ mountTip.title }}</div>
       <div class="mount-tip-detail">{{ mountTip.detail }}</div>
     </div>
-    <Dialog :model-value="showManualCopy" @update:model-value="($event) => { if (!$event) closeManualCopy(); }">
+    <Dialog aria-label="手动复制链接" :model-value="showManualCopy" @update:model-value="($event) => { if (!$event) closeManualCopy(); }">
       <div style="padding: 6px 4px 2px; font-size: 15px; font-weight: 600;">
         {{ manualCopyTitle }}
       </div>
@@ -628,21 +669,46 @@
       v-if="infoFile"
       :file="infoFile"
       @close="closeInfo" />
-    <Dialog v-model="showAudioPrompt">
-      <div class="audio-prompt">
-        <div class="audio-prompt-title">播放音频</div>
-        <div class="audio-prompt-name">{{ pendingAudio ? pendingAudio.key.split('/').pop() : '' }}</div>
-        <div class="audio-prompt-text">是否播放当前文件夹中的所有音频？</div>
-        <div class="audio-prompt-btns">
-          <button class="audio-prompt-primary" @click="confirmAudioPlay(true)">播放全部</button>
-          <button @click="confirmAudioPlay(false)">只播放这一首</button>
-          <button @click="showAudioPrompt = false">取消</button>
-        </div>
+    <Dialog aria-label="分享文件夹" :model-value="showShareCreate" @update:model-value="($event) => { if (!$event) showShareCreate = false; }">
+      <div class="dav-write-dialog">
+        <div class="dav-modal-title">分享文件夹</div>
+        <div class="dav-delete-text" :title="shareCreatePrefix">「{{ shareCreateName }}」</div>
+        <template v-if="!shareCreateResult">
+          <label class="login-field"><span>有效期</span>
+            <select v-model="shareCreateExpiry" class="share-expiry-select">
+              <option value="7d">7 天</option>
+              <option value="30d">30 天</option>
+              <option value="permanent">长期有效</option>
+            </select>
+          </label>
+          <div v-if="shareCreateError" class="login-modal-error">{{ shareCreateError }}</div>
+          <div class="dav-form-btns">
+            <button class="login-modal-cancel" @click="showShareCreate = false">取消</button>
+            <a v-if="shareCreateNeedsAdmin" class="login-modal-cancel share-admin-link" href="/admin">去管理后台设置</a>
+            <button class="login-modal-primary" @click="submitShareCreate" :disabled="shareCreateBusy">{{ shareCreateBusy ? '生成中…' : '生成分享链接' }}</button>
+          </div>
+        </template>
+        <template v-else>
+          <label class="login-field"><span>分享链接</span>
+            <input readonly :value="shareCreateResult.url" @focus="$event.target.select()" />
+          </label>
+          <label class="login-field"><span>提取码（只显示这一次）</span>
+            <input readonly :value="shareCreateResult.code" @focus="$event.target.select()" />
+          </label>
+          <div class="dav-form-btns">
+            <button class="login-modal-cancel" @click="showShareCreate = false">关闭</button>
+            <button class="login-modal-primary" @click="copyShareCreateResult">复制链接与提取码</button>
+          </div>
+        </template>
       </div>
     </Dialog>
-    <Dialog :model-value="showLogin" @update:model-value="onLoginDialogToggle" class="login-dialog">
+    <div v-if="pendingDelete" class="undo-bar" role="status">
+      <span class="undo-text">已删除「{{ pendingDelete.name }}」，5 秒后真正删除</span>
+      <button type="button" class="undo-btn" @click="undoPendingDelete">撤销</button>
+    </div>
+    <Dialog aria-label="登录" :model-value="showLogin" @update:model-value="onLoginDialogToggle" class="login-dialog">
       <form class="login-modal" @submit.prevent="submitLogin">
-        <div class="login-modal-title">管理员登录</div>
+        <div class="login-modal-title">登录</div>
         <div class="login-modal-sub">该内容需要登录后查看</div>
         <label class="login-field">
           <span>账号</span>
@@ -650,7 +716,7 @@
             ref="loginUserInput"
             v-model="loginUser"
             type="text"
-            placeholder="请输入管理员账号"
+            placeholder="请输入账号" autofocus
             autocomplete="username"
             :disabled="loginBusy" />
         </label>
@@ -671,7 +737,7 @@
         <div class="login-modal-hint">没有账号？请使用分享链接并输入提取码进入。</div>
       </form>
     </Dialog>
-    <Dialog :model-value="showMountManager" @update:model-value="($event) => { if (!$event) showMountManager = false; }">
+    <Dialog aria-label="挂载管理" :model-value="showMountManager" @update:model-value="($event) => { if (!$event) showMountManager = false; }">
       <div class="dav-manager">
         <div class="dav-modal-title">挂载管理</div>
         <div v-if="!davMounts.length && !driveMounts.length" class="dav-empty">
@@ -728,7 +794,7 @@
         <div class="dav-privacy">配置与密码只保存在本机浏览器，不会上传到 FlarePan 服务器。换设备或清除浏览器数据后需重新添加。Google 授权信息与 refresh_token 同样只保存在本机浏览器；你也可以随时在 Google 账号 → 第三方访问权限里移除 FlarePan 的授权，移除后本机挂载立即失效。</div>
       </div>
     </Dialog>
-    <Dialog :model-value="showAddMount" @update:model-value="onAddMountToggle">
+    <Dialog aria-label="添加挂载" :model-value="showAddMount" @update:model-value="onAddMountToggle">
       <div class="dav-add">
         <div class="dav-modal-title">{{ editingMountId ? '编辑挂载' : '添加挂载' }}</div>
         <div v-if="!editingMountId" class="dav-tabs">
@@ -805,12 +871,10 @@
           <div class="dav-form-btns">
             <button class="login-modal-primary" @click="startDriveAuth" :disabled="addDriveBusy">{{ addDriveBusy ? '跳转中…' : '连接 Google Drive' }}</button>
           </div>
-          <div class="dav-privacy">Google 授权信息与 refresh_token 只保存在本机浏览器，不会上传到 FlarePan 服务器。换设备或清除浏览器数据后需重新授权。你也可以随时在 Google 账号 → 第三方访问权限里移除 FlarePan 的授权。</div>
         </div>
-        <div class="dav-privacy">配置与密码只保存在本机浏览器，不会上传到 FlarePan 服务器。换设备或清除浏览器数据后需重新添加。</div>
       </div>
     </Dialog>
-    <Dialog :model-value="showMountPassword" @update:model-value="($event) => { if (!$event) showMountPassword = false; }">
+    <Dialog aria-label="输入挂载密码" :model-value="showMountPassword" @update:model-value="($event) => { if (!$event) showMountPassword = false; }">
       <form class="login-modal" @submit.prevent="submitMountPassword">
         <div class="login-modal-title">输入挂载密码</div>
         <div class="login-modal-sub">{{ mountPasswordTarget ? mountPasswordTarget.name : '' }} 未记住密码，请输入密码进入（只保存在本次会话内存中）</div>
@@ -822,7 +886,7 @@
         <button type="button" class="login-modal-cancel" @click="showMountPassword = false">取消</button>
       </form>
     </Dialog>
-    <Dialog :model-value="showShareQr" @update:model-value="($event) => { if (!$event) closeShareQr(); }">
+    <Dialog aria-label="分享挂载二维码" :model-value="showShareQr" @update:model-value="($event) => { if (!$event) closeShareQr(); }">
       <div class="dav-share">
         <div class="dav-modal-title">分享挂载二维码</div>
         <div v-if="shareQrMount" class="dav-share-name">{{ shareQrMount.name }} · {{ shareQrMount.url }}</div>
@@ -872,57 +936,248 @@ const VideoPlayer = defineAsyncComponent(() => import('./VideoPlayer.vue'));
 const TextPreview = defineAsyncComponent(() => import('./TextPreview.vue'));
 const ImagePreview = defineAsyncComponent(() => import('./ImagePreview.vue'));
 const InfoPreview = defineAsyncComponent(() => import('./InfoPreview.vue'));
-import {
-  DAV_MAX_UPLOAD_MB,
-  clearActiveRef,
-  connectionErrorText,
-  davDelete,
-  davErrorText,
-  davFetch,
-  davMkcol,
-  davMove,
-  davPut,
-  davUploadXhr,
-  flarepanQrPayload,
-  loadActiveRef,
-  loadMounts,
-  mediaProxyUrl,
-  normalizeMount,
-  parseDavQr,
-  parsePropfind,
-  parsePropfindOne,
-  plainUrlQrPayload,
-  qrParseErrorText,
-  saveActiveRef,
-  saveMounts,
-  testMountConnection,
-} from '/assets/dav-mounts.mjs';
-import {
-  buildAuthUrl,
-  clearAccessToken,
-  clearDriveActiveRef,
-  clearOAuthPending,
-  driveExportMime,
-  driveFileUrl,
-  driveMediaUrl,
-  exchangeCode,
-  fetchDriveAbout,
-  fetchDriveFiles as fetchDriveList,
-  generateCodeChallenge,
-  generateCodeVerifier,
-  generateState,
-  getAccessToken,
-  getMountProviders,
-  loadDriveActiveRef,
-  loadDriveMounts,
-  loadOAuthPending,
-  normalizeDriveMount,
-  revokeDriveToken,
-  saveDriveActiveRef,
-  saveDriveMounts,
-  saveOAuthPending,
-  setAccessToken,
-} from '/assets/drive-mounts.mjs';
+// 挂载模块懒加载（2026-12-22 性能批次 A）：dav-mounts / drive-mounts
+// 原先静态 import + modulepreload，首屏白下约 51 KB（gzip 约 16 KB）
+// 且首屏覆盖率仅 19%/30%。现在改动态 import：点「＋添加 / 管理」
+// 或打开挂载对话框时预加载，真正调用挂载函数时按需加载；加载
+// 失败弹 toast 且可重试（promise 复位）。
+// 同步调用点分三类处理，保证不破功能：
+// 1. 存储读写（load/saveMounts、activeRef、OAuth pending）与 PKCE
+//    随机串/授权 URL 是无状态小函数，在此按原模块同口径实现，
+//    data() 恢复挂载列表与分享页 ?code= 判断不触发模块下载；
+// 2. 异步函数（davFetch、fetchDriveList 等）先 await 动态 import
+//    再转发，调用方本就 await；
+// 3. 其余同步函数（parsePropfind、normalizeMount 等）转发到已加载
+//    模块——它们都在异步调用之后或挂载对话框交互中才被调用，
+//    预加载已完成；万一未加载完，触发加载并返回安全兜底值 +
+//    toast 提示稍后再试，绝不返回错误数据。
+const DAV_MAX_UPLOAD_MB = 100;
+let davMod = null;
+let davModPromise = null;
+let driveMod = null;
+let driveModPromise = null;
+function loadDavModule() {
+  if (!davModPromise) {
+    davModPromise = import('/assets/dav-mounts.mjs')
+      .then((m) => { davMod = m; return m; })
+      .catch((e) => {
+        davModPromise = null;
+        showPanToast('挂载模块加载失败，请检查网络后重试');
+        throw e;
+      });
+  }
+  return davModPromise;
+}
+function loadDriveModule() {
+  if (!driveModPromise) {
+    driveModPromise = import('/assets/drive-mounts.mjs')
+      .then((m) => { driveMod = m; return m; })
+      .catch((e) => {
+        driveModPromise = null;
+        showPanToast('挂载模块加载失败，请检查网络后重试');
+        throw e;
+      });
+  }
+  return driveModPromise;
+}
+// 点挂载入口（添加/管理/挂载对话框）即预加载两模块，用户填表/
+// 扫码时同步函数已就绪；普通文件浏览不触发。
+try {
+  const preloadMountModules = (e) => {
+    const t = e.target;
+    if (t && t.closest && t.closest(
+        '.places .chip.add, .places .chip.manage, .dav-manager, .dav-add')) {
+      loadDavModule().catch(() => {});
+      loadDriveModule().catch(() => {});
+    }
+  };
+  document.addEventListener('pointerdown', preloadMountModules, true);
+  document.addEventListener('click', preloadMountModules, true);
+} catch (e) {}
+function davSync(name, fallback) {
+  return (...args) => {
+    if (davMod) return davMod[name](...args);
+    loadDavModule().catch(() => {});
+    showPanToast('挂载模块加载中，请稍后再试');
+    return typeof fallback === 'function' ? fallback(...args) : fallback;
+  };
+}
+function driveSync(name, fallback) {
+  return (...args) => {
+    if (driveMod) return driveMod[name](...args);
+    loadDriveModule().catch(() => {});
+    showPanToast('挂载模块加载中，请稍后再试');
+    return typeof fallback === 'function' ? fallback(...args) : fallback;
+  };
+}
+const davAsync = (name) => async (...args) =>
+  (await loadDavModule())[name](...args);
+const driveAsync = (name) => async (...args) =>
+  (await loadDriveModule())[name](...args);
+const davDelete = davAsync('davDelete');
+const davFetch = davAsync('davFetch');
+const davMkcol = davAsync('davMkcol');
+const davMove = davAsync('davMove');
+const davPut = davAsync('davPut');
+const davUploadXhr = davAsync('davUploadXhr');
+const testMountConnection = davAsync('testMountConnection');
+const exchangeCode = driveAsync('exchangeCode');
+const fetchDriveAbout = driveAsync('fetchDriveAbout');
+const fetchDriveList = driveAsync('fetchDriveFiles');
+const getAccessToken = driveAsync('getAccessToken');
+const revokeDriveToken = driveAsync('revokeDriveToken');
+const connectionErrorText = davSync('connectionErrorText', '连接失败，请重试');
+const davErrorText = davSync('davErrorText', '操作失败，请重试');
+const flarepanQrPayload = davSync('flarepanQrPayload', '');
+const mediaProxyUrl = davSync('mediaProxyUrl', '');
+const normalizeMount = davSync('normalizeMount', null);
+const parseDavQr = davSync('parseDavQr', () => ({ ok: false, error: 'loading' }));
+const parsePropfind = davSync('parsePropfind', () => ({ value: [], folders: [] }));
+const parsePropfindOne = davSync('parsePropfindOne', null);
+const plainUrlQrPayload = davSync('plainUrlQrPayload', '');
+const qrParseErrorText = davSync(
+  'qrParseErrorText', '挂载模块加载中，请稍后再试');
+const driveExportMime = driveSync('driveExportMime', null);
+const driveFileUrl = driveSync('driveFileUrl', '');
+const driveMediaUrl = driveSync('driveMediaUrl', '');
+const normalizeDriveMount = driveSync('normalizeDriveMount', null);
+// access_token 只存在 drive-mounts 的内存 Map 里：未加载时排队到
+// 加载后补设，保证 getAccessToken 能读到。
+function setAccessToken(...args) {
+  if (driveMod) return driveMod.setAccessToken(...args);
+  loadDriveModule().then((m) => m.setAccessToken(...args)).catch(() => {});
+}
+function clearAccessToken(...args) {
+  if (driveMod) return driveMod.clearAccessToken(...args);
+  loadDriveModule().then((m) => m.clearAccessToken(...args)).catch(() => {});
+}
+// 存储读写：与 dav-mounts/drive-mounts 同键同口径（键名变更须同步）。
+function loadMounts() {
+  try {
+    const list = JSON.parse(localStorage.getItem('pan-dav-mounts') || 'null');
+    if (!Array.isArray(list)) return [];
+    return list.filter(
+      (m) => m && typeof m.id === 'string' && typeof m.url === 'string');
+  } catch (e) { return []; }
+}
+function saveMounts(mounts) {
+  try {
+    localStorage.setItem('pan-dav-mounts', JSON.stringify(mounts));
+    return true;
+  } catch (e) { return false; }
+}
+function loadActiveRef() {
+  try {
+    const ref = JSON.parse(sessionStorage.getItem('pan-dav-active') || 'null');
+    return ref && typeof ref.mountId === 'string' ? ref : null;
+  } catch (e) { return null; }
+}
+function saveActiveRef(mountId, cwd) {
+  try {
+    sessionStorage.setItem(
+      'pan-dav-active', JSON.stringify({ mountId, cwd: cwd || '' }));
+  } catch (e) {}
+}
+function clearActiveRef() {
+  try { sessionStorage.removeItem('pan-dav-active'); } catch (e) {}
+}
+function loadDriveMountsList() {
+  try {
+    const list = JSON.parse(localStorage.getItem('pan-drive-mounts') || 'null');
+    if (!Array.isArray(list)) return [];
+    return list.filter((m) => m && typeof m.id === 'string');
+  } catch (e) { return []; }
+}
+const loadDriveMounts = loadDriveMountsList;
+function saveDriveMounts(mounts) {
+  try {
+    localStorage.setItem('pan-drive-mounts', JSON.stringify(mounts));
+    return true;
+  } catch (e) { return false; }
+}
+function loadDriveActiveRef() {
+  try {
+    const ref = JSON.parse(
+      sessionStorage.getItem('pan-drive-active') || 'null');
+    return ref && typeof ref.mountId === 'string' ? ref : null;
+  } catch (e) { return null; }
+}
+function saveDriveActiveRef(mountId, folderId, crumbs) {
+  try {
+    sessionStorage.setItem('pan-drive-active', JSON.stringify({
+      mountId,
+      folderId: folderId || 'root',
+      crumbs: Array.isArray(crumbs) ? crumbs : [],
+    }));
+  } catch (e) {}
+}
+function clearDriveActiveRef() {
+  try { sessionStorage.removeItem('pan-drive-active'); } catch (e) {}
+}
+function saveOAuthPending(pending) {
+  try {
+    sessionStorage.setItem(
+      'pan-drive-oauth-pending', JSON.stringify(pending));
+  } catch (e) {}
+}
+function loadOAuthPending() {
+  try {
+    const data = JSON.parse(
+      sessionStorage.getItem('pan-drive-oauth-pending') || 'null');
+    return data && typeof data.state === 'string' ? data : null;
+  } catch (e) { return null; }
+}
+function clearOAuthPending() {
+  try { sessionStorage.removeItem('pan-drive-oauth-pending'); } catch (e) {}
+}
+// PKCE 与授权 URL：无状态，与 drive-mounts 同口径，发起授权不
+// 需要先下载整个 drive 模块（回调换 token 时才加载）。
+function randomBase64Url(byteLength) {
+  const bytes = new Uint8Array(byteLength);
+  crypto.getRandomValues(bytes);
+  let binary = '';
+  bytes.forEach((b) => { binary += String.fromCharCode(b); });
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_')
+    .replace(/=+$/, '');
+}
+function generateCodeVerifier() { return randomBase64Url(32); }
+function generateState() { return randomBase64Url(24); }
+async function generateCodeChallenge(verifier) {
+  const digest = await crypto.subtle.digest(
+    'SHA-256', new TextEncoder().encode(verifier));
+  let binary = '';
+  new Uint8Array(digest).forEach((b) => {
+    binary += String.fromCharCode(b);
+  });
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_')
+    .replace(/=+$/, '');
+}
+function buildAuthUrl({ clientId, redirectUri, codeChallenge, state }) {
+  const params = new URLSearchParams({
+    client_id: clientId,
+    redirect_uri: redirectUri,
+    response_type: 'code',
+    scope: 'https://www.googleapis.com/auth/drive.readonly',
+    access_type: 'offline',
+    prompt: 'consent',
+    code_challenge: codeChallenge,
+    code_challenge_method: 'S256',
+    state,
+  });
+  return 'https://accounts.google.com/o/oauth2/v2/auth?'
+    + params.toString();
+}
+// 提供商配置只是公开小 JSON，打开添加挂载对话框时才拉（启动不拉，
+// 分享/后台更不拉），不必为它下载 drive 模块；口径同 drive-mounts。
+async function getMountProviders() {
+  try {
+    const res = await fetch('/api/mounts/providers');
+    const data = await res.json().catch(() => ({}));
+    const list = Array.isArray(data.providers) ? data.providers : [];
+    return list.filter(
+      (p) => p && typeof p.id === 'string' && typeof p.client_id === 'string');
+  } catch (e) { return []; }
+}
 
 // 路径归一：去掉尾部多余斜杠。短链目标曾多带一个 "/"（见 shorten 归一化），
 // 浏览器据此请求的列表地址以 "//" 结尾，Pages 路由不到函数而回静态 404，
@@ -943,7 +1198,7 @@ const PTR_MAX_PULL = 80;
 
 // 版本戳：与 assets/version.json、index/admin.html __PAN_VERSION
 // 同步 bump；不一致时前台挂载即循环 reload（2026-11-04 教训）。
-const APP_VERSION = '20261219-01';
+const APP_VERSION = '20261222-01';
 
 // 后台组件懒加载：前台访客不下载 Admin（预编译 .mjs + admin.css
 // 只在 /admin 入口加载），进后台才拉取。
@@ -1008,6 +1263,28 @@ export default {
     // 导航加载态：有旧列表时保留旧列表、只在顶部显示细加载条；
     // 首次加载（无旧内容）才显示“加载中...”（loading）。
     navLoading: false,
+    // 首次加载态：必须在 data 声明，否则 this.loading 是非响应式
+    // 普通属性，401 等只改 loading/loadError 的路径不触发重渲染，
+    // 页面永久卡「加载中」（2026-12-22 审计 P0-1）。
+    loading: false,
+    // 登录态（GET /api/auth/status）：主盘管理入口只给已登录管理员。
+    authChecked: false,
+    isAdminUser: false,
+    loggedInUser: '',
+    // 分享标题行：验码后服务端回的到期时间（秒，null=长期）。
+    shareExpiresAt: null,
+    // 主盘分享创建弹窗。
+    showShareCreate: false,
+    shareCreatePrefix: '',
+    shareCreateExpiry: '30d',
+    shareCreateBusy: false,
+    shareCreateError: '',
+    shareCreateNeedsAdmin: false,
+    shareCreateResult: null,
+    // 删除撤销：延迟真删的待删项 { name, timer, execute }。
+    pendingDelete: null,
+    // 当前列表属于哪个位置：错误时只保留同位置旧列表，不串位置。
+    listOwnerKey: '',
     // 首次挂载的 immediate watcher 不回顶（页面本来就在顶部）。
     // 注意：data 里以下划线开头的键不会被代理到实例上，所以不用 _ 前缀。
     cwdFirstRun: true,
@@ -1040,8 +1317,6 @@ export default {
     // 播放器挂在 App 根节点，文件夹切换、前进后退、PDF 浮层都不卸载它。
     playerQueue: [],
     playerStartIndex: 0,
-    pendingAudio: null,
-    showAudioPrompt: false,
     // 站内管理员登录弹窗：权限不够时替代浏览器原生 Basic Auth 框。
     // loginPending：登录成功后继续的操作；loginNext：直接打开受保护
     // 文件被带回站内时的回跳地址（二者有其一，loginNext 优先）。
@@ -1073,8 +1348,8 @@ export default {
     // 900/44KB）；URL 与 index.html 预加载完全一致，避免重复下载。
     backgroundImageUrl: (typeof window !== 'undefined'
         && window.innerWidth <= 768)
-      ? '/assets/bg-light-900.webp?v=20261219-01'
-      : '/assets/bg-light-1600.webp?v=20261219-01',
+      ? '/assets/bg-light-900.webp?v=20261222-01'
+      : '/assets/bg-light-1600.webp?v=20261222-01',
     // 转码用源文件 key（VideoPlayer 播错时凭它请求 /transcode/）。
     videoKey: '',
     // 站内 PDF 预览：浮层，不走新标签页，不碰播放器。
@@ -1232,6 +1507,52 @@ export default {
       return !!this.shareSlug;
     },
 
+    // 主盘可管理：已登录管理员、不在挂载/Drive/分享内。
+    canManageMain() {
+      return this.isAdminUser && !this.activeMount
+        && !this.activeDriveMount && !this.shareMode;
+    },
+
+    hasListContent() {
+      return this.files.length > 0 || this.folders.length > 0;
+    },
+
+    // 错误保留旧列表时的顶部错误条文案（无旧列表走整块错误态）。
+    listErrorBar() {
+      if (!this.hasListContent) return '';
+      if (this.loadError === 'forbidden') return '该文件夹无权访问，显示的是上次列表';
+      if (this.loadError) return '加载失败，显示的是上次列表';
+      if (this.activeMount && this.mountLoadError) {
+        return this.mountLoadError === 'auth'
+          ? '用户名或密码错误，显示的是上次列表' : '挂载加载失败，显示的是上次列表';
+      }
+      if (this.activeDriveMount && this.mountLoadError) {
+        return this.driveLoadErrorText + '，显示的是上次列表';
+      }
+      return '';
+    },
+
+    searchResultCount() {
+      return this.filteredFiles.length + this.filteredFolders.length;
+    },
+
+    shareTitleName() {
+      const root = (this.shareRoot || '').replace(/\/+$/, '');
+      return root ? root.split('/').pop() : '分享文件';
+    },
+
+    shareExpiryText() {
+      if (this.shareExpiresAt === null || this.shareExpiresAt === undefined) {
+        return '长期有效';
+      }
+      return '有效期至 ' + this.formatDate(this.shareExpiresAt * 1000);
+    },
+
+    shareCreateName() {
+      const prefix = (this.shareCreatePrefix || '').replace(/\/+$/, '');
+      return prefix ? prefix.split('/').pop() : '我的网盘根目录';
+    },
+
     // 当前挂载（null = 我的网盘）。
     activeMount() {
       if (!this.activeMountId) return null;
@@ -1276,10 +1597,10 @@ export default {
     // 空态文案（IA）：无挂载、无文件时给一句有用的提示，而不是
     // 干巴巴的“没有文件”；在挂载内或有挂载时只说文件夹是空的。
     emptyStateText() {
-      if (this.search) return '没有找到匹配的文件';
+      if (this.search.trim()) return '没有找到匹配的文件';
       if (!this.davMounts.length && !this.driveMounts.length
-          && !this.activeLocationMount && !this.cwd) {
-        return '这里是空的，点上方 ＋ 添加一个挂载';
+          && !this.activeLocationMount && !this.cwd && !this.canManageMain) {
+        return '这里是空的';
       }
       return '这个文件夹是空的';
     },
@@ -1288,16 +1609,19 @@ export default {
     // 小加号徽标（提示去添加挂载），folder = 空文件夹。
     // 插画主体共用（敞开的文件夹 + 漂浮的星点 + 虚线轨道）。
     emptyStateSub() {
-      if (this.search) return '换个关键词试试，或清空搜索查看全部文件';
-      if (!this.davMounts.length && !this.driveMounts.length
-          && !this.activeLocationMount && !this.cwd) {
-        return '添加挂载后，这里会显示你的文件';
+      if (this.search.trim()) return '只搜索当前文件夹，换个关键词试试';
+      if (this.shareMode) return '分享方还没有放入文件';
+      if (this.activeMount) return '把文件拖到这里，或点上方「＋ 新建」上传';
+      if (this.activeDriveMount) return 'Google Drive 里这个文件夹是空的';
+      if (this.canManageMain) return '把文件拖到这里，或点上方「＋ 新建」上传';
+      if (!this.davMounts.length && !this.driveMounts.length && !this.cwd) {
+        return '登录后可上传文件，也可以添加挂载查看其他网盘';
       }
-      return '把文件拖到这里，或点上方 ＋ 上传';
+      return '登录后可上传文件到这里';
     },
 
     emptyStateKind() {
-      if (this.search) return 'search';
+      if (this.search.trim()) return 'search';
       if (!this.davMounts.length && !this.driveMounts.length
           && !this.activeLocationMount && !this.cwd) return 'nomount';
       return 'folder';
@@ -1332,10 +1656,11 @@ export default {
         const name = file.name || (file.key || '').split('/').pop() || '';
         return !name.includes('_$folder$') && !(file.key || '').split('/').includes('_$folder$');
       });
-      if (this.search) {
+      const q = this.search.trim().toLowerCase();
+      if (q) {
         files = files.filter((file) => {
           const name = file.name || (file.key || '').split('/').pop() || '';
-          return name.includes(this.search);
+          return name.toLowerCase().includes(q);
         });
       }
       return files;
@@ -1358,8 +1683,10 @@ export default {
         if (typeof folder === 'string' && folder.split('/').includes('_$folder$')) return false;
         return true;
       });
-      if (this.search) {
-        folders = folders.filter((folder) => nameOf(folder).includes(this.search));
+      const q = this.search.trim().toLowerCase();
+      if (q) {
+        folders = folders.filter(
+          (folder) => displayNameOf(folder).toLowerCase().includes(q));
       }
       // 文件夹按显示名自然排序（数字按数值比：第2课 < 第10课）；
       // 服务端返回是字典序，带数字的文件夹不排会 10 跑到 2 前面。
@@ -1389,7 +1716,9 @@ export default {
       const rel = norm(this.cwd).slice(norm(base).length).replace(/^\/+/, '');
       const segs = rel ? rel.split('/') : [];
       const out = [{
-        label: this.activeMount ? this.activeMount.name : '⌖ 根星域',
+        label: this.activeMount ? this.activeMount.name
+          : (this.shareMode ? this.shareTitleName
+            : (this.isStarship ? '⌖ 根星域' : '我的网盘')),
         path: base,
       }];
       let acc = base;
@@ -1647,6 +1976,7 @@ export default {
           return;
         }
         this.loginPass = '';
+        this.refreshAuthState();
         const pending = this.loginPending;
         const next = this.loginNext;
         this.closeLogin();
@@ -1719,6 +2049,10 @@ export default {
       const saved = sessionStorage.getItem('share:' + this.shareSlug);
       if (saved && document.cookie.includes('fd_share_grant=')) {
         this.shareRoot = saved;
+        const savedExpiry = sessionStorage.getItem(
+          'share-expiry:' + this.shareSlug);
+        this.shareExpiresAt = savedExpiry === null || savedExpiry === ''
+          ? null : Number(savedExpiry);
         this.shareState = 'ready';
         if (this.cwd !== saved) this.cwd = saved;
         else this.fetchFiles();
@@ -1761,12 +2095,13 @@ export default {
           body: JSON.stringify({ slug: this.shareSlug, code: this.shareCode }),
         });
         const data = await res.json().catch(() => ({}));
-        if (res.status === 401) {
-          this.shareError = '提取码不正确';
-          return;
-        }
-        if (res.status === 403) {
-          this.shareError = '该分享已被锁定，请 15 分钟后再试';
+        if (res.status === 401 || res.status === 403) {
+          this.shareError = res.status === 403
+            ? '该分享已被锁定，请 15 分钟后再试' : '提取码不正确';
+          setTimeout(() => {
+            const el = this.$refs.shareCodeInput;
+            if (el) { el.focus(); el.select(); }
+          }, 80);
           return;
         }
         if (res.status === 404) {
@@ -1782,7 +2117,12 @@ export default {
           return;
         }
         this.shareRoot = data.prefix;
+        this.shareExpiresAt = data.expiresAt === undefined
+          ? null : data.expiresAt;
         sessionStorage.setItem('share:' + this.shareSlug, data.prefix);
+        sessionStorage.setItem('share-expiry:' + this.shareSlug,
+          data.expiresAt === null || data.expiresAt === undefined
+            ? '' : String(data.expiresAt));
         this.shareCode = '';
         this.shareState = 'ready';
         if (this.cwd !== data.prefix) this.cwd = data.prefix;
@@ -1821,6 +2161,7 @@ export default {
         return;
       }
       const cwd = normalizeCwd(this.cwd);
+      const requestKey = this.currentListKey();
       // 命中缓存：直接渲染，零请求、零闪白；过期命中先渲染旧数据、
       // 后台静默刷新（刷新到的数据仍以请求序号 guard 为准）。
       if (!this.shareMode) {
@@ -1830,6 +2171,7 @@ export default {
           this.folders = hit.folders.slice();
           // 缓存里存的是上次的排序，切走再回来排序可能已换，重排一次。
           this.sortCurrentFiles();
+          this.listOwnerKey = requestKey;
           this.loading = false;
           this.loadError = '';
           this.navLoading = false;
@@ -1861,6 +2203,7 @@ export default {
               this.navLoading = false;
               return null;
             }
+            this.retainOldListOnError(requestKey);
             this.loadError = 'forbidden';
             this.loading = false;
             this.navLoading = false;
@@ -1888,6 +2231,7 @@ export default {
           this.files = files.value || [];
           this.sortCurrentFiles();
           this.folders = files.folders || [];
+          this.listOwnerKey = requestKey;
           if (!this.shareMode) {
             // 存一份拷贝：排序等原地操作只动当前视图，不动缓存。
             this.folderCache[cwd] = {
@@ -1902,8 +2246,7 @@ export default {
         })
         .catch(() => {
           if (seq !== this.fetchSeq) return;
-          this.files = [];
-          this.folders = [];
+          this.retainOldListOnError(requestKey);
           this.loadError = 'failed';
           this.loading = false;
           this.navLoading = false;
@@ -2004,11 +2347,60 @@ export default {
     formatSize(size) {
       const units = ['B', 'KB', 'MB', 'GB', 'TB'];
       let i = 0;
-      while (size >= 1024) {
-        size /= 1024;
+      let n = Number(size) || 0;
+      while (n >= 1024 && i < units.length - 1) {
+        n /= 1024;
         i++;
       }
-      return `${size.toFixed(1)} ${units[i]}`;
+      // B 不带小数（123 B，不是 123.0 B）；其余一位小数。
+      return i === 0 ? `${Math.round(n)} B` : `${n.toFixed(1)} ${units[i]}`;
+    },
+
+    // 全站统一日期：YYYY-MM-DD HH:mm（本地时区）；无效值回「—」。
+    formatDate(value) {
+      const d = new Date(value);
+      if (!value || isNaN(d.getTime())) return '—';
+      const pad = (n) => String(n).padStart(2, '0');
+      return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-'
+        + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':'
+        + pad(d.getMinutes());
+    },
+
+    currentListKey() {
+      if (this.activeMount) return 'dav:' + this.activeMountId + ':' + normalizeCwd(this.cwd);
+      if (this.activeDriveMount) return 'drive:' + this.activeDriveMountId + ':' + this.driveFolderId;
+      return 'local:' + normalizeCwd(this.cwd);
+    },
+
+    // 加载失败保留同位置旧列表（错误条提示）；换位置的旧列表清掉防串。
+    retainOldListOnError(requestKey) {
+      if (this.listOwnerKey !== requestKey) {
+        this.files = [];
+        this.folders = [];
+      }
+    },
+
+    clearSearch() {
+      this.search = '';
+    },
+
+    // 登录态：主盘管理入口与空态分流用。失败按未登录处理，不挡浏览。
+    async refreshAuthState() {
+      try {
+        const res = await fetch('/api/auth/status');
+        const data = await res.json().catch(() => ({}));
+        this.isAdminUser = !!(data && data.isAdmin);
+        this.loggedInUser = (data && data.user) || '';
+      } catch (e) {
+        this.isAdminUser = false;
+        this.loggedInUser = '';
+      }
+      this.authChecked = true;
+    },
+
+    onFileContextMenu(file) {
+      this.showContextMenu = true;
+      this.focusedItem = file;
     },
 
 
@@ -2469,6 +2861,7 @@ export default {
       }
       const password = this.mountPasswordFor(mount);
       const relPath = normalizeCwd(this.cwd);
+      const requestKey = this.currentListKey();
       const hasOld = this.files.length > 0 || this.folders.length > 0;
       this.loading = !hasOld;
       this.navLoading = hasOld;
@@ -2481,8 +2874,7 @@ export default {
           if (res.status === 401 || res.status === 403) {
             this.mountLoadError = 'auth';
             this.mountStatus = 'fail';
-            this.files = [];
-            this.folders = [];
+            this.retainOldListOnError(requestKey);
             this.loading = false;
             this.navLoading = false;
             if (!mount.rememberPassword) {
@@ -2512,6 +2904,7 @@ export default {
           const data = parsePropfind(text, rootPrefix, relPath);
           this.files = data.value || [];
           this.folders = data.folders || [];
+          this.listOwnerKey = requestKey;
           this.sortCurrentFiles();
           this.mountStatus = 'ok';
           this.mountLoadError = '';
@@ -2524,8 +2917,7 @@ export default {
         })
         .catch(() => {
           if (seq !== this.fetchSeq) return;
-          this.files = [];
-          this.folders = [];
+          this.retainOldListOnError(requestKey);
           this.mountLoadError = 'failed';
           this.mountStatus = 'fail';
           this.loading = false;
@@ -2549,6 +2941,7 @@ export default {
       this.driveLoadMoreBusy = !!append;
       this.mountLoadError = '';
       const seq = ++this.fetchSeq;
+      const requestKey = this.currentListKey();
       let pageToken = append ? this.driveNextPageToken : '';
       try {
         const data = await fetchDriveList(mount, this.driveFolderId, pageToken);
@@ -2564,6 +2957,7 @@ export default {
           this.folders = data.folders || [];
         }
         this.driveNextPageToken = data.nextPageToken || '';
+        this.listOwnerKey = requestKey;
         this.sortCurrentFiles();
         this.mountStatus = 'ok';
         this.mountLoadError = '';
@@ -2590,10 +2984,7 @@ export default {
           this.fetchDriveFiles(false);
           return;
         }
-        if (!append) {
-          this.files = [];
-          this.folders = [];
-        }
+        if (!append) this.retainOldListOnError(requestKey);
         // §8.2 分层：401 = 授权失效（重新授权）、403 = Drive API 未启
         // 用或无权、429 = 限流、其余 = 网络/上游失败。
         if (status === 401) this.mountLoadError = 'auth';
@@ -3041,18 +3432,96 @@ export default {
 
     // ---------------- 新建菜单（列表头右端玻璃「＋ 新建」钮） ----------------
     toggleCreateMenu() {
-      if (!this.activeMount || this.shareMode) return;
+      if ((!this.activeMount && !this.canManageMain) || this.shareMode) return;
       this.showCreateMenu = !this.showCreateMenu;
     },
     pickCreate(kind) {
       this.showCreateMenu = false;
       if (kind === 'upload') this.triggerMountUpload();
       else if (kind === 'mkdir') this.openMkdirDialog();
+      else if (kind === 'share') this.openShareCreate(this.cwd);
+    },
+
+    // ---- 主盘管理（已登录管理员，复用后台 API）----
+    async adminFileAction(body) {
+      const res = await fetch('/api/admin/files/action', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json().catch(() => ({}));
+      return { ok: res.ok, status: res.status, data };
+    },
+
+    invalidateFolderCache() {
+      this.folderCache = {};
+    },
+
+    openShareCreate(prefix) {
+      this.showContextMenu = false;
+      this.shareCreatePrefix = normalizeCwd(prefix || '');
+      this.shareCreateExpiry = '30d';
+      this.shareCreateError = '';
+      this.shareCreateNeedsAdmin = false;
+      this.shareCreateResult = null;
+      this.shareCreateBusy = false;
+      this.showShareCreate = true;
+    },
+
+    async submitShareCreate() {
+      if (this.shareCreateBusy) return;
+      if (!this.shareCreatePrefix) {
+        this.shareCreateError = '根目录不能直接分享，请进入要分享的文件夹再试';
+        return;
+      }
+      this.shareCreateBusy = true;
+      this.shareCreateError = '';
+      this.shareCreateNeedsAdmin = false;
+      try {
+        const res = await fetch('/api/admin/shares', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            prefix: this.shareCreatePrefix,
+            expiresIn: this.shareCreateExpiry,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.shareUrl || !data.code) {
+          if (data && data.error === 'not_protected') {
+            this.shareCreateError = '该文件夹尚未设为受保护文件夹，'
+              + '分享前需先在管理后台把它加入受保护列表';
+            this.shareCreateNeedsAdmin = true;
+          } else if (res.status === 401 || res.status === 403) {
+            this.shareCreateError = '登录已失效，请重新登录后再试';
+          } else {
+            this.shareCreateError = '生成分享失败，请稍后重试';
+          }
+          return;
+        }
+        this.shareCreateResult = {
+          url: new URL(data.shareUrl, window.location.origin).toString(),
+          code: data.code,
+        };
+      } catch (e) {
+        this.shareCreateError = '生成分享失败，请稍后重试';
+      } finally {
+        this.shareCreateBusy = false;
+      }
+    },
+
+    async copyShareCreateResult() {
+      if (!this.shareCreateResult) return;
+      const text = this.shareCreateResult.url
+        + ' 提取码：' + this.shareCreateResult.code;
+      const ok = await copyTextToClipboard(text);
+      if (ok) this.showToast('分享链接与提取码已复制');
+      else this.openManualCopy('分享链接与提取码（请手动复制）：', text);
     },
 
     // ---------------- 上传 ----------------
     triggerMountUpload() {
-      if (!this.activeMount || this.shareMode) return;
+      if ((!this.activeMount && !this.canManageMain) || this.shareMode) return;
       const el = this.$refs.mountFileInput;
       if (el) {
         el.value = '';
@@ -3068,11 +3537,14 @@ export default {
     },
 
     enqueueMountUploads(fileList) {
-      if (!this.activeMount || this.shareMode) return;
+      if ((!this.activeMount && !this.canManageMain) || this.shareMode) return;
       const cwd = normalizeCwd(this.cwd);
+      const kind = this.activeMount ? 'mount' : 'main';
       for (const file of fileList) {
         this.mountUploads.push({
           id: 'u-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8),
+          kind,
+          targetCwd: cwd,
           name: file.name,
           file,
           relPath: cwd ? cwd + '/' + file.name : file.name,
@@ -3094,15 +3566,108 @@ export default {
         for (;;) {
           const item = this.mountUploads.find((u) => u.status === 'queued');
           if (!item) break;
-          await this.uploadOneMountFile(item);
+          if (item.kind === 'main') await this.uploadOneMainFile(item);
+          else await this.uploadOneMountFile(item);
         }
       } finally {
         this.uploadQueueRunning = false;
         const done = this.mountUploads.filter((u) => u.status === 'done').length;
         if (done) {
-          this.fetchMountFiles();
+          this.invalidateFolderCache();
+          this.fetchFiles();
           this.showToast('已上传 ' + done + ' 个文件');
         }
+      }
+    },
+
+    // 主盘直传：POST /api/admin/files/upload（multipart file+path），
+    // XHR 做进度；同名先走与挂载相同的冲突弹窗。
+    async uploadOneMainFile(item) {
+      const existing = new Set([
+        ...this.files.map((f) => this.fileDisplayName(f)),
+        ...this.folders.map((f) => this.folderDisplayName(f)),
+        ...this.mountUploads
+          .filter((u) => u !== item && u.kind === 'main'
+            && u.targetCwd === item.targetCwd && u.status === 'done')
+          .map((u) => u.name),
+      ]);
+      if (existing.has(item.name)) {
+        let choice = this.uploadBatchChoice;
+        if (!choice) choice = await this.waitUploadConflict(item);
+        if (choice === 'cancel') {
+          item.status = 'cancelled';
+          return;
+        }
+        if (choice === 'rename') {
+          const dot = item.name.lastIndexOf('.');
+          const stem = dot > 0 ? item.name.slice(0, dot) : item.name;
+          const ext = dot > 0 ? item.name.slice(dot) : '';
+          let renamed = '';
+          for (let i = 1; i <= 100; i++) {
+            const candidate = stem + ' (' + i + ')' + ext;
+            if (!existing.has(candidate)) { renamed = candidate; break; }
+          }
+          if (!renamed) {
+            item.status = 'failed';
+            item.error = '找不到不重名的文件名';
+            return;
+          }
+          item.name = renamed;
+        }
+      }
+      item.status = 'uploading';
+      item.loaded = 0;
+      item.error = '';
+      const renamedFile = item.file.name === item.name
+        ? item.file
+        : new File([item.file], item.name, { type: item.file.type });
+      const form = new FormData();
+      form.append('file', renamedFile);
+      form.append('path', item.targetCwd || '');
+      const controller = new AbortController();
+      item.controller = controller;
+      try {
+        const status = await new Promise((resolve, reject) => {
+          const xhr = new XMLHttpRequest();
+          xhr.open('POST', '/api/admin/files/upload');
+          xhr.upload.onprogress = (e) => {
+            if (e.lengthComputable) {
+              item.loaded = e.loaded;
+              item.total = e.total;
+            }
+          };
+          xhr.onload = () => resolve(xhr.status);
+          xhr.onerror = () => reject(new Error('network'));
+          xhr.onabort = () => reject(
+            Object.assign(new Error('aborted'), { name: 'AbortError' }));
+          const onAbort = () => xhr.abort();
+          controller.signal.addEventListener('abort', onAbort);
+          xhr.send(form);
+        });
+        if (status >= 200 && status < 300) {
+          item.status = 'done';
+          item.loaded = item.total;
+        } else if (status === 401 || status === 403) {
+          item.status = 'failed';
+          item.error = '登录已失效或无权上传到这里';
+          this.refreshAuthState();
+        } else if (status === 413) {
+          item.status = 'failed';
+          item.error = '文件超过上传上限';
+        } else {
+          item.status = 'failed';
+          item.error = '上传失败（' + status + '），请稍后重试';
+        }
+      } catch (e) {
+        if (e && e.name === 'AbortError') {
+          item.status = 'cancelled';
+          item.error = '已取消';
+        } else {
+          item.status = 'failed';
+          item.error = '服务器无响应，请稍后重试';
+        }
+      } finally {
+        item.controller = null;
       }
     },
 
@@ -3232,7 +3797,7 @@ export default {
 
     // ---------------- 拖拽上传 ----------------
     onMountDragEnter(e) {
-      if (!this.activeMount || this.shareMode) return;
+      if ((!this.activeMount && !this.canManageMain) || this.shareMode) return;
       const items = e.dataTransfer && e.dataTransfer.items;
       let hasFile = false;
       if (items) {
@@ -3259,7 +3824,7 @@ export default {
     },
 
     onMountDrop(e) {
-      if (!this.activeMount || this.shareMode) return;
+      if ((!this.activeMount && !this.canManageMain) || this.shareMode) return;
       e.preventDefault();
       this.dragDepth = 0;
       this.dragOver = false;
@@ -3274,7 +3839,7 @@ export default {
 
     // ---------------- 新建文件夹 ----------------
     openMkdirDialog() {
-      if (!this.activeMount || this.shareMode) return;
+      if ((!this.activeMount && !this.canManageMain) || this.shareMode) return;
       this.mkdirName = '';
       this.mkdirError = '';
       this.mkdirBusy = false;
@@ -3287,7 +3852,7 @@ export default {
 
     async submitMkdir() {
       const mount = this.activeMount;
-      if (!mount || this.mkdirBusy) return;
+      if ((!mount && !this.canManageMain) || this.mkdirBusy) return;
       const err = this.validMountName(this.mkdirName);
       if (err) {
         this.mkdirError = err;
@@ -3298,6 +3863,22 @@ export default {
       const relPath = cwd ? cwd + '/' + name : name;
       this.mkdirBusy = true;
       this.mkdirError = '';
+      if (!mount) {
+        const r = await this.adminFileAction(
+          { action: 'mkdir', key: relPath });
+        this.mkdirBusy = false;
+        if (r.ok) {
+          this.showMkdirDialog = false;
+          this.invalidateFolderCache();
+          this.cwd = relPath + '/';
+          this.showToast('已新建文件夹「' + name + '」');
+        } else if (r.status === 409 || r.status === 400) {
+          this.mkdirError = '已存在同名文件夹或文件，或名称不合法';
+        } else {
+          this.mkdirError = '新建失败，请稍后重试';
+        }
+        return;
+      }
       const result = await davMkcol(mount, relPath, {
         password: this.mountPasswordFor(mount),
       });
@@ -3319,7 +3900,7 @@ export default {
 
     // ---------------- 重命名（MOVE，同目录内，永不覆盖）----------------
     openRenameDialog(item) {
-      if (!this.activeMount || this.shareMode) return;
+      if ((!this.activeMount && !this.canManageMain) || this.shareMode) return;
       this.showContextMenu = false;
       this.renameTarget = item;
       this.renameError = '';
@@ -3344,7 +3925,8 @@ export default {
 
     async submitRename() {
       const mount = this.activeMount;
-      if (!mount || this.renameBusy || !this.renameTarget) return;
+      if ((!mount && !this.canManageMain) || this.renameBusy
+          || !this.renameTarget) return;
       const isFolder = typeof this.renameTarget === 'string';
       const oldRel = (isFolder
         ? this.renameTarget.replace(/\/+$/, '')
@@ -3365,6 +3947,23 @@ export default {
         : newName;
       this.renameBusy = true;
       this.renameError = '';
+      if (!mount) {
+        const r = await this.adminFileAction(isFolder
+          ? { action: 'rename-folder', key: oldRel, target: newRel }
+          : { action: 'rename', key: oldRel, target: newRel });
+        this.renameBusy = false;
+        if (r.ok) {
+          this.showRenameDialog = false;
+          this.invalidateFolderCache();
+          this.fetchFiles();
+          this.showToast('已重命名为「' + newName + '」');
+        } else if (r.status === 409) {
+          this.renameError = '已存在同名文件，换个名字';
+        } else {
+          this.renameError = '重命名失败，请稍后重试';
+        }
+        return;
+      }
       const result = await davMove(mount, oldRel, newRel, 'F', {
         password: this.mountPasswordFor(mount),
       });
@@ -3382,7 +3981,7 @@ export default {
 
     // ---------------- 删除（DELETE，二次确认，不可恢复）----------------
     async openDeleteDialog(item) {
-      if (!this.activeMount || this.shareMode) return;
+      if ((!this.activeMount && !this.canManageMain) || this.shareMode) return;
       this.showContextMenu = false;
       this.deleteTarget = item;
       this.deleteBusy = false;
@@ -3391,7 +3990,13 @@ export default {
         ? item.replace(/\/+$/, '').split('/').pop()
         : item.key.split('/').pop();
       if (!isFolder) {
-        this.deleteText = '确定删除「' + name + '」吗？删除后无法恢复。';
+        this.deleteText = '确定删除「' + name + '」吗？删除后 5 秒内可撤销。';
+        this.showDeleteDialog = true;
+        return;
+      }
+      if (!this.activeMount) {
+        this.deleteText = '确定删除文件夹「' + name
+          + '」吗？文件夹内的全部内容将一并删除，删除后 5 秒内可撤销。';
         this.showDeleteDialog = true;
         return;
       }
@@ -3414,36 +4019,87 @@ export default {
         }
       } catch (e) {}
       this.deleteText = '确定删除文件夹「' + name + '」吗？文件夹内的全部内容' +
-        countText + '将一并删除，删除后无法恢复。';
+        countText + '将一并删除，删除后 5 秒内可撤销。';
       this.showDeleteDialog = true;
     },
 
+    // 删除撤销：确认后先从列表移除并给 5 秒撤销条，倒计时结束
+    // 才真正发 DELETE / 后台删除；撤销即取消、列表原样恢复。
+    // 关页签会取消待删（文件保留，安全方向）。新删一项时上一项
+    // 立即真删，不叠两个撤销条。
     async submitDelete() {
       const mount = this.activeMount;
-      if (!mount || this.deleteBusy || !this.deleteTarget) return;
+      if ((!mount && !this.canManageMain) || this.deleteBusy
+          || !this.deleteTarget) return;
       const isFolder = typeof this.deleteTarget === 'string';
+      const target = this.deleteTarget;
       const rel = isFolder
-        ? this.deleteTarget.replace(/\/+$/, '')
-        : this.deleteTarget.key;
+        ? target.replace(/\/+$/, '')
+        : target.key;
       const name = rel.split('/').pop();
-      this.deleteBusy = true;
-      const result = await davDelete(mount, rel, {
-        password: this.mountPasswordFor(mount),
-      });
-      this.deleteBusy = false;
-      if (result.ok) {
-        this.showDeleteDialog = false;
-        // 删的是正在播放/预览的文件时，顺带清掉播放队列与各预览器。
-        this.clearDeletedFromPlayers(rel);
-        this.fetchMountFiles();
-        this.showToast('已删除「' + name + '」');
+      this.showDeleteDialog = false;
+      this.deleteTarget = null;
+      if (this.pendingDelete) await this.flushPendingDelete();
+      // 乐观移除（撤销时靠重新拉列表恢复，服务端还没删）。
+      if (isFolder) {
+        this.folders = this.folders.filter((f) => f !== target);
       } else {
-        this.showDeleteDialog = false;
-        this.showToast(davErrorText(result.status, 'DELETE'));
+        this.files = this.files.filter((f) => f !== target);
       }
+      const password = mount ? this.mountPasswordFor(mount) : '';
+      const execute = async () => {
+        if (mount) {
+          const result = await davDelete(mount, rel, { password });
+          if (result.ok) {
+            this.clearDeletedFromPlayers(rel);
+            this.fetchFiles();
+            this.showToast('已删除「' + name + '」');
+          } else {
+            this.fetchFiles();
+            this.showToast(davErrorText(result.status, 'DELETE'));
+          }
+          return;
+        }
+        const r = await this.adminFileAction(isFolder
+          ? { action: 'delete-folder', key: rel }
+          : { action: 'delete', key: rel });
+        this.invalidateFolderCache();
+        this.fetchFiles();
+        if (r.ok) {
+          this.clearDeletedFromPlayers(rel);
+          this.showToast('已删除「' + name + '」');
+        } else {
+          this.showToast('删除失败，文件已恢复到列表');
+        }
+      };
+      const timer = setTimeout(() => {
+        if (this.pendingDelete && this.pendingDelete.timer === timer) {
+          this.pendingDelete = null;
+        }
+        execute();
+      }, 5000);
+      this.pendingDelete = { name, timer, execute };
     },
 
-    // 删掉的文件若正在播放/预览，清掉它（否则播放器下一首会 404）。
+    async flushPendingDelete() {
+      const pending = this.pendingDelete;
+      if (!pending) return;
+      clearTimeout(pending.timer);
+      this.pendingDelete = null;
+      await pending.execute();
+    },
+
+    undoPendingDelete() {
+      const pending = this.pendingDelete;
+      if (!pending) return;
+      clearTimeout(pending.timer);
+      this.pendingDelete = null;
+      this.invalidateFolderCache();
+      this.fetchFiles();
+      this.showToast('已撤销删除「' + pending.name + '」');
+    },
+
+    // 删掉的文件    // 删掉的文件若正在播放/预览，清掉它（否则播放器下一首会 404）。
     clearDeletedFromPlayers(rel) {
       const key = this.activeMountId + ':' + rel;
       this.playerQueue = this.playerQueue.filter((q) => q.key !== key);
@@ -4292,8 +4948,9 @@ export default {
         return;
       }
       if (this.isAudioFile(file)) {
-        this.pendingAudio = file;
-        this.showAudioPrompt = true;
+        // 默认播放当前文件夹全部音频并定位到点开的这一首，
+        // 不再每次弹窗问（播放器列表里可再选）。
+        this.playAudioAll(file);
         return;
       }
       if (this.isPdfFile(file)) {
@@ -4311,10 +4968,38 @@ export default {
       this.openInfo(file);
     },
 
+    // 预览互斥：新开一种预览关掉其余浮层（音频条不算浮层）。
+    closeOtherPreviews(except) {
+      if (except !== 'video' && this.videoUrl) this.closeVideo();
+      if (except !== 'pdf' && this.pdfUrl) {
+        this.pdfUrl = '';
+        this.pdfName = '';
+      }
+      if (except !== 'text' && this.textUrl) this.closeText();
+      if (except !== 'image' && this.imageList.length) this.closeImage();
+      if (except !== 'info' && this.infoFile) this.closeInfo();
+    },
+
+    // Esc 关最上层浮层（按 z 序：文本/图片/详情 > 视频 > PDF）；
+    // 弹窗由 Dialog 自己处理，菜单 Esc 在 mounted 里处理。
+    onPreviewEsc(e) {
+      if (e.key !== 'Escape') return;
+      // 有弹窗开着时 Esc 只关弹窗（Dialog 自己处理），不连带关预览。
+      if (this.showContextMenu || this.showLogin || this.showMkdirDialog
+          || this.showRenameDialog || this.showDeleteDialog
+          || this.uploadConflict || this.textConflict
+          || this.showManualCopy || this.showMountManager
+          || this.showAddMount || this.showMountPassword
+          || this.showShareQr || this.showShareCreate) return;
+      if (this.textUrl) this.closeText();
+      else if (this.imageList.length) this.closeImage();
+      else if (this.infoFile) this.closeInfo();
+      else if (this.videoUrl) this.closeVideo();
+      else if (this.pdfUrl) this.closePdf();
+    },
+
     openText(file) {
-      this.closeVideo();
-      this.closeImage();
-      this.closeInfo();
+      this.closeOtherPreviews('text');
       this.textName = this.fileDisplayName(file);
       this.textIsMarkdown = this.isMarkdownFile(file);
       this.textSize = file.size || 0;
@@ -4346,9 +5031,7 @@ export default {
     },
 
     openImage(file) {
-      this.closeVideo();
-      this.closeText();
-      this.closeInfo();
+      this.closeOtherPreviews('image');
       const images = this.files.filter((f) => this.isImageFile(f)).map((f) => ({
         key: f.key,
         name: this.fileDisplayName(f),
@@ -4373,9 +5056,7 @@ export default {
     },
 
     openInfo(file) {
-      this.closeVideo();
-      this.closeText();
-      this.closeImage();
+      this.closeOtherPreviews('info');
       // 原生 Google 文档（表单等无导出格式）：站内无法下载，改给
       // webViewLink 跳 Google 打开（InfoPreview 里渲染）。
       const exportMime = this.activeDriveMount
@@ -4398,9 +5079,7 @@ export default {
     },
 
     openVideo(file) {
-      this.closeText();
-      this.closeImage();
-      this.closeInfo();
+      this.closeOtherPreviews('video');
       this.videoName = this.fileDisplayName(file);
       // 挂载文件禁用转码（videoKey 传空串，见 VideoPlayer onError）；
       // 代理 URL 自带查询串，不再拼 ?play=1。
@@ -4421,10 +5100,8 @@ export default {
       this.videoKey = '';
     },
 
-    confirmAudioPlay(playAll) {
-      this.showAudioPrompt = false;
-      const picked = this.pendingAudio;
-      this.pendingAudio = null;
+    playAudioAll(picked) {
+      const playAll = true;
       if (!picked) return;
       const toItem = (f) => ({
         key: this.audioItemKey(f),
@@ -4450,6 +5127,7 @@ export default {
     },
 
     openPdf(file) {
+      this.closeOtherPreviews('pdf');
       this.pdfName = this.fileDisplayName(file);
       // 预览 URL 带 ?preview=1：换一个缓存键，绕过浏览器里已有的
       // 旧 octet-stream 缓存条目（2026-11-04 续案实测：只改响应头
@@ -4550,13 +5228,18 @@ export default {
     this.loadPlaceSort();
     this.sortCurrentFiles();
     if (this.shareMode) this.shareLoad();
+    else if (!this.isAdminPage) this.refreshAuthState();
     // Google Drive 授权回调接应（§4.2）：Google 跳回 ?code=…&state=…
     // 时换 token、建挂载、进挂载；无回调参数时立即返回。
     this.handleDriveCallback();
     // 短链总开关：开关关闭时全部短链入口隐藏（见 siteShortlinkEnabled）。
     this.applySkin(this.skin);
-    fetch('/api/site-config')
+    // site-config 全站只拉一次：promise 存 window，后台 Admin 复用
+    // 同一份（原先 App 与 Admin 各拉一次，2026-12-22 性能批次 A）。
+    window.__panSiteConfig = fetch('/api/site-config')
       .then((res) => res.json())
+      .catch(() => null);
+    window.__panSiteConfig
       .then((data) => {
         if (data && typeof data.shortlink_enabled === 'boolean') {
           this.siteShortlinkEnabled = data.shortlink_enabled;
@@ -4568,8 +5251,7 @@ export default {
         } else {
           this.applySkin(this.skin);
         }
-      })
-      .catch(() => {});
+      });
     // 跨页签联动：管理页换肤写 localStorage 后，其他已打开的页收到
     // storage 事件即时跟换，不刷新。
     this._onSkinStorage = (e) => {
@@ -4615,9 +5297,9 @@ export default {
     this._onPlacesResize = () => this.updatePlacesFade();
     window.addEventListener('resize', this._onPlacesResize);
     this.$nextTick(() => this.updatePlacesFade());
-    // 挂载提供商（管理后台配置）：提前拉一次，添加挂载对话框里的
-    // Google Drive 页签按此显隐；打开对话框时还会再拉一次。
-    this.loadMountProviders();
+    // 挂载提供商不在启动时拉（分享页提取码门/后台/普通浏览都用
+    // 不上）：打开添加挂载对话框时 openAddMount 会拉一次，Drive
+    // 页签随之显隐（2026-12-22 性能批次 A 启动请求裁剪）。
     // 长按提示：点锚点（标签/挂载行/舰体芯片）以外的地方关闭。
     // 提示是 pointer-events:none，点按会穿透到下面元素，所以用
     // document 级 click 兜底；锚点自身的 click 由 switchLocation
@@ -4637,7 +5319,12 @@ export default {
     };
     document.addEventListener('click', this._onDocClickHideCreateMenu);
     this._onEscHideCreateMenu = (e) => {
-      if (e.key === 'Escape') this.showCreateMenu = false;
+      if (e.key !== 'Escape') return;
+      if (this.showCreateMenu) {
+        this.showCreateMenu = false;
+        return;
+      }
+      this.onPreviewEsc(e);
     };
     document.addEventListener('keydown', this._onEscHideCreateMenu);
     // 直接打开受保护文件被带回站内时（?login=1&next=/raw/...）：
@@ -4954,7 +5641,7 @@ export default {
 .audio-prompt-btns button.audio-prompt-primary {
   background: rgb(57, 144, 155);
   color: #fff;
-  border-color: rgb(57, 144, 155);
+  border-color: #2c7d86;
 }
 
 /* 自定义状态提示（替代原生 title）：fixed 浮层，标题“显示名 · 状态”
@@ -5000,7 +5687,7 @@ export default {
 .empty-state-sub {
   margin-top: 6px;
   font-size: 13px;
-  opacity: 0.65;
+  color: #43545a;
 }
 .empty-state-text {
   font-size: 16px;
@@ -5071,7 +5758,8 @@ export default {
   padding: 10px 24px;
   font-size: 15px;
   color: #fff;
-  background: rgb(57, 144, 155);
+  /* 白字对比度 4.79:1（原 rgb(57,144,155) 仅 3.73:1，同色相深一档）。 */
+  background: #2c7d86;
   border: 0;
   border-radius: 50px;
   box-shadow: 2px 4px 6px rgba(0, 0, 0, 0.2);
@@ -5401,14 +6089,18 @@ html[data-skin="starship"] .ship .dot:not(.dot-bad) {
   backdrop-filter: blur(18px) saturate(1.5);
   box-shadow: 0 12px 32px rgba(15, 40, 55, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.9);
   opacity: 0;
+  visibility: hidden;
   transform: translateY(-4px) scale(0.98);
   pointer-events: none;
-  transition: opacity 0.18s ease, transform 0.18s ease;
+  transition: opacity 0.18s ease, transform 0.18s ease,
+    visibility 0s linear 0.18s;
 }
 .create-menu.open {
   opacity: 1;
+  visibility: visible;
   transform: none;
   pointer-events: auto;
+  transition: opacity 0.18s ease, transform 0.18s ease;
 }
 .create-menu button {
   display: flex;
@@ -5682,7 +6374,7 @@ html[data-skin="starship"] .ship .dot:not(.dot-bad) {
   cursor: pointer;
 }
 .dav-tabs button.on {
-  background: rgb(57, 144, 155);
+  background: #2c7d86;
   color: #fff;
   border-color: rgb(57, 144, 155);
 }
@@ -5852,4 +6544,285 @@ html[data-skin="starship"] .ship .dot:not(.dot-bad) {
 @media (max-width: 480px) {
   .main { --ap-reserve: calc(122px + env(safe-area-inset-bottom, 0px)); }
 }
+
+/* ---- 2026-12-22 前台 UX 批次 B ---- */
+/* 触控热区 ≥40px：chip / 排序头 / 菜单钮 / 新建钮 / 搜索。 */
+.chip {
+  min-height: 40px;
+  line-height: 1.35;
+  box-sizing: border-box;
+}
+.chip-label {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chip.add, .chip.manage {
+  min-width: 40px;
+  justify-content: center;
+}
+.listhead button {
+  min-height: 40px;
+  padding: 8px 8px;
+}
+.create-btn {
+  min-height: 40px;
+}
+.iconbtn {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 11px;
+  cursor: pointer;
+}
+.iconbtn:focus-visible, .file-item:focus-visible,
+.chip:focus-visible, .listhead button:focus-visible,
+.create-btn:focus-visible, .search-clear:focus-visible {
+  outline: 2px solid #2c7d86;
+  outline-offset: 2px;
+}
+.create-menu a.create-menu-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  min-height: 44px;
+  border-radius: 10px;
+  color: #24292f;
+  text-decoration: none;
+}
+.create-menu a.create-menu-link:hover {
+  background: rgba(57, 144, 155, 0.12);
+}
+/* 搜索：清除钮 + 结果计数，original 与 starship 共用结构。 */
+.search-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+.search-wrap input[type="search"] {
+  min-height: 42px;
+  padding-right: 118px;
+}
+.search-clear {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  font-size: 15px;
+  color: #43545a;
+  cursor: pointer;
+}
+.search-wrap .search-clear {
+  position: absolute;
+  right: 76px;
+}
+.search-count {
+  flex: none;
+  font-size: 13px;
+  color: #43545a;
+  white-space: nowrap;
+}
+.search-wrap .search-count {
+  position: absolute;
+  right: 14px;
+}
+/* 面包屑：双皮肤共用截断，original 在面板内。 */
+.crumbs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 14px;
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+.crumbs .here, .crumbs a, .crumbs .cur {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.crumbs .chev { flex: none; }
+.crumbs-original {
+  padding: 8px 4px 2px;
+  color: #24292f;
+}
+.crumbs-original .here { font-weight: 700; }
+.crumbs-original a { color: #256b73; min-height: 40px; display: inline-flex; align-items: center; }
+.crumbs-original .cur { color: #256b73; font-weight: 700; }
+.crumbs-original .chev { color: #8a9299; }
+/* 分享标题行。 */
+.share-title-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 10px 6px 4px;
+  min-width: 0;
+}
+.share-title-name {
+  font-size: 18px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.share-title-meta {
+  flex: none;
+  font-size: 13px;
+  color: #43545a;
+}
+.share-code-label {
+  display: block;
+  font-size: 14px;
+  margin-bottom: 8px;
+  color: #43545a;
+}
+/* 统一加载/错误/空态（面板内，随皮肤变色见 skin-starship）。 */
+.list-state {
+  margin: 12px 0;
+  padding: 28px 16px;
+  text-align: center;
+  font-size: 16px;
+  color: #24292f;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+.state-spinner {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2.5px solid rgba(44, 125, 134, 0.25);
+  border-top-color: #2c7d86;
+  animation: share-spin 0.8s linear infinite;
+}
+.list-error-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 6px 10px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: rgba(207, 34, 46, 0.10);
+  border: 1px solid rgba(207, 34, 46, 0.35);
+  color: #8f1d27;
+  font-size: 14px;
+}
+.list-error-bar span { flex: 1; }
+.list-error-bar button {
+  min-height: 40px;
+  padding: 6px 16px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(207, 34, 46, 0.5);
+  background: rgba(255, 255, 255, 0.85);
+  color: #8f1d27;
+  font-weight: 600;
+  cursor: pointer;
+}
+.empty-in-panel { padding-top: 18px; }
+.empty-state-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-top: 6px;
+}
+.empty-state-actions .voyager-retry { padding: 8px 20px; }
+/* 冲突弹窗三钮等宽，覆盖危险色。 */
+.dav-form-btns.conflict-btns {
+  flex-wrap: nowrap;
+}
+.dav-form-btns.conflict-btns > button {
+  flex: 1 1 0;
+  width: auto;
+  margin-top: 0;
+  min-height: 44px;
+  white-space: nowrap;
+}
+.dav-form-btns .conflict-overwrite {
+  border-color: rgba(207, 34, 46, 0.55);
+  color: #cf222e;
+  background: rgba(207, 34, 46, 0.08);
+}
+.dav-form-btns > button, .dav-form-btns > a {
+  min-height: 44px;
+}
+.share-expiry-select {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  font-size: 16px;
+  border: 1.5px solid rgba(57, 144, 155, 0.4);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.75);
+  color: #173f45;
+}
+.share-admin-link {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+  margin-top: 0;
+}
+/* 删除撤销条。 */
+.undo-bar {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(26px + env(safe-area-inset-bottom, 0px));
+  z-index: 10003;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  max-width: calc(100vw - 32px);
+  box-sizing: border-box;
+  padding: 10px 12px 10px 20px;
+  border-radius: 999px;
+  color: #173f45;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.94), rgba(205, 238, 236, 0.88));
+  border: 1px solid rgba(57, 144, 155, 0.38);
+  box-shadow: 0 14px 36px rgba(23, 90, 100, 0.28);
+  font-size: 15px;
+}
+.undo-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.undo-btn {
+  flex: none;
+  min-height: 40px;
+  padding: 8px 20px;
+  border-radius: 999px;
+  background: #2c7d86;
+  color: #fff;
+  font-weight: 700;
+  cursor: pointer;
+}
+@media (max-width: 480px) {
+  .chip-label { max-width: 110px; }
+  .crumbs .here, .crumbs a, .crumbs .cur { max-width: 120px; }
+  .search-wrap input[type="search"] { padding-right: 104px; }
+  .search-wrap .search-clear { right: 64px; }
+}
+
+.listhead .lh-size, .listhead .lh-date {
+  min-width: 44px;
+  justify-content: center;
+}
+.create-btn { min-width: 40px; justify-content: center; }
+.create-menu button { min-height: 44px; }
 </style>
