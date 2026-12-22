@@ -94,10 +94,10 @@
         <input
           type="search"
           v-model="search"
-          aria-label="搜索当前文件夹"
-          placeholder="在星图中检索当前文件夹…" />
+          :aria-label="searchScopeLabel"
+          :placeholder="isStarship ? '在星图中检索全部文件…' : searchScopeLabel" />
         <button v-if="search" type="button" class="search-clear" aria-label="清除搜索" @click.prevent="clearSearch">✕</button>
-        <span v-if="search.trim()" class="search-count" role="status">找到 {{ searchResultCount }} 个</span>
+        <span v-if="search.trim()" class="search-count" role="status">找到 {{ displaySearchCount }} 个</span>
       </label>
     </div>
 </template>
@@ -110,7 +110,7 @@
         aria-label="回到网盘首页"
         @click.prevent="goHome">
         <img
-          src="/assets/homescreen.png?v=20261222-01"
+          src="/assets/homescreen.png?v=20261222-02"
           alt="FlarePan"
           style="height: 24px" />
         <h1 class="app-title" style="font-size: 20px;margin: 0 25px 0 8px; user-select: none;">FlarePan</h1>
@@ -120,10 +120,10 @@
         <input
           type="search"
           v-model="search"
-          aria-label="搜索当前文件夹"
-          placeholder="🍿 搜索当前文件夹" />
+          :aria-label="searchScopeLabel"
+          :placeholder="'🍿 ' + searchScopeLabel" />
         <button v-if="search" type="button" class="search-clear" aria-label="清除搜索" @click="clearSearch">✕</button>
-        <span v-if="search.trim()" class="search-count" role="status">找到 {{ searchResultCount }} 个</span>
+        <span v-if="search.trim()" class="search-count" role="status">找到 {{ displaySearchCount }} 个</span>
       </span>
     </div>
     <div v-if="isStarship && (!shareMode || shareState === 'ready')" class="chart">
@@ -295,7 +295,45 @@
         <span>{{ listErrorBar }}</span>
         <button type="button" @click="fetchFiles">重试</button>
       </div>
-      <ul class="file-list">
+      <div v-if="globalSearchActive" class="global-search" role="region" aria-label="全盘搜索结果">
+        <div class="global-search-head" role="status">
+          <span v-if="globalSearchLoading">正在全盘搜索…</span>
+          <span v-else-if="globalSearchError">搜索失败，请重试</span>
+          <span v-else>全盘找到 {{ globalSearchTotal }} 个{{ globalSearchTruncated ? '（结果较多，只显示前一部分）' : '' }}</span>
+          <span class="global-search-scope">{{ shareMode ? '范围：当前分享' : '范围：我的网盘全部文件夹（挂载不参与）' }}</span>
+          <button v-if="globalSearchError" type="button" class="voyager-retry" @click="runGlobalSearch(true)">重试</button>
+        </div>
+        <ul class="file-list global-search-list">
+          <li v-for="r in globalSearchResults" :key="r.kind + ':' + r.key">
+            <div tabindex="0" role="button" class="file-item global-search-item"
+              :aria-label="(r.kind === 'folder' ? '打开文件夹 ' : '定位文件 ') + r.name"
+              @click="openGlobalSearchResult(r)"
+              @keydown.enter.prevent="openGlobalSearchResult(r)"
+              @keydown.space.prevent="openGlobalSearchResult(r)">
+              <div v-if="r.kind === 'folder'" class="file-icon tile-folder" aria-hidden="true"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></svg></div>
+              <MimeIcon v-else :content-type="r.httpMetadata ? r.httpMetadata.contentType : ''"
+                :thumbnail="r.customMetadata && r.customMetadata.thumbnail ? `/raw/_$flaredrive$/thumbnails/${r.customMetadata.thumbnail}.png` : null" />
+              <div class="file-info-container">
+                <div class="file-name" :title="r.name" v-text="r.name"></div>
+                <div class="file-attr global-search-path" :title="r.parent || '我的网盘根目录'">
+                  <span>{{ r.parent || '我的网盘根目录' }}</span>
+                  <span v-if="r.kind === 'file'">{{ formatDate(r.uploaded) }} · {{ formatSize(r.size) }}</span>
+                  <span v-else>文件夹</span>
+                </div>
+              </div>
+            </div>
+          </li>
+        </ul>
+        <div v-if="!globalSearchLoading && !globalSearchError && !globalSearchResults.length" class="voyager-state list-state empty-in-panel">
+          <div class="empty-state-text">没有找到匹配的文件</div>
+          <div class="empty-state-sub">已搜索全部文件夹，换个关键词试试</div>
+          <div class="empty-state-actions"><button class="voyager-retry" @click="clearSearch">清除搜索</button></div>
+        </div>
+        <div v-if="globalSearchResults.length < globalSearchTotal" style="margin:16px 0;text-align:center">
+          <button class="voyager-retry" style="padding:8px 20px" :disabled="globalSearchLoadingMore" @click="loadMoreGlobalSearch">{{ globalSearchLoadingMore ? '正在加载…' : '加载更多结果' }}</button>
+        </div>
+      </div>
+      <ul v-if="!globalSearchActive" class="file-list">
         <li v-if="(cwd !== '' || (activeDriveMount && driveFolderId !== 'root')) && (!shareMode || cwd !== shareRoot)">
           <div
             tabindex="0"
@@ -322,6 +360,8 @@
             role="button"
             :aria-label="'打开文件夹 ' + folderDisplayName(folder)"
             class="file-item"
+            :class="{ 'search-highlight': highlightKey === folder }"
+            :data-highlight-key="folder"
             @click="onFolderClick(folder)"
             @keydown.enter.prevent="onFolderClick(folder)"
             @keydown.space.prevent="onFolderClick(folder)"
@@ -356,7 +396,8 @@
             @keydown.enter.prevent="openFile(file)"
             @keydown.space.prevent="openFile(file)"
             @contextmenu.prevent="onFileContextMenu(file)"
-            class="file-item" style="position: relative;">
+            class="file-item" :class="{ 'search-highlight': highlightKey === file.key }"
+            :data-highlight-key="file.key" style="position: relative;">
             <MimeIcon
               :content-type="fileContentType(file)"
               :thumbnail="file.customMetadata && file.customMetadata.thumbnail
@@ -424,7 +465,7 @@
         <button @click="fetchFiles" class="voyager-retry" style="padding: 8px 20px;">重试</button>
       </div>
     </div>
-    <div v-else-if="(!shareMode || shareState === 'ready') && !loading && !filteredFiles.length && !filteredFolders.length" class="voyager-state list-state empty-in-panel">
+    <div v-else-if="!globalSearchActive && (!shareMode || shareState === 'ready') && !loading && !filteredFiles.length && !filteredFolders.length" class="voyager-state list-state empty-in-panel">
       <!-- 空态插画（内联 SVG，自包含不引外部图片）：敞开的文件夹 +
            漂浮的星点 + 虚线轨道，贴合星际主题；颜色走 currentColor，
            原始皮肤青色、星际皮肤荧光绿（见 skin-starship.css）。
@@ -703,7 +744,7 @@
       </div>
     </Dialog>
     <div v-if="pendingDelete" class="undo-bar" role="status">
-      <span class="undo-text">已删除「{{ pendingDelete.name }}」，5 秒后真正删除</span>
+      <span class="undo-text">已删除「{{ pendingDelete.name }}」，10 秒后真正删除</span>
       <button type="button" class="undo-btn" @click="undoPendingDelete">撤销</button>
     </div>
     <Dialog aria-label="登录" :model-value="showLogin" @update:model-value="onLoginDialogToggle" class="login-dialog">
@@ -1198,7 +1239,7 @@ const PTR_MAX_PULL = 80;
 
 // 版本戳：与 assets/version.json、index/admin.html __PAN_VERSION
 // 同步 bump；不一致时前台挂载即循环 reload（2026-11-04 教训）。
-const APP_VERSION = '20261222-01';
+const APP_VERSION = '20261222-02';
 
 // 后台组件懒加载：前台访客不下载 Admin（预编译 .mjs + admin.css
 // 只在 /admin 入口加载），进后台才拉取。
@@ -1244,6 +1285,18 @@ export default {
     sortKey: 'name',
     sortDir: 'asc',
     search: '',
+    // 全盘搜索（主盘/分享范围走 /api/search；挂载内保持当前文件夹
+    // 本地过滤并在占位文案明示）。防抖 + AbortController 取消旧请求。
+    globalSearchResults: [],
+    globalSearchTotal: 0,
+    globalSearchLoading: false,
+    globalSearchLoadingMore: false,
+    globalSearchError: false,
+    globalSearchTruncated: false,
+    globalSearchTimer: null,
+    globalSearchAbort: null,
+    globalSearchSeq: 0,
+    highlightKey: '',
     showContextMenu: false,
     copiedItem: null,
     // 应用内下拉刷新状态：ptrTracking 只在 touchstart 时列表已到顶才
@@ -1281,7 +1334,8 @@ export default {
     shareCreateError: '',
     shareCreateNeedsAdmin: false,
     shareCreateResult: null,
-    // 删除撤销：延迟真删的待删项 { name, timer, execute }。
+    // 删除撤销：主盘走服务端待删队列 { name, ids, timer }，关页签/
+    // 刷新不丢；挂载删除仍是本地延迟 { name, timer, execute }。
     pendingDelete: null,
     // 当前列表属于哪个位置：错误时只保留同位置旧列表，不串位置。
     listOwnerKey: '',
@@ -1348,8 +1402,8 @@ export default {
     // 900/44KB）；URL 与 index.html 预加载完全一致，避免重复下载。
     backgroundImageUrl: (typeof window !== 'undefined'
         && window.innerWidth <= 768)
-      ? '/assets/bg-light-900.webp?v=20261222-01'
-      : '/assets/bg-light-1600.webp?v=20261222-01',
+      ? '/assets/bg-light-900.webp?v=20261222-02'
+      : '/assets/bg-light-1600.webp?v=20261222-02',
     // 转码用源文件 key（VideoPlayer 播错时凭它请求 /transcode/）。
     videoKey: '',
     // 站内 PDF 预览：浮层，不走新标签页，不碰播放器。
@@ -1536,6 +1590,26 @@ export default {
       return this.filteredFiles.length + this.filteredFolders.length;
     },
 
+    // 全盘搜索生效条件：有关键词、不在挂载/Drive 内（挂载无服务端
+    // 索引，本地过滤并明示范围）、分享模式已验码。
+    globalSearchActive() {
+      return !!this.search.trim() && !this.activeMount
+        && !this.activeDriveMount
+        && (!this.shareMode || this.shareState === 'ready');
+    },
+
+    searchScopeLabel() {
+      if (this.activeMount || this.activeDriveMount) {
+        return '搜索当前文件夹（挂载内）';
+      }
+      return this.shareMode ? '搜索当前分享' : '搜索全部文件';
+    },
+
+    displaySearchCount() {
+      return this.globalSearchActive
+        ? this.globalSearchTotal : this.searchResultCount;
+    },
+
     shareTitleName() {
       const root = (this.shareRoot || '').replace(/\/+$/, '');
       return root ? root.split('/').pop() : '分享文件';
@@ -1609,7 +1683,7 @@ export default {
     // 小加号徽标（提示去添加挂载），folder = 空文件夹。
     // 插画主体共用（敞开的文件夹 + 漂浮的星点 + 虚线轨道）。
     emptyStateSub() {
-      if (this.search.trim()) return '只搜索当前文件夹，换个关键词试试';
+      if (this.search.trim()) return '换个关键词试试';
       if (this.shareMode) return '分享方还没有放入文件';
       if (this.activeMount) return '把文件拖到这里，或点上方「＋ 新建」上传';
       if (this.activeDriveMount) return 'Google Drive 里这个文件夹是空的';
@@ -2382,6 +2456,101 @@ export default {
 
     clearSearch() {
       this.search = '';
+      this.globalSearchResults = [];
+      this.globalSearchTotal = 0;
+      this.globalSearchError = false;
+      if (this.globalSearchAbort) this.globalSearchAbort.abort();
+    },
+
+    // 全盘搜索：输入防抖 300ms，旧请求 AbortController 取消，
+    // 序号 guard 防旧响应覆盖。结果分页 50/页。
+    scheduleGlobalSearch() {
+      if (this.globalSearchTimer) clearTimeout(this.globalSearchTimer);
+      if (!this.globalSearchActive) {
+        this.globalSearchResults = [];
+        this.globalSearchTotal = 0;
+        this.globalSearchLoading = false;
+        return;
+      }
+      this.globalSearchLoading = true;
+      this.globalSearchTimer = setTimeout(() => this.runGlobalSearch(true), 300);
+    },
+
+    async runGlobalSearch(reset) {
+      const q = this.search.trim();
+      if (!q || !this.globalSearchActive) return;
+      if (this.globalSearchAbort) this.globalSearchAbort.abort();
+      const controller = new AbortController();
+      this.globalSearchAbort = controller;
+      const seq = ++this.globalSearchSeq;
+      const offset = reset ? 0 : this.globalSearchResults.length;
+      if (reset) this.globalSearchLoading = true;
+      else this.globalSearchLoadingMore = true;
+      this.globalSearchError = false;
+      try {
+        const res = await fetch('/api/search?q=' + encodeURIComponent(q)
+          + '&offset=' + offset + '&limit=50',
+          { signal: controller.signal, cache: 'no-store' });
+        if (!res.ok) throw new Error('http_' + res.status);
+        const data = await res.json();
+        if (seq !== this.globalSearchSeq) return;
+        const rows = data.results || [];
+        this.globalSearchResults = reset
+          ? rows : this.globalSearchResults.concat(rows);
+        this.globalSearchTotal = Number(data.total) || 0;
+        this.globalSearchTruncated = !!data.truncated;
+      } catch (e) {
+        if (e && e.name === 'AbortError') return;
+        if (seq !== this.globalSearchSeq) return;
+        this.globalSearchError = true;
+        if (reset) {
+          this.globalSearchResults = [];
+          this.globalSearchTotal = 0;
+        }
+      } finally {
+        if (seq === this.globalSearchSeq) {
+          this.globalSearchLoading = false;
+          this.globalSearchLoadingMore = false;
+        }
+      }
+    },
+
+    loadMoreGlobalSearch() {
+      if (this.globalSearchLoadingMore) return;
+      this.runGlobalSearch(false);
+    },
+
+    // 点结果：文件夹直接进入；文件跳到所在文件夹并高亮定位该行。
+    openGlobalSearchResult(r) {
+      this.clearSearch();
+      if (r.kind === 'folder') {
+        this.highlightKey = '';
+        this.cwd = r.key;
+        return;
+      }
+      this.highlightKey = r.key;
+      const parent = r.parent ? r.parent + '/' : '';
+      if (normalizeCwd(this.cwd) === normalizeCwd(parent)) {
+        this.fetchFiles();
+        this.scrollToHighlight();
+      } else {
+        this.cwd = parent;
+      }
+    },
+
+    scrollToHighlight() {
+      if (!this.highlightKey) return;
+      let tries = 0;
+      const attempt = () => {
+        const el = document.querySelector(
+          '[data-highlight-key="' + CSS.escape(this.highlightKey) + '"]');
+        if (el) {
+          el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+          return;
+        }
+        if (++tries < 20) setTimeout(attempt, 150);
+      };
+      this.$nextTick(attempt);
     },
 
     // 登录态：主盘管理入口与空态分流用。失败按未登录处理，不挡浏览。
@@ -2396,6 +2565,7 @@ export default {
         this.loggedInUser = '';
       }
       this.authChecked = true;
+      if (this.isAdminUser) this.restorePendingDelete();
     },
 
     onFileContextMenu(file) {
@@ -3990,13 +4160,13 @@ export default {
         ? item.replace(/\/+$/, '').split('/').pop()
         : item.key.split('/').pop();
       if (!isFolder) {
-        this.deleteText = '确定删除「' + name + '」吗？删除后 5 秒内可撤销。';
+        this.deleteText = '确定删除「' + name + '」吗？删除后 10 秒内可撤销。';
         this.showDeleteDialog = true;
         return;
       }
       if (!this.activeMount) {
         this.deleteText = '确定删除文件夹「' + name
-          + '」吗？文件夹内的全部内容将一并删除，删除后 5 秒内可撤销。';
+          + '」吗？文件夹内的全部内容将一并删除，删除后 10 秒内可撤销。';
         this.showDeleteDialog = true;
         return;
       }
@@ -4019,14 +4189,71 @@ export default {
         }
       } catch (e) {}
       this.deleteText = '确定删除文件夹「' + name + '」吗？文件夹内的全部内容' +
-        countText + '将一并删除，删除后 5 秒内可撤销。';
+        countText + '将一并删除，删除后 10 秒内可撤销。';
       this.showDeleteDialog = true;
     },
 
-    // 删除撤销：确认后先从列表移除并给 5 秒撤销条，倒计时结束
-    // 才真正发 DELETE / 后台删除；撤销即取消、列表原样恢复。
-    // 关页签会取消待删（文件保留，安全方向）。新删一项时上一项
-    // 立即真删，不叠两个撤销条。
+    // 删除撤销：主盘确认后立即入服务端待删队列（10 秒撤销窗），
+    // 列表立即隐藏、关页签/刷新不丢，到期服务端真删；撤销取消
+    // 队列行、列表恢复。挂载（WebDAV）无服务端队列，仍本地延迟。
+    // 新删一项时上一项先到期执行，不叠两个撤销条。
+    async pendingDeleteApi(body) {
+      const res = await fetch('/api/admin/files/pending-delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json().catch(() => ({}));
+      return { ok: res.ok, status: res.status, data };
+    },
+
+    armPendingDeleteTimer(pending, delayMs) {
+      pending.timer = setTimeout(async () => {
+        if (this.pendingDelete !== pending) return;
+        this.pendingDelete = null;
+        if (pending.ids) {
+          const r = await this.pendingDeleteApi(
+            { action: 'execute-due' }).catch(() => null);
+          this.invalidateFolderCache();
+          this.fetchFiles();
+          if (r && r.ok && !(r.data.failed || []).length) {
+            this.clearDeletedFromPlayers(pending.rel || pending.name);
+            this.showToast('已删除「' + pending.name + '」');
+          } else {
+            this.showToast('删除执行失败，文件已恢复到列表');
+          }
+        } else if (pending.execute) {
+          await pending.execute();
+        }
+      }, Math.max(0, delayMs));
+    },
+
+    // 刷新/重登录后恢复撤销条：服务端仍有未到期待删就继续倒计时，
+    // 已到期的由服务端在列表请求时执行、这里只清状态。
+    async restorePendingDelete() {
+      if (!this.isAdminUser || this.shareMode || this.pendingDelete) return;
+      try {
+        const res = await fetch('/api/admin/files/pending-delete',
+          { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json().catch(() => ({}));
+        const rows = data.pending || [];
+        if (!rows.length) return;
+        const first = rows[0];
+        const name = first.key.replace(/\/+$/, '').split('/').pop();
+        const pending = {
+          name,
+          rel: first.key,
+          ids: rows.map((r) => r.id),
+          timer: null,
+          executeAfter: first.executeAfter,
+        };
+        this.pendingDelete = pending;
+        this.armPendingDeleteTimer(
+          pending, first.executeAfter - Date.now());
+      } catch (e) {}
+    },
+
     async submitDelete() {
       const mount = this.activeMount;
       if ((!mount && !this.canManageMain) || this.deleteBusy
@@ -4040,15 +4267,15 @@ export default {
       this.showDeleteDialog = false;
       this.deleteTarget = null;
       if (this.pendingDelete) await this.flushPendingDelete();
-      // 乐观移除（撤销时靠重新拉列表恢复，服务端还没删）。
+      // 乐观移除（撤销时靠重新拉列表恢复）。
       if (isFolder) {
         this.folders = this.folders.filter((f) => f !== target);
       } else {
         this.files = this.files.filter((f) => f !== target);
       }
-      const password = mount ? this.mountPasswordFor(mount) : '';
-      const execute = async () => {
-        if (mount) {
+      if (mount) {
+        const password = this.mountPasswordFor(mount);
+        const execute = async () => {
           const result = await davDelete(mount, rel, { password });
           if (result.ok) {
             this.clearDeletedFromPlayers(rel);
@@ -4058,27 +4285,34 @@ export default {
             this.fetchFiles();
             this.showToast(davErrorText(result.status, 'DELETE'));
           }
-          return;
-        }
-        const r = await this.adminFileAction(isFolder
-          ? { action: 'delete-folder', key: rel }
-          : { action: 'delete', key: rel });
+        };
+        const pending = { name, rel, timer: null, execute };
+        this.pendingDelete = pending;
+        this.armPendingDeleteTimer(pending, 5000);
+        return;
+      }
+      // 主盘：先入服务端队列，入队失败立即恢复列表并报错（不假删）。
+      const r = await this.pendingDeleteApi({
+        action: 'queue',
+        items: [{ key: rel, kind: isFolder ? 'folder' : 'file' }],
+      }).catch(() => null);
+      if (!r || !r.ok || !(r.data.queued || []).length) {
         this.invalidateFolderCache();
         this.fetchFiles();
-        if (r.ok) {
-          this.clearDeletedFromPlayers(rel);
-          this.showToast('已删除「' + name + '」');
-        } else {
-          this.showToast('删除失败，文件已恢复到列表');
-        }
+        this.showToast(r && r.data && r.data.error === 'protected_folder'
+          ? '该文件夹受保护，删除前请先在后台取消保护'
+          : '删除失败，文件已恢复到列表');
+        return;
+      }
+      const queued = r.data.queued[0];
+      const pending = {
+        name, rel, ids: [queued.id], timer: null,
+        executeAfter: queued.executeAfter,
       };
-      const timer = setTimeout(() => {
-        if (this.pendingDelete && this.pendingDelete.timer === timer) {
-          this.pendingDelete = null;
-        }
-        execute();
-      }, 5000);
-      this.pendingDelete = { name, timer, execute };
+      this.pendingDelete = pending;
+      this.armPendingDeleteTimer(
+        pending, queued.executeAfter - Date.now());
+      this.invalidateFolderCache();
     },
 
     async flushPendingDelete() {
@@ -4086,14 +4320,42 @@ export default {
       if (!pending) return;
       clearTimeout(pending.timer);
       this.pendingDelete = null;
-      await pending.execute();
+      if (pending.ids) {
+        // 立即真删：把到期时间视为已到——服务端 execute-due 只执行
+        // 已到期行，所以先等到到期再执行（最多剩 10 秒）。为不阻塞
+        // 新删除，这里后台等到期执行，撤销条已让给新一项。
+        const wait = Math.max(0,
+          (pending.executeAfter || Date.now()) - Date.now());
+        setTimeout(() => {
+          this.pendingDeleteApi({ action: 'execute-due' })
+            .then(() => {
+              this.invalidateFolderCache();
+              this.fetchFiles();
+            })
+            .catch(() => {});
+        }, wait);
+        return;
+      }
+      if (pending.execute) await pending.execute();
     },
 
-    undoPendingDelete() {
+    async undoPendingDelete() {
       const pending = this.pendingDelete;
       if (!pending) return;
       clearTimeout(pending.timer);
       this.pendingDelete = null;
+      if (pending.ids) {
+        const r = await this.pendingDeleteApi(
+          { action: 'cancel', ids: pending.ids }).catch(() => null);
+        this.invalidateFolderCache();
+        this.fetchFiles();
+        if (r && r.ok && r.data.cancelled > 0) {
+          this.showToast('已撤销删除「' + pending.name + '」');
+        } else {
+          this.showToast('删除已执行，无法撤销');
+        }
+        return;
+      }
       this.invalidateFolderCache();
       this.fetchFiles();
       this.showToast('已撤销删除「' + pending.name + '」');
@@ -5169,6 +5431,10 @@ export default {
   },
 
   watch: {
+    search() {
+      this.scheduleGlobalSearch();
+    },
+
     // 切位置时换排序偏好（IA）：每位置各自记忆，回来看还是上次的排序。
     activeLocationMount() {
       this.loadPlaceSort();
@@ -5179,6 +5445,7 @@ export default {
       handler() {
         if (this.isAdminPage) return;
         this.fetchFiles();
+        if (this.highlightKey) this.scrollToHighlight();
         // 文件夹记忆（IA）：导航即保存，切换位置时不再另存。
         this.savePlaceFolder();
         // 进文件夹后回到顶部（首次挂载除外）；后退/前进同样回顶。
@@ -6776,6 +7043,26 @@ html[data-skin="starship"] .ship .dot:not(.dot-bad) {
   align-items: center;
   text-decoration: none;
   margin-top: 0;
+}
+
+/* 全盘搜索结果 + 定位高亮（original 青绿玻璃）。 */
+.global-search-head {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  padding: 10px 16px; font-size: 14px; color: #173f45;
+}
+.global-search-scope { color: #43545a; font-size: 13px; }
+.global-search-path {
+  display: flex; gap: 10px; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.global-search-path span:first-child {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.file-item.search-highlight {
+  outline: 2px solid rgb(57, 144, 155);
+  outline-offset: -2px;
+  background: rgba(57, 144, 155, 0.14);
+  border-radius: 12px;
 }
 /* 删除撤销条。 */
 .undo-bar {

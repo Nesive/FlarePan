@@ -1,6 +1,11 @@
 import { notFound, parseBucketPath } from '@/utils/bucket';
 import { resolveAlias } from '@/utils/file-index';
 import { isFolderMarker } from '@/utils/folder-marker';
+import {
+  isPendingDeleteKey,
+  listPendingDeletes,
+  processDuePendingDeletes,
+} from '@/utils/pending-delete';
 import { serveR2Object } from '@/utils/r2serve';
 import {
   isDownloadRequest,
@@ -46,6 +51,14 @@ async function handle(context) {
   }
 
   const isThumbnail = path.startsWith('_$flaredrive$/thumbnails/');
+  // Pending-delete targets are already gone from the user's point of
+  // view: direct links 404 during the undo window too.
+  if (!isThumbnail && db) {
+    await processDuePendingDeletes(context, 20);
+    if (isPendingDeleteKey(await listPendingDeletes(db), path)) {
+      return notFound();
+    }
+  }
   // Existence check and the four credential/config reads are
   // independent; run them concurrently instead of serially. The
   // head result is reused by serveR2Object (no duplicate R2 head).

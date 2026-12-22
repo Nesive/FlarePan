@@ -2,7 +2,7 @@
   <div class="admin-page">
     <!-- 登录页：整页表单，杜绝遮罩冒泡误关 -->
     <div v-if="view === 'login'" class="admin-login">
-      <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261222-01" alt="" />FlarePan 管理后台</a></h1>
+      <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261222-02" alt="" />FlarePan 管理后台</a></h1>
       <form class="admin-form" @submit.prevent="doLogin">
         <label for="admin-login-user">账号
           <input id="admin-login-user" ref="loginUserInput" v-model="loginUser" placeholder="账号" autocomplete="username" autofocus />
@@ -28,7 +28,7 @@
     <!-- 控制台 -->
     <div v-else class="admin-console">
       <div class="admin-bar">
-        <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261222-01" alt="" />FlarePan 管理后台</a></h1>
+        <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261222-02" alt="" />FlarePan 管理后台</a></h1>
         <span v-if="user" class="admin-who">当前账号：{{ user }}</span>
         <button @click="doLogout" class="admin-btn">退出</button>
       </div>
@@ -122,11 +122,11 @@
         </div>
         <div class="admin-file-toolbar">
           <label class="admin-file-search">
-            <span class="admin-sr-only">搜索当前文件夹</span>
-            <input v-model="fileSearch" type="search" placeholder="搜索当前文件夹" aria-label="搜索当前文件夹" />
+            <span class="admin-sr-only">搜索全部文件</span>
+            <input v-model="fileSearch" type="search" placeholder="搜索全部文件" aria-label="搜索全部文件" />
             <button v-if="fileSearch" type="button" class="admin-search-clear" aria-label="清除搜索" @click="fileSearch = ''">✕</button>
           </label>
-          <span v-if="fileSearch.trim()" class="admin-file-count">找到 {{ visibleFolders.length + visibleFiles.length }} 个</span>
+          <span v-if="fileSearch.trim()" class="admin-file-count">找到 {{ globalSearchTotal }} 个</span>
           <div class="admin-file-sort" role="group" aria-label="排序方式">
             <button type="button" :class="{ on: fileSortKey === 'name' }" @click="onFileSort('name')">名称{{ fileSortArrow('name') }}</button>
             <button type="button" :class="{ on: fileSortKey === 'size' }" @click="onFileSort('size')">大小{{ fileSortArrow('size') }}</button>
@@ -138,7 +138,34 @@
              细加载条，切文件夹不再整列表闪白。 -->
         <div v-if="filesLoading && !files.length && !folders.length" class="admin-loading" role="status"><span class="admin-spinner" aria-hidden="true"></span>正在加载…</div>
         <div v-if="filesLoading && (files.length || folders.length)" class="list-loading-bar"></div>
-        <ul v-if="visibleFiles.length || visibleFolders.length || cwd !== '' || !filesLoading" class="admin-list">
+        <div v-if="fileSearch.trim()" class="admin-global-search" role="region" aria-label="全盘搜索结果">
+          <div class="admin-global-search-head" role="status">
+            <span v-if="globalSearchLoading">正在全盘搜索…</span>
+            <span v-else-if="globalSearchError">搜索失败，请重试</span>
+            <span v-else>全盘找到 {{ globalSearchTotal }} 个{{ globalSearchTruncated ? '（结果较多，只显示前一部分）' : '' }}</span>
+            <span class="admin-global-search-scope">范围：我的网盘全部文件夹</span>
+            <button v-if="globalSearchError" type="button" @click="runGlobalSearch(true)">重试</button>
+          </div>
+          <ul class="admin-list">
+            <li v-for="r in globalSearchResults" :key="r.kind + ':' + r.key" class="admin-file-row">
+              <div class="admin-file-icon"><FolderIcon v-if="r.kind === 'folder'" /><MimeIcon v-else :content-type="r.httpMetadata ? r.httpMetadata.contentType : ''" /></div>
+              <div class="admin-file-info">
+                <span class="admin-file-name" :title="r.name">{{ r.name }}</span>
+                <span class="admin-file-meta" :title="r.parent || '根目录'">{{ r.parent || '根目录' }}{{ r.kind === 'file' ? ' · ' + formatDate(r.uploaded) + ' · ' + formatSize(r.size) : ' · 文件夹' }}</span>
+              </div>
+              <div class="admin-file-actions">
+                <button @click="openGlobalSearchResult(r)">{{ r.kind === 'folder' ? '打开' : '定位' }}</button>
+                <button v-if="r.kind === 'file'" class="admin-danger" @click="deleteItem(r.key)">删除</button>
+                <button v-else class="admin-danger" @click="deleteFolder(r.key)">删除</button>
+              </div>
+            </li>
+          </ul>
+          <div v-if="!globalSearchLoading && !globalSearchError && !globalSearchResults.length" class="admin-empty">没有找到匹配的文件<br /><span>已搜索全部文件夹。</span><br /><button @click="fileSearch = ''">清除搜索</button></div>
+          <div v-if="globalSearchResults.length < globalSearchTotal" style="margin:16px 0;text-align:center">
+            <button :disabled="globalSearchLoadingMore" @click="loadMoreGlobalSearch">{{ globalSearchLoadingMore ? '正在加载…' : '加载更多结果' }}</button>
+          </div>
+        </div>
+        <ul v-if="!fileSearch.trim() && (visibleFiles.length || visibleFolders.length || cwd !== '' || !filesLoading)" class="admin-list">
           <li
             v-if="cwd !== ''"
             class="admin-file-row admin-up-row"
@@ -148,7 +175,7 @@
               <span class="admin-file-name">返回上级目录</span>
             </div>
           </li>
-          <li v-for="f in visibleFolders" :key="f" class="admin-file-row">
+          <li v-for="f in visibleFolders" :key="f" class="admin-file-row" :class="{ 'admin-search-highlight': highlightKey === f }" :data-highlight-key="f">
             <div class="admin-file-icon"><FolderIcon /></div>
             <div class="admin-file-info">
               <span class="admin-file-name admin-folder-name" :title="folderDisplayName(f)" @click="enterFolder(f)">{{ folderDisplayName(f) }}</span>
@@ -162,7 +189,7 @@
                 class="admin-danger">删除</button>
             </div>
           </li>
-          <li v-for="file in visibleFiles" :key="file.key" class="admin-file-row">
+          <li v-for="file in visibleFiles" :key="file.key" class="admin-file-row" :class="{ 'admin-search-highlight': highlightKey === file.key }" :data-highlight-key="file.key">
             <div class="admin-file-icon">
               <MimeIcon :content-type="file.httpMetadata ? file.httpMetadata.contentType : ''"
                 :thumbnail="file.customMetadata && file.customMetadata.thumbnail
@@ -185,8 +212,7 @@
             </div>
           </li>
         </ul>
-        <div v-if="!filesLoading && fileSearch.trim() && !visibleFiles.length && !visibleFolders.length && !filesError" class="admin-empty">没有找到匹配的文件<br /><span>只搜索当前文件夹。</span><br /><button @click="fileSearch = ''">清除搜索</button></div>
-        <div v-else-if="!filesLoading && !files.length && !folders.length && !filesError" class="admin-empty">没有文件</div>
+        <div v-else-if="!fileSearch.trim() && !filesLoading && !files.length && !folders.length && !filesError" class="admin-empty">没有文件</div>
         <div class="admin-box">
           <h3>上传到当前目录</h3>
           <input
@@ -956,7 +982,7 @@ pass = &lt;你的密码&gt;</pre>
         </div>
         <p class="admin-delete-confirm-name" :title="deleteConfirm.name">{{ deleteConfirm.name }}</p>
         <p class="admin-delete-confirm-desc">
-          其中包含 {{ deleteConfirm.info.count }} 个对象<span v-if="deleteConfirm.info.truncated">（仅统计前 1000 个）</span>，删除后 5 秒内可撤销。
+          其中包含 {{ deleteConfirm.info.count }} 个对象<span v-if="deleteConfirm.info.truncated">（仅统计前 1000 个）</span>，删除后 10 秒内可撤销。
         </p>
         <ul
           v-if="deleteConfirm.info.shares || deleteConfirm.info.permissions || deleteConfirm.info.protected"
@@ -1019,9 +1045,9 @@ pass = &lt;你的密码&gt;</pre>
         </div>
       </form>
     </div>
-    <!-- 删除撤销条：与前台一致，5 秒后才真正删除。 -->
+    <!-- 删除撤销条：与前台一致，10 秒后才真正删除。 -->
     <div v-if="pendingDelete" class="admin-undo-bar" role="status">
-      <span class="admin-undo-text">已删除「{{ pendingDelete.name }}」，5 秒后真正删除</span>
+      <span class="admin-undo-text">已删除「{{ pendingDelete.name }}」，10 秒后真正删除</span>
       <button class="admin-undo-btn" @click="undoPendingDelete">撤销</button>
     </div>
   </div>
@@ -1075,6 +1101,16 @@ export default {
     filesLoading: false,
     filesError: '',
     fileSearch: '',
+    globalSearchResults: [],
+    globalSearchTotal: 0,
+    globalSearchLoading: false,
+    globalSearchLoadingMore: false,
+    globalSearchError: false,
+    globalSearchTruncated: false,
+    globalSearchTimer: null,
+    globalSearchAbort: null,
+    globalSearchSeq: 0,
+    highlightKey: '',
     fileSortKey: 'name',
     fileSortDir: 'asc',
     navAtStart: true,
@@ -1305,9 +1341,7 @@ export default {
     },
 
     visibleFolders() {
-      const q = this.fileSearch.trim().toLowerCase();
-      const list = this.folders.filter((f) => !q
-        || this.folderDisplayName(f).toLowerCase().includes(q));
+      const list = this.folders;
       const m = this.fileSortDir === 'asc' ? 1 : -1;
       return list.slice().sort((a, b) => (this.fileSortKey === 'name'
         ? this.naturalCompare(this.folderDisplayName(a),
@@ -1315,9 +1349,7 @@ export default {
     },
 
     visibleFiles() {
-      const q = this.fileSearch.trim().toLowerCase();
-      const list = this.files.filter((f) => !q
-        || f.key.split('/').pop().toLowerCase().includes(q));
+      const list = this.files;
       const m = this.fileSortDir === 'asc' ? 1 : -1;
       return list.slice().sort((a, b) => {
         if (this.fileSortKey === 'size') return ((a.size || 0) - (b.size || 0)) * m;
@@ -1384,6 +1416,9 @@ export default {
   },
 
   watch: {
+    fileSearch() {
+      this.scheduleGlobalSearch();
+    },
     // 操作反馈（删除/新建/复制短链等）改走顶部悬浮提示后，成功提示 5 秒
     // 自动消失，错误提示 8 秒自动消失；用户也可点 × 立即关闭。
     // 计时到时两条一起清，避免旧的成功提示在错误消失后又冒出来。
@@ -1484,6 +1519,7 @@ export default {
           }
           this.view = 'console';
           this.loadOverview();
+          this.restorePendingDelete();
           // 文件列表不在概览首屏预拉：切到「文件」页时 switchTab
           // 会拉（2026-12-22 性能批次 A 启动请求裁剪）。
         } else {
@@ -1531,6 +1567,7 @@ export default {
         this.view = 'console';
         this.tab = 'overview';
         this.loadOverview();
+        this.restorePendingDelete();
       } catch (e) {
         this.loginError = '登录失败，请重试';
       } finally {
@@ -1810,18 +1847,172 @@ export default {
       }
     },
 
-    // 删除撤销（与前台一致语义）：乐观移除 + 5 秒撤销条，
-    // 到时才真删；新删一项时上一项立即真删；真删失败由
-    // execute 内部报错并重拉列表恢复。
-    async queuePendingDelete(name, execute) {
-      if (this.pendingDelete) await this.flushPendingDelete();
-      const timer = setTimeout(async () => {
-        if (this.pendingDelete && this.pendingDelete.timer === timer) {
-          this.pendingDelete = null;
-          await execute();
+    // 全盘搜索（后台文件页）：防抖 + 取消旧请求 + 分页，与前台同接口。
+    scheduleGlobalSearch() {
+      if (this.globalSearchTimer) clearTimeout(this.globalSearchTimer);
+      if (!this.fileSearch.trim()) {
+        this.globalSearchResults = [];
+        this.globalSearchTotal = 0;
+        this.globalSearchLoading = false;
+        if (this.globalSearchAbort) this.globalSearchAbort.abort();
+        return;
+      }
+      this.globalSearchLoading = true;
+      this.globalSearchTimer = setTimeout(
+        () => this.runGlobalSearch(true), 300);
+    },
+
+    async runGlobalSearch(reset) {
+      const q = this.fileSearch.trim();
+      if (!q) return;
+      if (this.globalSearchAbort) this.globalSearchAbort.abort();
+      const controller = new AbortController();
+      this.globalSearchAbort = controller;
+      const seq = ++this.globalSearchSeq;
+      const offset = reset ? 0 : this.globalSearchResults.length;
+      if (reset) this.globalSearchLoading = true;
+      else this.globalSearchLoadingMore = true;
+      this.globalSearchError = false;
+      try {
+        const res = await fetch('/api/search?q=' + encodeURIComponent(q)
+          + '&offset=' + offset + '&limit=50',
+          { signal: controller.signal, cache: 'no-store' });
+        if (res.status === 401) {
+          this.goLogin('登录已失效，请重新登录');
+          return;
         }
-      }, 5000);
-      this.pendingDelete = { name, timer, execute };
+        if (!res.ok) throw new Error('http_' + res.status);
+        const data = await this.readJson(res);
+        if (seq !== this.globalSearchSeq) return;
+        const rows = data.results || [];
+        this.globalSearchResults = reset
+          ? rows : this.globalSearchResults.concat(rows);
+        this.globalSearchTotal = Number(data.total) || 0;
+        this.globalSearchTruncated = !!data.truncated;
+      } catch (e) {
+        if (e && e.name === 'AbortError') return;
+        if (seq !== this.globalSearchSeq) return;
+        this.globalSearchError = true;
+        if (reset) {
+          this.globalSearchResults = [];
+          this.globalSearchTotal = 0;
+        }
+      } finally {
+        if (seq === this.globalSearchSeq) {
+          this.globalSearchLoading = false;
+          this.globalSearchLoadingMore = false;
+        }
+      }
+    },
+
+    loadMoreGlobalSearch() {
+      if (!this.globalSearchLoadingMore) this.runGlobalSearch(false);
+    },
+
+    openGlobalSearchResult(r) {
+      this.fileSearch = '';
+      if (r.kind === 'folder') {
+        this.highlightKey = '';
+        this.cwd = r.key;
+      } else {
+        this.highlightKey = r.key;
+        this.cwd = r.parent ? r.parent + '/' : '';
+      }
+      this.fetchFilesAdmin();
+      if (this.highlightKey) {
+        let tries = 0;
+        const attempt = () => {
+          const el = document.querySelector(
+            '[data-highlight-key="'
+            + CSS.escape(this.highlightKey) + '"]');
+          if (el) {
+            el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+            return;
+          }
+          if (++tries < 20) setTimeout(attempt, 150);
+        };
+        this.$nextTick(attempt);
+      }
+    },
+
+    // 删除撤销：服务端待删队列（10 秒撤销窗），关页签/刷新不丢，
+    // 到期服务端真删；撤销取消队列行。见 utils/pending-delete.ts。
+    async pendingDeleteApi(body) {
+      const res = await fetch('/api/admin/files/pending-delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const data = await this.readJson(res);
+      return { ok: res.ok, status: res.status, data };
+    },
+
+    armPendingDeleteTimer(pending, delayMs) {
+      pending.timer = setTimeout(async () => {
+        if (this.pendingDelete !== pending) return;
+        this.pendingDelete = null;
+        const r = await this.pendingDeleteApi(
+          { action: 'execute-due' }).catch(() => null);
+        this.fetchFilesAdmin();
+        this.refreshOverview();
+        this.syncSharesOverview();
+        if (r && r.ok && !(r.data.failed || []).length) {
+          this.actionOk = '已删除「' + pending.name + '」';
+        } else {
+          this.actionError = '删除执行失败，文件已恢复到列表';
+        }
+      }, Math.max(0, delayMs));
+    },
+
+    async restorePendingDelete() {
+      if (this.pendingDelete) return;
+      try {
+        const res = await fetch('/api/admin/files/pending-delete',
+          { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await this.readJson(res);
+        const rows = data.pending || [];
+        if (!rows.length) return;
+        const first = rows[0];
+        const pending = {
+          name: first.key.replace(/\/+$/, '').split('/').pop(),
+          ids: rows.map((r) => r.id),
+          timer: null,
+          executeAfter: first.executeAfter,
+        };
+        this.pendingDelete = pending;
+        this.armPendingDeleteTimer(
+          pending, first.executeAfter - Date.now());
+      } catch (e) {}
+    },
+
+    // 入队一项删除；失败返回 false（调用方恢复列表并报错）。
+    async queuePendingDelete(name, key, kind) {
+      if (this.pendingDelete) await this.flushPendingDelete();
+      const r = await this.pendingDeleteApi({
+        action: 'queue', items: [{ key, kind }],
+      }).catch(() => null);
+      if (!r || !r.ok || !(r.data.queued || []).length) {
+        if (r && r.status === 401) {
+          this.goLogin('登录已失效，请重新登录');
+        } else if (r && r.data && r.data.error === 'protected_folder') {
+          this.actionError = this.deleteFolderErrorText('protected_folder');
+        } else {
+          this.actionError = '删除失败，文件已恢复到列表';
+        }
+        this.fetchFilesAdmin();
+        return false;
+      }
+      const queued = r.data.queued[0];
+      const pending = {
+        name, ids: [queued.id], timer: null,
+        executeAfter: queued.executeAfter,
+      };
+      this.pendingDelete = pending;
+      this.armPendingDeleteTimer(
+        pending, queued.executeAfter - Date.now());
+      this.refreshOverview();
+      return true;
     },
 
     async flushPendingDelete() {
@@ -1829,16 +2020,33 @@ export default {
       if (!pending) return;
       clearTimeout(pending.timer);
       this.pendingDelete = null;
-      await pending.execute();
+      const wait = Math.max(0,
+        (pending.executeAfter || Date.now()) - Date.now());
+      setTimeout(() => {
+        this.pendingDeleteApi({ action: 'execute-due' })
+          .then(() => {
+            this.fetchFilesAdmin();
+            this.refreshOverview();
+            this.syncSharesOverview();
+          })
+          .catch(() => {});
+      }, wait);
     },
 
-    undoPendingDelete() {
+    async undoPendingDelete() {
       const pending = this.pendingDelete;
       if (!pending) return;
       clearTimeout(pending.timer);
       this.pendingDelete = null;
-      this.actionOk = '已撤销删除「' + pending.name + '」';
+      const r = await this.pendingDeleteApi(
+        { action: 'cancel', ids: pending.ids }).catch(() => null);
       this.fetchFilesAdmin();
+      this.refreshOverview();
+      if (r && r.ok && r.data.cancelled > 0) {
+        this.actionOk = '已撤销删除「' + pending.name + '」';
+      } else {
+        this.actionError = '删除已执行，无法撤销';
+      }
     },
 
     // 挂载配置：GET 全部提供商状态（Secret 只回 hasSecret）。
@@ -2292,20 +2500,14 @@ export default {
       const name = key.split('/').pop();
       this.openConfirmDialog({
         title: '删除文件',
-        body: '确定删除「' + name + '」吗？删除后 5 秒内可撤销。',
+        body: '确定删除「' + name + '」吗？删除后 10 秒内可撤销。',
         confirmText: '删除',
         danger: true,
         onConfirm: async () => {
           this.files = this.files.filter((f) => f.key !== key);
-          await this.queuePendingDelete(name, async () => {
-            if (await this.adminFileAction({ action: 'delete', key })) {
-              this.actionOk = '已删除「' + name + '」';
-              this.fetchFilesAdmin();
-              this.refreshOverview();
-            } else {
-              this.fetchFilesAdmin();
-            }
-          });
+          this.globalSearchResults = this.globalSearchResults
+            .filter((r) => r.key !== key);
+          await this.queuePendingDelete(name, key, 'file');
           return true;
         },
       });
@@ -2445,37 +2647,9 @@ export default {
       this.deleteConfirm = null;
       const key = pending.folder + '/';
       this.folders = (this.folders || []).filter((f) => f !== key);
-      await this.queuePendingDelete(pending.name, async () => {
-        this.actionError = '';
-        try {
-          const res = await fetch('/api/admin/files/action', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ action: 'delete-folder',
-              key: pending.folder }),
-          });
-          if (res.status === 401) {
-            this.goLogin('登录已失效，请重新登录');
-            return;
-          }
-          const data = await this.readJson(res);
-          if (!res.ok) {
-            this.actionError = this.deleteFolderErrorText(data && data.error);
-            this.fetchFilesAdmin();
-            return;
-          }
-          this.actionOk = `已删除文件夹 ${pending.name}（${data.deleted || 0} 个对象）`
-            + (data.sinkQueued && data.sinkQueued.length
-              ? `，${data.sinkQueued.length} 个短链已加入自动重试删除队列`
-              : '');
-          this.fetchFilesAdmin();
-          this.refreshOverview();
-          this.syncSharesOverview();
-        } catch (e) {
-          this.actionError = '操作失败，请重试';
-          this.fetchFilesAdmin();
-        }
-      });
+      this.globalSearchResults = this.globalSearchResults
+        .filter((r) => r.key !== key);
+      await this.queuePendingDelete(pending.name, pending.folder, 'folder');
     },
 
     // 移动目标走文件夹选择器：选中文件夹即目标，根目录选项对应留空；
@@ -5720,4 +5894,17 @@ export default {
   .admin-ov-act-kind { display: none; }
 }
 
+
+/* 全盘搜索 + 定位高亮（后台）。 */
+.admin-global-search-head {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  padding: 10px 4px; font-size: 14px; color: #173f45;
+}
+.admin-global-search-scope { color: #43545a; font-size: 13px; }
+.admin-file-row.admin-search-highlight {
+  outline: 2px solid rgb(57, 144, 155);
+  outline-offset: -2px;
+  background: rgba(57, 144, 155, 0.14);
+  border-radius: 12px;
+}
 </style>

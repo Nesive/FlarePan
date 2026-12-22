@@ -24,6 +24,10 @@ import {
   parseMountConfigValue,
   requireAdminCookie,
 } from '@/utils/read-auth';
+import {
+  listPendingDeletes,
+  processDuePendingDeletes,
+} from '@/utils/pending-delete';
 
 function json(body, status, extraHeaders) {
   return new Response(JSON.stringify(body), {
@@ -137,6 +141,22 @@ export async function onRequestGet(context) {
     if (parsed && typeof parsed === 'object') stats = parsed;
   } catch { stats = null; }
   const now = Date.now();
+  // Pending deletes are already gone from the user's point of view:
+  // execute anything due first, and when anything is still pending
+  // bypass the stats cache with a fresh scan so the subtraction
+  // below is against current totals (cached totals may predate the
+  // queued files entirely, which made counts jump the wrong way).
+  await processDuePendingDeletes(context, 20);
+  const pending = await listPendingDeletes(db);
+  const pendingObjects = pending
+    .reduce((sum, p) => sum + (p.objectCount || 1), 0);
+  if (bucket && pendingObjects > 0) {
+    const freshStats = await computeStorageStats(bucket);
+    stats = { ...freshStats, updatedAt: Date.now(), recomputeStartedAt: 0 };
+    const write = writeStorageStats(db, stats);
+    if (typeof context.waitUntil === 'function') context.waitUntil(write);
+    else await write;
+  }
   const fresh = stats
     && typeof stats.totalBytes === 'number'
     && typeof stats.fileCount === 'number'
@@ -204,7 +224,8 @@ export async function onRequestGet(context) {
   return json({
     storage: {
       totalBytes: stats ? (stats.totalBytes || 0) : 0,
-      fileCount: stats ? (stats.fileCount || 0) : 0,
+      fileCount: Math.max(0,
+        (stats ? (stats.fileCount || 0) : 0) - pendingObjects),
       totalMb,
       truncated: stats ? !!stats.truncated : false,
       cache: cacheState,

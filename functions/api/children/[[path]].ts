@@ -16,6 +16,11 @@ import {
 } from '@/utils/read-auth';
 import { resolveAlias } from '@/utils/file-index';
 import {
+  isPendingDeleteKey,
+  listPendingDeletes,
+  processDuePendingDeletes,
+} from '@/utils/pending-delete';
+import {
   edgeCacheMatch,
   edgeCachePut,
   jsonWithEtag,
@@ -56,12 +61,19 @@ export async function onRequestGet(context) {
     // widen account access. DAV does not consult grants at all (it
     // never calls this helper), so shares are web-only by
     // construction.
-    const [config, permConfig, identity, grant] = await Promise.all([
-      getProtectionConfig(db),
-      getPermissionsConfig(db),
-      getReadIdentity(context, db),
-      verifyShareGrant(context, db),
-    ]);
+    // Due pending deletes execute before listing (closing the tab
+    // during the undo window no longer cancels a confirmed delete);
+    // still-pending targets are filtered out below. Anonymous edge
+    // cache hits above may lag this by at most the 15s s-maxage.
+    await processDuePendingDeletes(context, 20);
+    const [config, permConfig, identity, grant, pending] =
+      await Promise.all([
+        getProtectionConfig(db),
+        getPermissionsConfig(db),
+        getReadIdentity(context, db),
+        verifyShareGrant(context, db),
+        listPendingDeletes(db),
+      ]);
     if (config.corrupted) return configCorruptResponse();
     const rules = permConfig.corrupted ? [] : permConfig.rules;
     const listPath = path || '';
@@ -152,6 +164,7 @@ export async function onRequestGet(context) {
           !obj.key.startsWith('_$transcoded$/') &&
           !obj.key.startsWith('_$transcode-jobs$/')
       )
+      .filter((obj) => !isPendingDeleteKey(pending, obj.key))
       .filter(
         (obj) =>
           !isProtectedPath(obj.key, config.protected) ||
@@ -180,6 +193,8 @@ export async function onRequestGet(context) {
       });
 
     let folders = objList.delimitedPrefixes.filter(
+      (folder) => !isPendingDeleteKey(pending, folder)
+    ).filter(
       (folder) =>
         // A folder named "_$folder$" can only come from an object
         // stored under a marker path; never show it as a folder.

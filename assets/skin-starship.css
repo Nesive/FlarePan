@@ -1875,3 +1875,19 @@ html[data-skin="starship"] .admin-page select option { background: #0b0630; colo
     background: linear-gradient(to left, rgba(8, 8, 28, 0.95), rgba(8, 8, 28, 0));
   }
 }
+
+/* 全盘搜索（星舰覆盖）。 */
+html[data-skin="starship"] .global-search-head { color: #e8f6ff; }
+html[data-skin="starship"] .global-search-scope { color: #8b9bb8; }
+html[data-skin="starship"] .file-item.search-highlight {
+  outline-color: #00e5ff;
+  background: rgba(0, 229, 255, 0.12);
+  box-shadow: 0 0 18px rgba(0, 229, 255, 0.25);
+}
+
+html[data-skin="starship"] .admin-global-search-head { color: #e8f6ff; }
+html[data-skin="starship"] .admin-global-search-scope { color: #8b9bb8; }
+html[data-skin="starship"] .admin-file-row.admin-search-highlight {
+  outline-color: #00e5ff;
+  background: rgba(0, 229, 255, 0.12);
+}
