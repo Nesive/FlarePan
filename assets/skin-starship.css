@@ -1631,6 +1631,9 @@ html[data-skin="starship"] .stats-kind {
   color: #7df3ff;
 }
 html[data-skin="starship"] .stats-path { color: #a8b3bd; }
+html[data-skin="starship"] .stats-total-note { color: #8b9bb8; }
+html[data-skin="starship"] .stats-code code { background: rgba(0, 229, 255, 0.10); color: #a5f3fc; }
+html[data-skin="starship"] .stats-file-name { color: #e8f6ff; }
 html[data-skin="starship"] .admin-page .stats-sort.on { color: #00e5ff; }
 html[data-skin="starship"] .admin-page .stats-sort:hover:not(:disabled) {
   background: rgba(0, 229, 255, 0.12);
@@ -1889,7 +1892,7 @@ html[data-skin="starship"] .admin-page select option { background: #0b0630; colo
     border: 1px solid rgba(255, 255, 255, 0.10);
   }
   html[data-skin="starship"] .stats-table td { border-bottom-color: rgba(255, 255, 255, 0.08); }
-  html[data-skin="starship"] .stats-table td::before { color: #8b9bb8; }
+  html[data-skin="starship"] .stats-table td.stats-num::before { color: #8b9bb8; }
 }
 @media (max-width: 600px) {
   html[data-skin="starship"] .admin-nav-shell::before {

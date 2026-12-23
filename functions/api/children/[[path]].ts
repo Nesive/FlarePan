@@ -18,7 +18,7 @@ import { resolveAlias } from '@/utils/file-index';
 import {
   isPendingDeleteKey,
   listPendingDeletes,
-  processDuePendingDeletes,
+  sweepPendingDeletesInBackground,
 } from '@/utils/pending-delete';
 import {
   edgeCacheMatch,
@@ -65,7 +65,7 @@ export async function onRequestGet(context) {
     // during the undo window no longer cancels a confirmed delete);
     // still-pending targets are filtered out below. Anonymous edge
     // cache hits above may lag this by at most the 15s s-maxage.
-    await processDuePendingDeletes(context, 20);
+    sweepPendingDeletesInBackground(context);
     const [config, permConfig, identity, grant, pending] =
       await Promise.all([
         getProtectionConfig(db),

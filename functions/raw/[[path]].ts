@@ -4,7 +4,7 @@ import { isFolderMarker } from '@/utils/folder-marker';
 import {
   isPendingDeleteKey,
   listPendingDeletes,
-  processDuePendingDeletes,
+  sweepPendingDeletesInBackground,
 } from '@/utils/pending-delete';
 import { serveR2Object } from '@/utils/r2serve';
 import {
@@ -54,23 +54,28 @@ async function handle(context) {
   // Pending-delete targets are already gone from the user's point of
   // view: direct links 404 during the undo window too.
   if (!isThumbnail && db) {
-    await processDuePendingDeletes(context, 20);
-    if (isPendingDeleteKey(await listPendingDeletes(db), path)) {
-      return notFound();
-    }
+    // Sweep off the response path; the pending row itself hides
+    // the target below, so a due-but-not-yet-executed delete
+    // still 404s exactly as before.
+    sweepPendingDeletesInBackground(context);
   }
   // Existence check and the four credential/config reads are
   // independent; run them concurrently instead of serially. The
   // head result is reused by serveR2Object (no duplicate R2 head).
-  const [head, config, permConfig, identity, grant0] = isThumbnail
-    ? [null, null, null, null, null]
-    : await Promise.all([
-      bucket.head(path),
-      getProtectionConfig(db),
-      getPermissionsConfig(db),
-      getReadIdentity(context, db),
-      verifyShareGrant(context, db),
-    ]);
+  const [head, config, permConfig, identity, grant0, pending] =
+    isThumbnail
+      ? [null, null, null, null, null, []]
+      : await Promise.all([
+        bucket.head(path),
+        getProtectionConfig(db),
+        getPermissionsConfig(db),
+        getReadIdentity(context, db),
+        verifyShareGrant(context, db),
+        db ? listPendingDeletes(db) : [],
+      ]);
+  if (!isThumbnail && isPendingDeleteKey(pending, path)) {
+    return notFound();
+  }
   // Index-code alias fallback: a pre-index long link (or an old Sink
   // short link pointing at one) names the object's previous path.
   // When the object itself is gone but an alias exists, redirect to

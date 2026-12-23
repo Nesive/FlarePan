@@ -110,7 +110,7 @@
         aria-label="回到网盘首页"
         @click.prevent="goHome">
         <img
-          src="/assets/homescreen.png?v=20261223-02"
+          src="/assets/homescreen.png?v=20261223-04"
           alt="FlarePan"
           style="height: 24px" />
         <h1 class="app-title" style="font-size: 20px;margin: 0 25px 0 8px; user-select: none;">FlarePan</h1>
@@ -392,6 +392,9 @@
         <li v-for="file in filteredFiles" :key="file.key">
           <div tabindex="0" role="button" :aria-label="'打开 ' + fileDisplayName(file)"
             @click="openFile(file)"
+            @pointerenter="preloadInfoPreview"
+            @focus="preloadInfoPreview"
+            @touchstart.passive="preloadInfoPreview"
             @keydown.enter.prevent="openFile(file)"
             @keydown.space.prevent="openFile(file)"
             @contextmenu.prevent="onFileContextMenu(file)"
@@ -979,7 +982,8 @@ const PdfPreview = defineAsyncComponent(() => import('./PdfPreview.vue'));
 const VideoPlayer = defineAsyncComponent(() => import('./VideoPlayer.vue'));
 const TextPreview = defineAsyncComponent(() => import('./TextPreview.vue'));
 const ImagePreview = defineAsyncComponent(() => import('./ImagePreview.vue'));
-const InfoPreview = defineAsyncComponent(() => import('./InfoPreview.vue'));
+const loadInfoPreview = () => import('./InfoPreview.vue');
+const InfoPreview = defineAsyncComponent(loadInfoPreview);
 // 挂载模块懒加载（2026-12-22 性能批次 A）：dav-mounts / drive-mounts
 // 原先静态 import + modulepreload，首屏白下约 51 KB（gzip 约 16 KB）
 // 且首屏覆盖率仅 19%/30%。现在改动态 import：点「＋添加 / 管理」
@@ -1242,7 +1246,7 @@ const PTR_MAX_PULL = 80;
 
 // 版本戳：与 assets/version.json、index/admin.html __PAN_VERSION
 // 同步 bump；不一致时前台挂载即循环 reload（2026-11-04 教训）。
-const APP_VERSION = '20261223-02';
+const APP_VERSION = '20261223-04';
 
 // 后台组件懒加载：前台访客不下载 Admin（预编译 .mjs + admin.css
 // 只在 /admin 入口加载），进后台才拉取。
@@ -1406,8 +1410,8 @@ export default {
     // 900/44KB）；URL 与 index.html 预加载完全一致，避免重复下载。
     backgroundImageUrl: (typeof window !== 'undefined'
         && window.innerWidth <= 768)
-      ? '/assets/bg-light-900.webp?v=20261223-02'
-      : '/assets/bg-light-1600.webp?v=20261223-02',
+      ? '/assets/bg-light-900.webp?v=20261223-04'
+      : '/assets/bg-light-1600.webp?v=20261223-04',
     // 转码用源文件 key（VideoPlayer 播错时凭它请求 /transcode/）。
     videoKey: '',
     // 站内 PDF 预览：浮层，不走新标签页，不碰播放器。
@@ -5190,40 +5194,71 @@ export default {
       return /\.(txt|md|markdown|json|json5|csv|tsv|log|xml|html|htm|css|js|mjs|cjs|ts|jsx|tsx|py|rb|go|rs|java|c|h|cpp|hpp|cc|cs|php|sh|bash|zsh|yml|yaml|toml|ini|conf|cfg|env|sql|diff|patch|tex|rst|adoc|text|srt|vtt)$/i.test(this.fileDisplayName(file));
     },
 
+    preloadInfoPreview() {
+      loadInfoPreview().catch(() => {});
+    },
+
+    // 类型分流（同步）：列表里已有文件名/大小/类型，点击立即
+    // 出预览/信息卡，不等任何网络请求（2026-12-23 用户反馈
+    // 文件卡弹出慢：旧链路先 await HEAD 预检 + 懒加载 chunk）。
+    dispatchOpenFile(file) {
+      if (this.isVideoFile(file)) { this.openVideo(file); return; }
+      if (this.isAudioFile(file)) { this.playAudioAll(file); return; }
+      if (this.isPdfFile(file)) { this.openPdf(file); return; }
+      if (this.isImageFile(file)) { this.openImage(file); return; }
+      if (this.isTextFile(file)) { this.openText(file); return; }
+      this.openInfo(file);
+    },
+
+    isInfoFile(file) {
+      return !this.isVideoFile(file) && !this.isAudioFile(file)
+        && !this.isPdfFile(file) && !this.isImageFile(file)
+        && !this.isTextFile(file);
+    },
+
     async openFile(file) {
       if (this.activeDriveMount) {
-        // Drive：先确保 access_token 新鲜（过期时 getAccessToken
-        // 内部已静默刷新一次；这里拿不到 token = 刷新失败 → 重新授权）。
-        // 原生 Google 文档没有可直接下载的二进制：按 §5.2.2 导出后打开。
         const mount = this.activeDriveMount;
+        const exportMime = driveExportMime(this.fileContentType(file));
+        const isNative = this.fileContentType(file)
+          .startsWith('application/vnd.google-apps.');
+        // 信息卡不依赖 token：立即出卡，token 后台校验。
+        if (this.isInfoFile(file) || (isNative && !exportMime)) {
+          this.openInfo(file);
+          getAccessToken(mount).then((t) => {
+            this.driveAccessToken = t;
+          }).catch(() => {
+            if (this.infoFile && this.infoFile.key === file.key) {
+              this.closeInfo();
+              this.showToast('授权已失效，请重新授权');
+            }
+          });
+          return;
+        }
         try {
           this.driveAccessToken = await getAccessToken(mount);
         } catch (e) {
           this.showToast('授权已失效，请重新授权');
           return;
         }
-        const exportMime = driveExportMime(this.fileContentType(file));
-        if (exportMime) {
-          // 原生文档导出：文档/表格/演示文稿 → PDF，绘图 → PNG，
-          // 表单/其它原生类型无导出 → 信息页（可点开原网页）。
-          if (exportMime === 'application/pdf') {
-            this.openPdf(file);
-            return;
-          }
-          if (exportMime === 'image/png') {
-            this.openImage(file);
-            return;
-          }
+        if (exportMime === 'application/pdf') {
+          this.openPdf(file);
+          return;
+        }
+        if (exportMime === 'image/png') {
+          this.openImage(file);
+          return;
+        }
+        this.dispatchOpenFile(file);
+        return;
+      }
+      if (this.activeMount) {
+        // 信息卡立即出；其余预览保留 GET 预检（文本编辑需要
+        // ETag 基线、401 要弹挂载密码框）。
+        if (this.isInfoFile(file)) {
           this.openInfo(file);
           return;
         }
-        // 非原生文件走常规类型分流（不做 DAV 那种 GET 预检：
-        // token 已新鲜，查看器加载失败时自己报错）。
-      } else if (this.activeMount) {
-        // 挂载内文件：GET + Range 只取 1 字节预检；401 不弹 FlarePan 登录框。
-        // 不用 HEAD：Cloudreve 等服务会把文件下载 301 到 GET 签名的对象存储
-        // 地址，HEAD 跟过去会被拒 403（签名只认 GET），误判成密码错误。
-        // GET + Range 走同一条下载链路，401/403 仍能检出。
         const mount = this.activeMount;
         const password = this.mountPasswordFor(mount);
         try {
@@ -5241,49 +5276,34 @@ export default {
             }
             return;
           }
-          // 文本编辑的冲突基线：记下预检响应里的 ETag（保存时再比对）。
           const etag = res.headers.get('ETag');
           if (etag) file._etag = etag;
         } catch (e) {
           // 预检失败不拦截：让各查看器自己报错。
         }
-      } else {
-        const st = await this.precheckRaw(file.key);
-        if (st === 401) {
-          // 分享授权失效：回输码框（与列表页 401 同款处理），不弹账号登录框。
-          if (this.shareMode) {
-            this.shareState = 'code';
-            this.shareRoot = '';
-            sessionStorage.removeItem('share:' + this.shareSlug);
-            return;
-          }
-          this.openLoginModal(() => this.openFile(file));
+        this.dispatchOpenFile(file);
+        return;
+      }
+      // 主盘/分享：先同步出预览，HEAD 预检后台跑；401 时关掉
+      // 预览再弹登录/回输码框（语义不变，只是不再阻塞出卡）。
+      const seq = (this._openSeq = (this._openSeq || 0) + 1);
+      this.dispatchOpenFile(file);
+      this.precheckRaw(file.key).then((st) => {
+        if (st !== 401 || seq !== this._openSeq) return;
+        const stillOpen = (this.infoFile && this.infoFile.key === file.key)
+          || this.videoUrl || this.pdfUrl || this.textUrl
+          || this.imageList.length || this.playerQueue.length;
+        if (!stillOpen) return;
+        this.closeOtherPreviews('none');
+        this.playerQueue = [];
+        if (this.shareMode) {
+          this.shareState = 'code';
+          this.shareRoot = '';
+          sessionStorage.removeItem('share:' + this.shareSlug);
           return;
         }
-      }
-      if (this.isVideoFile(file)) {
-        this.openVideo(file);
-        return;
-      }
-      if (this.isAudioFile(file)) {
-        // 默认播放当前文件夹全部音频并定位到点开的这一首，
-        // 不再每次弹窗问（播放器列表里可再选）。
-        this.playAudioAll(file);
-        return;
-      }
-      if (this.isPdfFile(file)) {
-        this.openPdf(file);
-        return;
-      }
-      if (this.isImageFile(file)) {
-        this.openImage(file);
-        return;
-      }
-      if (this.isTextFile(file)) {
-        this.openText(file);
-        return;
-      }
-      this.openInfo(file);
+        this.openLoginModal(() => this.openFile(file));
+      });
     },
 
     // 预览互斥：新开一种预览关掉其余浮层（音频条不算浮层）。
@@ -5586,7 +5606,13 @@ export default {
     };
     window.addEventListener('storage', this._onSkinStorage);
     // 版本自救：见 checkAppVersion（旧标签页切回可见时自动刷新到新代码）。
-    this.checkAppVersion();
+    // 版本探针不与首屏抢带宽：空闲时再查（切回可见仍立即查）。
+    if (window.requestIdleCallback) {
+      window.requestIdleCallback(() => this.checkAppVersion(),
+        { timeout: 4000 });
+    } else {
+      setTimeout(() => this.checkAppVersion(), 2500);
+    }
     this._onVisibilityChange = () => {
       if (!document.hidden) this.checkAppVersion();
     };
@@ -5618,6 +5644,13 @@ export default {
     // 位置标签栏右缘渐隐（IA §2b）：挂 resize；每次渲染后重算
     //（见 updated）；初次挂载后也算一次。
     this._onPlacesResize = () => this.updatePlacesFade();
+    // 文件信息卡空闲预取：点击时组件已在缓存，同步出卡。
+    if (window.requestIdleCallback) {
+      window.requestIdleCallback(() => this.preloadInfoPreview(),
+        { timeout: 3000 });
+    } else {
+      setTimeout(() => this.preloadInfoPreview(), 1500);
+    }
     window.addEventListener('resize', this._onPlacesResize);
     this.$nextTick(() => this.updatePlacesFade());
     // 挂载提供商不在启动时拉（分享页提取码门/后台/普通浏览都用

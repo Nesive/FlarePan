@@ -95,6 +95,7 @@ import {
   resolveSinkConfig,
   setShareEnabled,
   sha256Hex,
+  timingSafeEqual,
   validatePrefix,
 } from '@/utils/read-auth';
 
@@ -352,6 +353,95 @@ async function handleShortlinkDelete(context, db, slug, shortCode) {
   return json({ ok: true });
 }
 
+
+// Recover pre-0011 plaintext codes from recorded with-code short
+// links: the Sink redirect target is /s/<slug>?code=<code>. We only
+// read the redirect Location (HEAD first, GET with redirect:manual
+// as fallback; never follow into the share page, so no share_open
+// or download statistic is recorded). A candidate code is written
+// to code_plain ONLY after its SHA-256 matches the stored digest
+// in constant time. Codes are never logged or returned here; the
+// admin list endpoint remains the only place plaintext is served.
+async function fetchShortlinkTarget(base, shortCode) {
+  for (const method of ['HEAD', 'GET']) {
+    try {
+      const res = await fetch(`${base}/${encodeURIComponent(shortCode)}`, {
+        method,
+        redirect: 'manual',
+        headers: { 'User-Agent': 'FlarePan-admin-code-recovery' },
+      });
+      const loc = res.headers.get('location');
+      if (loc) return loc;
+      if (method === 'HEAD' && res.status !== 405 && res.status !== 501) {
+        // Some shorteners answer HEAD without Location; fall through
+        // to one manual-redirect GET.
+        continue;
+      }
+    } catch { /* try next method */ }
+  }
+  return null;
+}
+
+async function handleRecoverCodes(context, db) {
+  const shares = await listShares(db);
+  if (shares === null) return json({ error: 'share_config_corrupt' }, 500);
+  const sink = await resolveSinkConfig(context, db);
+  const targets = shares.filter((s) => s.codeRequired && !s.code);
+  let recovered = 0;
+  const unrecovered = [];
+  for (const share of targets) {
+    const row = await getShareRow(db, share.slug);
+    if (!row || row.codePlain) continue;
+    const rows = await listShareShortlinkRows(db, share.slug);
+    if (rows === null) {
+      unrecovered.push({ slug: share.slug, prefix: share.prefix,
+        reason: 'shortlink_mapping_unreadable' });
+      continue;
+    }
+    const candidates = rows.filter(
+      (r) => r.targetKind === 'with_code' || r.targetKind === null);
+    if (!candidates.length) {
+      unrecovered.push({ slug: share.slug, prefix: share.prefix,
+        reason: rows.length ? 'only_plain_shortlinks' : 'no_shortlink' });
+      continue;
+    }
+    if (!sink.usable) {
+      unrecovered.push({ slug: share.slug, prefix: share.prefix,
+        reason: 'sink_not_configured' });
+      continue;
+    }
+    let done = false;
+    let sawTarget = false;
+    for (const cand of candidates) {
+      const target = await fetchShortlinkTarget(sink.base, cand.shortCode);
+      if (!target) continue;
+      sawTarget = true;
+      let url;
+      try { url = new URL(target, sink.base); } catch { continue; }
+      if (url.pathname !== `/s/${share.slug}`) continue;
+      const code = url.searchParams.get('code') || '';
+      if (!isValidShareCode(code)) continue;
+      const digest = await sha256Hex(code);
+      if (!timingSafeEqual(digest, row.codeHash)) continue;
+      const res = await db.prepare(
+        'UPDATE shares SET code_plain = ? WHERE slug = ? '
+        + 'AND code_plain IS NULL AND code_required != 0'
+      ).bind(code, share.slug).run();
+      if (Number(res.meta && res.meta.changes) > 0) {
+        recovered += 1;
+        done = true;
+      }
+      break;
+    }
+    if (!done) {
+      unrecovered.push({ slug: share.slug, prefix: share.prefix,
+        reason: sawTarget ? 'no_matching_code_in_shortlink'
+          : 'shortlink_unreachable' });
+    }
+  }
+  return json({ total: targets.length, recovered, unrecovered });
+}
+
 async function handlePurge(context, db) {
   const now = Math.floor(Date.now() / 1000);
   const slugs = await listExpiredShareSlugs(db, now);
@@ -388,6 +478,10 @@ export async function onRequest(context) {
       if (body && typeof body === 'object' && !Array.isArray(body)
         && body.action === 'purge_expired') {
         return handlePurge(context, db);
+      }
+      if (body && typeof body === 'object' && !Array.isArray(body)
+        && body.action === 'recover_codes') {
+        return handleRecoverCodes(context, db);
       }
       return handleCreate(context, db, gate, body);
     }

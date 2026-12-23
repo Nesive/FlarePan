@@ -134,15 +134,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
   max-width: 100%;
   max-height: calc(100dvh - 32px);
   overflow-y: auto;
-  animation: dialog-spring 0.5s cubic-bezier(0.22, 1.45, 0.36, 1) both;
+  animation: dialog-spring 0.28s cubic-bezier(0.22, 1.2, 0.36, 1) both;
 }
 .dialog-container:focus {
   outline: none;
 }
 
 @keyframes dialog-spring {
-  0% { opacity: 0; transform: translateY(20px) scale(0.94); }
-  55% { opacity: 1; transform: translateY(-4px) scale(1.015); }
+  0% { opacity: 0.35; transform: translateY(10px) scale(0.97); }
+  60% { opacity: 1; transform: translateY(-2px) scale(1.006); }
   100% { opacity: 1; transform: translateY(0) scale(1); }
 }
 

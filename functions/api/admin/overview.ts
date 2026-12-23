@@ -26,7 +26,7 @@ import {
 } from '@/utils/read-auth';
 import {
   listPendingDeletes,
-  processDuePendingDeletes,
+  sweepPendingDeletesInBackground,
 } from '@/utils/pending-delete';
 import { shareKindForPrefix } from '@/utils/share-kind';
 
@@ -147,7 +147,7 @@ export async function onRequestGet(context) {
   // bypass the stats cache with a fresh scan so the subtraction
   // below is against current totals (cached totals may predate the
   // queued files entirely, which made counts jump the wrong way).
-  await processDuePendingDeletes(context, 20);
+  sweepPendingDeletesInBackground(context);
   const pending = await listPendingDeletes(db);
   const pendingObjects = pending
     .reduce((sum, p) => sum + (p.objectCount || 1), 0);

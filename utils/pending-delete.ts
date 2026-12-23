@@ -79,7 +79,11 @@ function rowToEntry(row) {
 export async function listPendingDeletes(db) {
   if (!db) return [];
   try {
-    await ensurePendingDeleteTable(db);
+    // Hot read path: no DDL here. The table ships in migration
+    // 0010 and is created lazily by queue/cancel/sweep; if it does
+    // not exist yet the SELECT fails and we return [] below. The
+    // old ensure-table batch ran on every listing/raw/search
+    // request in a cold isolate and was pure added latency.
     const res = await db
       .prepare(
         "SELECT * FROM pending_deletes "
@@ -309,4 +313,23 @@ export async function processDuePendingDeletes(context, limit) {
     // Sweep failures must never break the request that triggered it.
   }
   return out;
+}
+
+// Opportunistic sweep off the response path (2026-12-23 slow-load
+// root cause): every children/search/overview/raw request used to
+// await processDuePendingDeletes (ensure-table DDL batch + due
+// SELECT) before answering, adding serial D1 round trips to the
+// hottest paths. Pending rows hide their target whether or not
+// execution has run, so listings/raw stay correct while the sweep
+// runs in waitUntil. Throttled per isolate so a burst of traffic
+// does not stampede D1 with identical due-scans.
+let lastSweepAt = 0;
+export function sweepPendingDeletesInBackground(context) {
+  const now = Date.now();
+  if (now - lastSweepAt < 30000) return;
+  lastSweepAt = now;
+  const job = processDuePendingDeletes(context, 20).catch(() => {});
+  if (context && typeof context.waitUntil === 'function') {
+    context.waitUntil(job);
+  }
 }

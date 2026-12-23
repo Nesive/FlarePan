@@ -47,7 +47,7 @@ import {
 import {
   isPendingDeleteKey,
   listPendingDeletes,
-  processDuePendingDeletes,
+  sweepPendingDeletesInBackground,
 } from '@/utils/pending-delete';
 
 const MAX_SCAN = 20000;
@@ -91,7 +91,7 @@ export async function onRequestGet(context) {
 
     // Due pending deletes execute before searching so a just-expired
     // undo window never resurfaces in results.
-    await processDuePendingDeletes(context, 20);
+    sweepPendingDeletesInBackground(context);
 
     const [config, permConfig, identity, grant, pending] =
       await Promise.all([

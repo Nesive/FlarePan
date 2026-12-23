@@ -210,7 +210,12 @@ export async function leaderboard(db, range, sort) {
   }
   const rows = [...byCode.values()].map((r) => ({
     ...r,
-    conversion: r.opens > 0 ? r.downloads / r.opens : null,
+    // Downloads include direct-link downloads that never opened
+    // the share page; when downloads exceed opens the ratio is
+    // not a conversion rate, so report null (UI shows —) instead
+    // of a misleading >100% figure.
+    conversion: r.opens > 0 && r.downloads <= r.opens
+      ? r.downloads / r.opens : null,
   }));
   const keyOf = {
     downloads: (r) => r.downloads,

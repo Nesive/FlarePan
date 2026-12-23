@@ -2,7 +2,7 @@
   <div class="admin-page">
     <!-- 登录页：整页表单，杜绝遮罩冒泡误关 -->
     <div v-if="view === 'login'" class="admin-login">
-      <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261223-02" alt="" />FlarePan 管理后台</a></h1>
+      <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261223-04" alt="" />FlarePan 管理后台</a></h1>
       <form class="admin-form" @submit.prevent="doLogin">
         <label for="admin-login-user">账号
           <input id="admin-login-user" ref="loginUserInput" v-model="loginUser" placeholder="账号" autocomplete="username" autofocus />
@@ -28,7 +28,7 @@
     <!-- 控制台 -->
     <div v-else class="admin-console">
       <div class="admin-bar">
-        <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261223-02" alt="" />FlarePan 管理后台</a></h1>
+        <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261223-04" alt="" />FlarePan 管理后台</a></h1>
         <span v-if="user" class="admin-who">当前账号：{{ user }}</span>
         <button @click="doLogout" class="admin-btn">退出</button>
       </div>
@@ -383,7 +383,7 @@
       <!-- 分享页 -->
       <section v-if="tab === 'shares'">
         <h2>分享</h2>
-        <details class="admin-help"><summary>说明</summary><p>给受保护文件夹生成分享链接与提取码，访客不用登录，输对码就能浏览和下载该文件夹。提取码在每条分享的「链接管理」里随时可见、可编辑、可取消；改码或取消后旧码与旧带码链接立即失效，旧带码短链会自动删除，可一键生成新的。此功能上线前创建的分享旧码无法显示，设置新码后即可见可编辑。</p></details>
+        <details class="admin-help"><summary>说明</summary><p>给受保护文件夹生成分享链接与提取码，访客不用登录，输对码就能浏览和下载该文件夹。提取码在每条分享的「链接管理」里随时可见、可编辑、可取消；改码或取消后旧码与旧带码链接立即失效，旧带码短链会自动删除，可一键生成新的。此功能上线前创建的分享，旧码会从带码短链自动找回显示；没有带码短链的，设置新码后即可见可编辑。</p></details>
         <div v-if="shareError" class="admin-error">{{ shareError }}</div>
         <div v-if="shareOk" class="admin-ok">{{ shareOk }}</div>
         <div v-if="shareWarn" class="admin-warn">{{ shareWarn }}</div>
@@ -531,9 +531,10 @@
                   </div>
                 </template>
                 <template v-else-if="s.codeRequired">
-                  <div class="share-code-legacy">旧提取码无法显示，设置新码后可见可编辑（旧码随即失效）。</div>
+                  <div class="share-code-legacy">旧提取码尚未找回：有带码短链可一键找回；没有则设置新码后可见可编辑（旧码随即失效）。</div>
                   <div class="share-code-subrow">
-                    <button class="share-btn-primary" @click="startEditShareCode(s)">设置新提取码</button>
+                    <button class="share-btn-primary" :disabled="!!shareCodeBusy[s.slug]" @click="recoverShareCodes(s)">{{ shareCodeBusy[s.slug] ? '找回中…' : '从带码短链找回' }}</button>
+                    <button class="share-btn" @click="startEditShareCode(s)">设置新提取码</button>
                     <button class="share-btn" :disabled="!!shareCodeBusy[s.slug]" @click="regenerateShare(s)">随机生成</button>
                     <button class="share-btn share-btn-ghost share-code-danger" :disabled="!!shareCodeBusy[s.slug]" @click="clearShareCode(s)">取消提取码</button>
                   </div>
@@ -609,7 +610,8 @@
             </div>
             <div class="admin-ov-card">
               <div class="admin-ov-num">{{ statsConversionText }}</div>
-              <div class="admin-ov-label">总转化率（下载/打开）</div>
+              <div class="admin-ov-label">分享页转化率</div>
+              <div class="stats-total-note">下载含直链，超过打开时不计转化</div>
             </div>
           </div>
           <div v-if="stats.rows.length" class="stats-table-wrap">
@@ -633,11 +635,15 @@
                       <MimeIcon v-if="r.kind === 'folder'" folder :size="22" />
                       <MimeIcon v-else :content-type="statsContentType(r)" :size="22" />
                     </span>
-                    <span class="stats-kind">{{ statsTypeLabel(r) }}</span>
-                    <span class="stats-file-name" :title="r.key || ''">{{ r.name || '（已删除）' }}</span>
-                    <span v-if="r.key && r.key !== r.name" class="stats-path" :title="r.key">{{ r.key }}</span>
+                    <span class="stats-name-text">
+                      <span class="stats-name-line">
+                        <span class="stats-file-name" :title="r.name || r.key || ''">{{ r.name || '（已删除）' }}</span>
+                        <span class="stats-kind">{{ statsTypeLabel(r) }}</span>
+                      </span>
+                      <span v-if="r.key && r.key !== r.name" class="stats-path" :title="r.key">{{ r.key }}</span>
+                    </span>
                   </td>
-                  <td data-label="索引码"><code>{{ r.code }}</code></td>
+                  <td class="stats-code" data-label="索引码"><code>{{ r.code }}</code></td>
                   <td class="stats-num" data-label="分享次数">{{ r.shares }}</td>
                   <td class="stats-num" data-label="打开次数">{{ r.opens }}</td>
                   <td class="stats-num stats-downloads" data-label="下载次数">{{ r.downloads }}</td>
@@ -1347,9 +1353,11 @@ export default {
     },
 
     statsConversionText() {
-      if (!this.stats || !this.stats.totals.opens) return '—';
-      return Math.round(
-        this.stats.totals.downloads / this.stats.totals.opens * 100) + '%';
+      const t = this.stats && this.stats.totals;
+      // 下载含直链下载（不经分享页），下载数超过打开数时
+      // 下载/打开不是转化率，显示 — 不误导（不再出现 1060%）。
+      if (!t || !t.opens || t.downloads > t.opens) return '—';
+      return Math.round(t.downloads / t.opens * 100) + '%';
     },
 
     // 存储已用百分比（不限量时为 0）。
@@ -3566,8 +3574,44 @@ export default {
           return;
         }
         this.shares = data.shares || [];
+        // 存量旧码自动找回一次（服务端读带码短链跳转并校验
+        // 哈希后写明文）；找回后刷新列表直接显示。
+        if (!this._codeRecoverTried
+            && this.shares.some((x) => x.codeRequired && !x.code)) {
+          this._codeRecoverTried = true;
+          this.recoverShareCodes(null, true);
+        }
       } catch (e) {
         this.shareError = '加载失败，请重试';
+      }
+    },
+
+    async recoverShareCodes(s, silent) {
+      if (s) this.setShareCodeBusy(s, true);
+      try {
+        const res = await fetch('/api/admin/shares', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'recover_codes' }),
+        });
+        const data = await this.readJson(res);
+        if (!res.ok) throw new Error('recover_failed');
+        if (data.recovered > 0) {
+          const list = await fetch('/api/admin/shares');
+          const listData = await this.readJson(list);
+          if (list.ok) this.shares = listData.shares || [];
+        }
+        if (!silent) {
+          if (data.recovered > 0) {
+            showPanToast('已找回 ' + data.recovered + ' 个提取码', 'success', '已显示在链接管理中');
+          } else {
+            showPanToast('没有可找回的提取码', 'warning', '无带码短链或短链未含码');
+          }
+        }
+      } catch (e) {
+        if (!silent) showPanToast('找回失败', 'error', '请稍后重试');
+      } finally {
+        if (s) this.setShareCodeBusy(s, false);
       }
     },
 
@@ -5983,30 +6027,42 @@ export default {
 .admin-page .stats-range-btn { border-radius: 50px; padding: 8px 18px; cursor: pointer; }
 .admin-page .stats-range-btn.on { background: rgb(44, 125, 134); color: #fff; }
 .admin-page .stats-refresh { margin-left: auto; border-radius: 50px; cursor: pointer; }
-.stats-totals { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.stats-table-wrap { overflow-x: auto; border-radius: 12px; background: rgba(255, 255, 255, 0.75); }
-.stats-table { width: 100%; min-width: 640px; border-collapse: collapse; font-size: 14px; }
-.stats-table th, .stats-table td { padding: 10px 12px; text-align: left; border-bottom: 1px solid rgba(0, 0, 0, 0.07); vertical-align: middle; }
+.stats-totals { grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: stretch; }
+.stats-totals .admin-ov-card { min-width: 0; }
+.stats-total-note { margin-top: 4px; font-size: 12px; line-height: 1.45; color: #5f6b72; }
+.stats-table-wrap { overflow-x: auto; border-radius: 14px; background: rgba(255, 255, 255, 0.75); }
+.stats-table { width: 100%; min-width: 760px; border-collapse: collapse; table-layout: fixed; font-size: 14px; }
+.stats-table th, .stats-table td { box-sizing: border-box; padding: 12px 10px; text-align: left; border-bottom: 1px solid rgba(0, 0, 0, 0.07); vertical-align: middle; }
 .stats-table thead th { font-size: 13px; color: #4c5a61; white-space: nowrap; }
 .stats-table tbody tr:last-child td { border-bottom: none; }
 .stats-table tbody tr:hover { background: rgba(57, 144, 155, 0.07); }
-.stats-rank { width: 44px; text-align: center !important; }
+.stats-table th:nth-child(1) { width: 44px; }
+.stats-table th:nth-child(3) { width: 98px; }
+.stats-table th:nth-child(4), .stats-table th:nth-child(5) { width: 78px; }
+.stats-table th:nth-child(6) { width: 90px; }
+.stats-table th:nth-child(7) { width: 116px; }
+.stats-rank { text-align: center !important; }
 .stats-rank-badge { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; background: rgba(57, 144, 155, 0.14); color: rgb(44, 125, 134); font-weight: bold; font-size: 13px; }
 .stats-rank-1 { background: linear-gradient(135deg, #f6c453, #e09f1f); color: #fff; }
 .stats-rank-2 { background: linear-gradient(135deg, #c9d1d9, #9aa7b4); color: #fff; }
 .stats-rank-3 { background: linear-gradient(135deg, #e0a370, #b97a45); color: #fff; }
-.stats-name { min-width: 180px; }
-.stats-kind { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 50px; background: rgba(57, 144, 155, 0.12); color: rgb(44, 125, 134); margin-right: 8px; white-space: nowrap; }
-.stats-file-name { font-weight: 600; word-break: break-all; }
-.stats-path { display: block; font-size: 12px; color: #5f6b72; word-break: break-all; margin-top: 2px; }
+.stats-name { min-width: 0; }
+.stats-name { display: flex; align-items: center; gap: 12px; }
+.stats-name-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.stats-name-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.stats-kind { flex: none; font-size: 12px; line-height: 1.5; padding: 1px 8px; border-radius: 50px; background: rgba(57, 144, 155, 0.12); color: rgb(44, 125, 134); white-space: nowrap; }
+.stats-file-name { flex: 0 1 auto; min-width: 0; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stats-path { display: block; min-width: 0; font-size: 12px; color: #5f6b72; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stats-code { white-space: nowrap; }
+.stats-code code { font-size: 13px; padding: 3px 8px; border-radius: 7px; background: rgba(57, 144, 155, 0.10); }
 .stats-num { text-align: right !important; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .stats-downloads { font-weight: bold; }
-.admin-page .stats-sort { background: none; padding: 2px 4px; font-size: 13px; color: inherit; cursor: pointer; border-radius: 6px; }
+.admin-page .stats-sort { display: inline-flex; align-items: center; justify-content: flex-end; width: 100%; background: none; padding: 2px 4px; font-size: 13px; color: inherit; cursor: pointer; border-radius: 6px; white-space: nowrap; }
 .admin-page .stats-sort:hover:not(:disabled) { background: rgba(57, 144, 155, 0.12); }
 .admin-page .stats-sort.on { color: rgb(44, 125, 134); font-weight: bold; }
 .stats-none { color: #8a959c; }
-.stats-conv { display: inline-flex; align-items: center; gap: 8px; }
-.stats-conv-bar { display: inline-block; width: 56px; height: 6px; border-radius: 50px; background: rgba(0, 0, 0, 0.10); overflow: hidden; }
+.stats-conv { display: inline-flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.stats-conv-bar { display: inline-block; width: 48px; height: 6px; border-radius: 50px; background: rgba(0, 0, 0, 0.10); overflow: hidden; }
 .stats-conv-fill { display: block; height: 100%; border-radius: 50px; background: rgb(57, 144, 155); }
 @media (max-width: 640px) {
   .stats-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -6220,24 +6276,28 @@ export default {
   .stats-table thead { display: none; }
   .stats-table tbody { display: block; }
   .stats-table tbody tr {
-    display: block; margin-bottom: 12px; padding: 10px 14px;
-    background: rgba(255, 255, 255, 0.75); border-radius: 12px;
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+    column-gap: 8px; row-gap: 12px; align-items: start;
+    margin-bottom: 12px; padding: 14px;
+    background: rgba(255, 255, 255, 0.75); border-radius: 14px;
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
   }
-  .stats-table td {
-    display: flex; align-items: center; justify-content: space-between;
-    gap: 14px; padding: 7px 0; border-bottom: 1px solid rgba(0, 0, 0, 0.06);
-    text-align: right !important;
+  .stats-table td { border-bottom: none; padding: 0; min-width: 0; }
+  .stats-table td.stats-rank { grid-column: 1; grid-row: 1; text-align: left !important; padding-top: 5px; }
+  .stats-table td.stats-name { grid-column: 2 / 5; grid-row: 1; }
+  .stats-table td.stats-name::before, .stats-table td.stats-rank::before,
+  .stats-table td.stats-code::before { content: none; }
+  .stats-table td.stats-code { grid-column: 1 / 5; grid-row: 2; }
+  .stats-table td.stats-num {
+    grid-row: 3; display: flex; flex-direction: column; align-items: flex-end; gap: 2px;
+    text-align: right !important; font-size: 16px;
   }
-  .stats-table td:last-child { border-bottom: none; }
-  .stats-table td::before {
-    content: attr(data-label); flex: none; text-align: left;
-    font-size: 13px; color: #4d5a61; white-space: nowrap;
+  .stats-table td.stats-num::before {
+    content: attr(data-label); font-size: 12px; font-weight: 400;
+    color: #5f6b72; white-space: nowrap;
   }
-  .stats-table td.stats-name { min-width: 0; flex-wrap: wrap; }
-  .stats-table .stats-rank-badge { flex: none; }
-  .stats-table td.stats-name .stats-path { flex-basis: 100%; text-align: right; }
-  .stats-table td.stats-name .stats-file-name { min-width: 0; overflow-wrap: anywhere; }
+  .stats-conv { flex-direction: row; }
+  .stats-conv-bar { display: none; }
   .stats-totals .admin-ov-label { font-size: 12px; }
 }
 /* 13 手机导航：边缘渐隐提示（滚到头自动消失） */
