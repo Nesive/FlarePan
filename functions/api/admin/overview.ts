@@ -28,6 +28,7 @@ import {
   listPendingDeletes,
   processDuePendingDeletes,
 } from '@/utils/pending-delete';
+import { shareKindForPrefix } from '@/utils/share-kind';
 
 function json(body, status, extraHeaders) {
   return new Response(JSON.stringify(body), {
@@ -232,9 +233,14 @@ export async function onRequestGet(context) {
     },
     shares: {
       count: Number(sharesCountRow ? sharesCountRow.n : 0) || 0,
+      // Extension inference only (no R2 head): overview stays fast;
+      // the shares page refines inconclusive rows with a head check.
       recent: (recentRes.results || []).map((r) => ({
         slug: r.slug,
         prefix: r.prefix,
+        kind: shareKindForPrefix(r.prefix).kind,
+        contentType: shareKindForPrefix(r.prefix).contentType,
+        typeLabel: shareKindForPrefix(r.prefix).typeLabel,
         createdAt: r.createdAt,
         enabled: r.enabled === 1,
         expiresAt: r.expiresAt == null ? null : r.expiresAt,

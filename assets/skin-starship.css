@@ -1714,6 +1714,30 @@ html[data-skin="starship"] .admin-page .share-menu .share-menu-danger {
 html[data-skin="starship"] .share-detail {
   border-top-color: rgba(255, 255, 255, 0.16);
 }
+html[data-skin="starship"] .share-link-code {
+  background: rgba(0, 229, 255, 0.08);
+  color: #bfefff;
+}
+html[data-skin="starship"] .share-code-section {
+  background: rgba(0, 229, 255, 0.05);
+  border-color: rgba(0, 229, 255, 0.22);
+}
+html[data-skin="starship"] .share-code-value {
+  background: rgba(6, 20, 44, 0.85);
+  color: #00e5ff;
+  box-shadow: 0 0 14px rgba(0, 229, 255, 0.25);
+}
+html[data-skin="starship"] .admin-page .share-code-input {
+  background: rgba(6, 20, 44, 0.85);
+  border-color: rgba(0, 229, 255, 0.45);
+  color: #e6edf3;
+}
+html[data-skin="starship"] .share-code-hint,
+html[data-skin="starship"] .share-code-legacy { color: #8b9bb8; }
+html[data-skin="starship"] .admin-page .share-code-danger { color: #ff8a80; }
+html[data-skin="starship"] .admin-page .share-code-danger:hover:not(:disabled) {
+  background: rgba(255, 82, 82, 0.12);
+}
 html[data-skin="starship"] .share-shortlink-row {
   background: rgba(0, 229, 255, 0.07);
   color: #c9d1d9;
@@ -1890,4 +1914,9 @@ html[data-skin="starship"] .admin-global-search-scope { color: #8b9bb8; }
 html[data-skin="starship"] .admin-file-row.admin-search-highlight {
   outline-color: #00e5ff;
   background: rgba(0, 229, 255, 0.12);
+}
+
+html[data-skin="starship"] .share-folder-svg { color: #7df3ff; }
+html[data-skin="starship"] .share-kind-icon {
+  background: rgba(0, 229, 255, 0.10);
 }

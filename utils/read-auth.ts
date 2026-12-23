@@ -685,11 +685,18 @@ export async function getPublicMountProviders(db) {
 
 // Share links for protected folders (extraction-code shares).
 // Table: shares (slug, prefix, code_hash, created_by, created_at,
-// expires_at NULL=permanent, enabled, failed_attempts, locked_until;
-// schema: migrations/0002_add_shares.sql). Only the SHA-256 digest
-// of the extraction code is stored; the code itself is returned to
-// the admin exactly once at creation/regeneration and is never
-// readable afterwards. The grant cookie is an HMAC over slug + expiry
+// expires_at NULL=permanent, enabled, failed_attempts, locked_until,
+// code_plain, code_required; schema: migrations/0002 + 0011).
+// Verification compares the SHA-256 digest (code_hash) in constant
+// time. Since 0011 the plaintext code is ALSO stored (code_plain)
+// purely so the authenticated admin UI can display/edit it — the
+// owner's explicit product requirement for their own backend. It is
+// returned only by the admin shares endpoint (cookie-session admin,
+// fail-closed); public, share and stats endpoints never return it
+// and it is never logged. Pre-0011 rows have code_plain NULL (the
+// old code cannot be recovered from the digest). code_required = 0
+// means the share opens without a code. The grant cookie is an HMAC
+// over slug + expiry
 // with SESSION_SECRET (same signing helper as the read session); the
 // prefix itself is always re-resolved from the shares row, so
 // revoking or expiring a share kills outstanding grant cookies
@@ -718,7 +725,7 @@ export function generateShareCode() {
 }
 
 export function isValidShareCode(code) {
-  return typeof code === 'string' && /^[A-Za-z0-9]{4,8}$/.test(code);
+  return typeof code === 'string' && /^[A-Za-z0-9]{4,12}$/.test(code);
 }
 
 export function isValidShareSlug(slug) {
@@ -744,6 +751,8 @@ function cleanShareRow(row) {
       ? null
       : Number(row.expires_at),
     enabled: !!row.enabled,
+    codePlain: isValidShareCode(row.code_plain) ? row.code_plain : null,
+    codeRequired: Number(row.code_required) !== 0,
     failedAttempts: Number(row.failed_attempts) || 0,
     lockedUntil: Number(row.locked_until) || 0,
   };
@@ -762,8 +771,9 @@ export async function getShareRow(db, slug) {
   }
 }
 
-// Public view of a share row: never includes the code hash.
-// lockedUntil is included so the admin list can show the locked state.
+// Admin view of a share row: includes the plaintext code for the
+// admin UI (see the 0011 note above) but never the code hash. This
+// shape must only ever be served behind requireAdminCookie.
 export function publicShareRow(row) {
   return {
     slug: row.slug,
@@ -773,7 +783,25 @@ export function publicShareRow(row) {
     expiresAt: row.expiresAt,
     enabled: row.enabled,
     lockedUntil: row.lockedUntil,
+    code: row.codePlain,
+    codeRequired: row.codeRequired,
   };
+}
+
+// Lazily adds the 0011 columns so a deploy landing before the
+// migration still works (same pattern as ensureShortlinkTables).
+let shareCodeColumnsReady = false;
+export async function ensureShareCodeColumns(db) {
+  if (!db || shareCodeColumnsReady) return;
+  for (const sql of [
+    'ALTER TABLE shares ADD COLUMN code_plain TEXT',
+    'ALTER TABLE shares ADD COLUMN code_required INTEGER NOT NULL DEFAULT 1',
+  ]) {
+    try {
+      await db.prepare(sql).run();
+    } catch { /* column already exists */ }
+  }
+  shareCodeColumnsReady = true;
 }
 
 export async function listShares(db) {
@@ -797,17 +825,20 @@ export async function listShares(db) {
 // Inserts a share row, retrying on slug collision. Returns the slug,
 // or null when no free slug was found.
 export async function createShareRow(db,
-{ prefix, codeHash, createdBy, expiresAt }) {
+{ prefix, codeHash, codePlain, codeRequired, createdBy, expiresAt }) {
   if (!db) throw new Error('no_db');
+  await ensureShareCodeColumns(db);
   const now = Math.floor(Date.now() / 1000);
   for (let attempt = 0; attempt < 10; attempt++) {
     const slug = randomShareSlug();
     try {
       const res = await db
         .prepare(
-          'INSERT INTO shares (slug, prefix, code_hash, created_by, created_at, expires_at, enabled, failed_attempts, locked_until) VALUES (?, ?, ?, ?, ?, ?, 1, 0, 0)'
+          'INSERT INTO shares (slug, prefix, code_hash, created_by, created_at, expires_at, enabled, failed_attempts, locked_until, code_plain, code_required) VALUES (?, ?, ?, ?, ?, ?, 1, 0, 0, ?, ?)'
         )
-        .bind(slug, prefix, codeHash, createdBy || '', now, expiresAt)
+        .bind(slug, prefix, codeHash, createdBy || '', now, expiresAt,
+          codeRequired === false ? null : (codePlain || null),
+          codeRequired === false ? 0 : 1)
         .run();
       if (res.success) return slug;
     } catch {
@@ -1235,13 +1266,31 @@ export async function processSinkDeleteQueue(context, db, limit) {
   return out;
 }
 
-export async function regenerateShareCode(db, slug, codeHash) {
+// Sets a new extraction code (custom or regenerated): digest for
+// verification, plaintext for the admin UI, code required again,
+// lockout cleared. The old code stops working immediately.
+export async function regenerateShareCode(db, slug, codeHash, codePlain) {
   if (!db) throw new Error('no_db');
+  await ensureShareCodeColumns(db);
   await db
     .prepare(
-      'UPDATE shares SET code_hash = ?, failed_attempts = 0, locked_until = 0 WHERE slug = ?'
+      'UPDATE shares SET code_hash = ?, code_plain = ?, code_required = 1, failed_attempts = 0, locked_until = 0 WHERE slug = ?'
     )
-    .bind(codeHash, slug)
+    .bind(codeHash, codePlain || null, slug)
+    .run();
+}
+
+// Cancels the extraction code: the share opens without one. The old
+// digest stays in place (never verifies while code_required = 0)
+// and the plaintext is wiped.
+export async function clearShareCode(db, slug) {
+  if (!db) throw new Error('no_db');
+  await ensureShareCodeColumns(db);
+  await db
+    .prepare(
+      'UPDATE shares SET code_plain = NULL, code_required = 0, failed_attempts = 0, locked_until = 0 WHERE slug = ?'
+    )
+    .bind(slug)
     .run();
 }
 

@@ -7,7 +7,9 @@
 // with no distinction. A wrong code on a live share answers 401
 // invalid_code and counts toward lockout; 5 consecutive failures
 // lock the share for 15 minutes, during which even the correct
-// code is refused (403 share_locked). A successful verify clears
+// code is refused (403 share_locked). A no-code share
+// (code_required = 0) skips the code check entirely. A successful
+// verify clears
 // the failure counter. Best-effort per-isolate rate limit (same
 // pattern as the shorten proxy): 60 verify calls per IP per minute.
 // No grant is issued when SESSION_SECRET is unset.
@@ -77,10 +79,14 @@ export async function onRequestPost(context) {
   if (row.lockedUntil !== 0 && row.lockedUntil <= now) {
     await clearShareFailures(db, row.slug);
   }
-  const hash = await sha256Hex(body.code);
-  if (!timingSafeEqual(hash, row.codeHash)) {
-    await recordShareFailure(db, row);
-    return json({ error: 'invalid_code' }, 401);
+  // No-code share (code_required = 0): the link alone opens it; any
+  // supplied code is ignored and no failure is recorded.
+  if (row.codeRequired) {
+    const hash = await sha256Hex(body.code);
+    if (!timingSafeEqual(hash, row.codeHash)) {
+      await recordShareFailure(db, row);
+      return json({ error: 'invalid_code' }, 401);
+    }
   }
   const grant = await createShareGrantValue(context.env, row.slug);
   if (!grant) return json({ error: 'share_not_configured' }, 500);

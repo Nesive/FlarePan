@@ -1,16 +1,20 @@
 // Share management (cookie-session admin only).
 // GET    /api/admin/shares -> { shares: [{ slug, prefix, createdBy,
-//   createdAt, expiresAt, enabled, lockedUntil, shortlinkCount? }] } —
-//   never the code or its hash. shortlinkCount is the number of
+//   createdAt, expiresAt, enabled, lockedUntil, code, codeRequired,
+//   shortlinkCount? }] }. code is the plaintext extraction code for
+//   the admin UI (migration 0011; null for pre-0011 rows whose old
+//   code cannot be recovered, and for no-code shares); the hash is
+//   never returned. This endpoint is the ONLY place the plaintext
+//   leaves the server. shortlinkCount is the number of
 //   recorded Sink short links for the share (one GROUP BY, no N+1);
 //   it is omitted when the count query fails.
 // POST   /api/admin/shares { prefix, code?, expiresIn? } -> 201
-//   { slug, prefix, shareUrl, code, expiresAt, createdAt }.
-//   The code is returned exactly once here; no later endpoint ever
-//   returns it again. prefix must currently be protected, otherwise
+//   { slug, prefix, shareUrl, code, codeRequired, expiresAt,
+//   createdAt }. prefix must currently be protected, otherwise
 //   the share is refused (an unprotected folder needs no share).
 //   code: empty/missing = auto-generated 4 chars (no 0/O/1/l);
-//   custom codes are 4-8 alphanumeric chars. expiresIn:
+//   custom codes are 4-12 alphanumeric chars; noCode: true creates
+//   a share that opens without a code (code: null). expiresIn:
 //   "permanent" | "7d" | "30d" (default "30d").
 // POST   /api/admin/shares { action: "purge_expired" } ->
 //   { purged: [slug], purgedCount, sinkQueued? }: deletes every
@@ -28,9 +32,21 @@
 //   not be deleted stays mapped and is reported in sinkQueued
 //   [{ shortCode, status }] for manual cleanup in the Sink dashboard.
 // POST   /api/admin/shares/<slug> { action: "regenerate", code? } ->
-//   { slug, shareUrl, code }: the slug and link stay the same, the
-//   old code stops working, the new code is returned exactly once.
-//   Regeneration also clears any lockout.
+//   { slug, shareUrl, code, codeRequired, shortlinksRemoved,
+//   shortlinksQueued, unknownShortlinks }: the slug and link stay
+//   the same, the old code stops working immediately, the new code
+//   (custom when code is given, else random) becomes the visible /
+//   editable one, and any lockout clears. Recorded with-code short
+//   links point at the OLD code, so they are deleted from Sink in
+//   the same request (failures join the auto-retry queue) and the
+//   counts are reported — never left silently pointing at a dead
+//   code. Pre-0006 unknown-kind short links cannot be classified,
+//   so they are left in place and counted in unknownShortlinks for
+//   the UI to flag. A fresh with-code short link can be created
+//   from the link-management panel right away.
+// POST   /api/admin/shares/<slug> { action: "clear_code" } -> same
+//   shape with code: null, codeRequired: false: the share opens
+//   without a code; with-code short links are cleaned up as above.
 // POST   /api/admin/shares/<slug> { action: "disable" | "enable" } ->
 //   { slug, enabled }: the share page and verify endpoints already
 //   refuse enabled = 0, so disabling takes effect immediately for
@@ -55,7 +71,9 @@
 // 405) — the same quirk the accounts endpoint already documents.
 
 import { recordStatInBackground, statsCodeForKey } from '@/utils/share-stats';
+import { enrichShareKinds } from '@/utils/share-kind';
 import {
+  clearShareCode,
   countShareShortlinks,
   createShareRow,
   deleteCachedShortlink,
@@ -111,6 +129,10 @@ async function handleList(context, db) {
   if (counts) {
     for (const s of shares) s.shortlinkCount = counts[s.slug] || 0;
   }
+  // Real target kind for icons/labels: prefixes always end with "/"
+  // even for file shares, so kind comes from extension inference
+  // refined by R2 head only where inconclusive.
+  await enrichShareKinds(context.env['BUCKET'] || null, shares);
   return json({ shares });
 }
 
@@ -126,13 +148,17 @@ async function handleCreate(context, db, gate, body) {
   if (!isProtectedPath(prefix, config.protected)) {
     return json({ error: 'not_protected' }, 400);
   }
-  let code;
-  if (body.code === undefined || body.code === '') {
-    code = generateShareCode();
-  } else {
-    if (!isValidShareCode(body.code)) return json({ error: 'invalid_code' },
-    400);
-    code = body.code;
+  const noCode = body.noCode === true;
+  let code = null;
+  if (!noCode) {
+    if (body.code === undefined || body.code === '') {
+      code = generateShareCode();
+    } else {
+      if (!isValidShareCode(body.code)) {
+        return json({ error: 'invalid_code' }, 400);
+      }
+      code = body.code;
+    }
   }
   const expiresIn = body.expiresIn === undefined ? '30d' : body.expiresIn;
   let expiresAt = null;
@@ -144,10 +170,15 @@ async function handleCreate(context, db, gate, body) {
   } else {
     return json({ error: 'invalid_expires' }, 400);
   }
-  const codeHash = await sha256Hex(code);
+  // No-code shares still store a digest (of a throwaway random code)
+  // so the NOT NULL hash column and later code-setting stay uniform;
+  // it never verifies while code_required = 0.
+  const codeHash = await sha256Hex(code || generateShareCode());
   const slug = await createShareRow(db, {
     prefix,
     codeHash,
+    codePlain: code,
+    codeRequired: !noCode,
     createdBy: gate.user,
     expiresAt,
   });
@@ -164,6 +195,7 @@ async function handleCreate(context, db, gate, body) {
       prefix,
       shareUrl: `/s/${slug}`,
       code,
+      codeRequired: !noCode,
       createdAt: Math.floor(Date.now() / 1000),
       expiresAt,
     },
@@ -203,6 +235,38 @@ async function deleteShareShortlinks(context, db, slug) {
   return queued;
 }
 
+// After a code change/cancel, recorded with-code short links still
+// point at the old code. Delete them from Sink now (failures join
+// the auto-retry queue, cache dropped at once) so no short link is
+// left silently landing on a dead code. Unknown-kind rows (pre-0006)
+// cannot be classified and are only counted for the UI to flag.
+async function syncWithCodeShortlinks(context, db, slug) {
+  const out = { shortlinksRemoved: 0, shortlinksQueued: 0,
+    unknownShortlinks: 0 };
+  const rows = await listShareShortlinkRows(db, slug);
+  if (rows === null) {
+    out.unknownShortlinks = -1;
+    return out;
+  }
+  for (const r of rows) {
+    if (r.targetKind === null) {
+      out.unknownShortlinks += 1;
+      continue;
+    }
+    if (r.targetKind !== 'with_code') continue;
+    const del = await deleteSinkShortlink(context, db, r.shortCode);
+    if (del.ok) {
+      await deleteShareShortlink(db, r.shortCode);
+      await deleteCachedShortlink(db, r.shortCode);
+      out.shortlinksRemoved += 1;
+    } else {
+      await enqueueSinkDelete(db, r.shortCode, del.status);
+      out.shortlinksQueued += 1;
+    }
+  }
+  return out;
+}
+
 async function handlePostShare(context, db, slug) {
   const row = await getShareRow(db, slug);
   if (!row) return json({ error: 'share_not_found' }, 404);
@@ -220,19 +284,31 @@ async function handlePostShare(context, db, slug) {
     await setShareEnabled(db, slug, enabled);
     return json({ slug, enabled });
   }
-  if (body.action !== 'regenerate') {
+  if (body.action === 'clear_code') {
+    await clearShareCode(db, slug);
+    const sync = await syncWithCodeShortlinks(context, db, slug);
+    return json({ slug, shareUrl: `/s/${slug}`, code: null,
+      codeRequired: false, ...sync });
+  }
+  if (body.action !== 'regenerate' && body.action !== 'set_code') {
     return json({ error: 'bad_request' }, 400);
   }
   let code;
   if (body.code === undefined || body.code === '') {
+    if (body.action === 'set_code') {
+      return json({ error: 'invalid_code' }, 400);
+    }
     code = generateShareCode();
   } else {
-    if (!isValidShareCode(body.code)) return json({ error: 'invalid_code' },
-    400);
+    if (!isValidShareCode(body.code)) {
+      return json({ error: 'invalid_code' }, 400);
+    }
     code = body.code;
   }
-  await regenerateShareCode(db, slug, await sha256Hex(code));
-  return json({ slug, shareUrl: `/s/${slug}`, code });
+  await regenerateShareCode(db, slug, await sha256Hex(code), code);
+  const sync = await syncWithCodeShortlinks(context, db, slug);
+  return json({ slug, shareUrl: `/s/${slug}`, code,
+    codeRequired: true, ...sync });
 }
 
 async function handleShortlinksList(context, db, slug) {

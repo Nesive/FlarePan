@@ -110,7 +110,7 @@
         aria-label="回到网盘首页"
         @click.prevent="goHome">
         <img
-          src="/assets/homescreen.png?v=20261222-02"
+          src="/assets/homescreen.png?v=20261223-01"
           alt="FlarePan"
           style="height: 24px" />
         <h1 class="app-title" style="font-size: 20px;margin: 0 25px 0 8px; user-select: none;">FlarePan</h1>
@@ -203,8 +203,12 @@
       @dragover.prevent
       @drop="onMountDrop">
       <div v-if="shareMode && shareState === 'ready'" class="share-title-row">
+        <span class="share-title-icon" aria-hidden="true">
+          <MimeIcon v-if="shareTitleContentType" :content-type="shareTitleContentType" :size="24" />
+          <svg v-else viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+        </span>
         <span class="share-title-name" :title="shareTitleName">{{ shareTitleName }}</span>
-        <span class="share-title-meta">{{ shareExpiryText }} · 只读</span>
+        <span class="share-title-meta">{{ shareTitleTypeLabel }} · {{ shareExpiryText }} · 只读</span>
       </div>
       <nav v-if="!isStarship && (!shareMode || shareState === 'ready')" class="crumbs crumbs-original" aria-label="当前路径">
         <span class="here" :title="crumbs[0].label">{{ crumbs[0].label }}</span>
@@ -715,6 +719,10 @@
         <div class="dav-modal-title">分享文件夹</div>
         <div class="dav-delete-text" :title="shareCreatePrefix">「{{ shareCreateName }}」</div>
         <template v-if="!shareCreateResult">
+          <label class="login-field"><span>提取码（留空自动生成）</span>
+            <input v-model="shareCreateCode" autocomplete="off" maxlength="12"
+              placeholder="4-12 位字母数字" />
+          </label>
           <label class="login-field"><span>有效期</span>
             <select v-model="shareCreateExpiry" class="share-expiry-select">
               <option value="7d">7 天</option>
@@ -733,7 +741,7 @@
           <label class="login-field"><span>分享链接</span>
             <input readonly :value="shareCreateResult.url" @focus="$event.target.select()" />
           </label>
-          <label class="login-field"><span>提取码（只显示这一次）</span>
+          <label class="login-field"><span>提取码（后台可查看、修改）</span>
             <input readonly :value="shareCreateResult.code" @focus="$event.target.select()" />
           </label>
           <div class="dav-form-btns">
@@ -1239,7 +1247,7 @@ const PTR_MAX_PULL = 80;
 
 // 版本戳：与 assets/version.json、index/admin.html __PAN_VERSION
 // 同步 bump；不一致时前台挂载即循环 reload（2026-11-04 教训）。
-const APP_VERSION = '20261222-02';
+const APP_VERSION = '20261223-01';
 
 // 后台组件懒加载：前台访客不下载 Admin（预编译 .mjs + admin.css
 // 只在 /admin 入口加载），进后台才拉取。
@@ -1330,6 +1338,7 @@ export default {
     showShareCreate: false,
     shareCreatePrefix: '',
     shareCreateExpiry: '30d',
+    shareCreateCode: '',
     shareCreateBusy: false,
     shareCreateError: '',
     shareCreateNeedsAdmin: false,
@@ -1402,8 +1411,8 @@ export default {
     // 900/44KB）；URL 与 index.html 预加载完全一致，避免重复下载。
     backgroundImageUrl: (typeof window !== 'undefined'
         && window.innerWidth <= 768)
-      ? '/assets/bg-light-900.webp?v=20261222-02'
-      : '/assets/bg-light-1600.webp?v=20261222-02',
+      ? '/assets/bg-light-900.webp?v=20261223-01'
+      : '/assets/bg-light-1600.webp?v=20261223-01',
     // 转码用源文件 key（VideoPlayer 播错时凭它请求 /transcode/）。
     videoKey: '',
     // 站内 PDF 预览：浮层，不走新标签页，不碰播放器。
@@ -1613,6 +1622,49 @@ export default {
     shareTitleName() {
       const root = (this.shareRoot || '').replace(/\/+$/, '');
       return root ? root.split('/').pop() : '分享文件';
+    },
+
+    // 分享目标类型：标题带已知文件扩展名时按文件显示 MimeIcon
+    // 与类型文案，否则文件夹（prefix 恒带尾斜杠，不能据此判断）。
+    shareTitleContentType() {
+      const name = (this.shareTitleName || '').toLowerCase();
+      const ext = name.includes('.') ? name.split('.').pop() : '';
+      const map = {
+        mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav',
+        flac: 'audio/flac', ogg: 'audio/ogg', aac: 'audio/aac',
+        mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime',
+        mkv: 'video/x-matroska', avi: 'video/x-msvideo',
+        png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg',
+        gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml',
+        pdf: 'application/pdf', zip: 'application/zip',
+        rar: 'application/vnd.rar', gz: 'application/gzip',
+        apk: 'application/vnd.android.package-archive',
+        doc: 'application/msword', docx: 'application/msword',
+        xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.ms-excel',
+        ppt: 'application/vnd.ms-powerpoint',
+        pptx: 'application/vnd.ms-powerpoint',
+        txt: 'text/plain', md: 'text/markdown',
+        js: 'text/javascript', html: 'text/html', css: 'text/css',
+        json: 'application/json', py: 'text/x-python',
+      };
+      return map[ext] || '';
+    },
+
+    shareTitleTypeLabel() {
+      const ct = this.shareTitleContentType;
+      if (!ct) return '文件夹';
+      if (ct === 'application/pdf') return 'PDF 文档';
+      if (ct.startsWith('audio/')) return '音频';
+      if (ct.startsWith('video/')) return '视频';
+      if (ct.startsWith('image/')) return '图片';
+      if (ct.includes('zip') || ct.includes('rar')
+        || ct.includes('gzip')) return '压缩包';
+      if (ct.includes('android.package')) return 'Android 安装包';
+      if (ct.includes('spreadsheet') || ct.includes('excel')) return '表格';
+      if (ct.includes('presentation')
+        || ct.includes('powerpoint')) return '演示文稿';
+      if (ct.includes('word') || ct.includes('msword')) return 'Word 文档';
+      return '文件';
     },
 
     shareExpiryText() {
@@ -2140,6 +2192,12 @@ export default {
           return;
         }
         this.shareState = 'code';
+        // 无提取码分享：直接验码接口换授权进 ready，不显示输码框。
+        if (data.codeRequired === false) {
+          this.shareCode = '';
+          await this.submitShareCode(true);
+          return;
+        }
         // 带码链接：URL 带 ?code= 时用同一 verify 接口自动提交一次；
         // 成功按正常流程进 ready，失败落回输码框并显示错误，绝不循环重试。
         // ?code= 保留在地址栏（这就是该链接的用途）。已验过码的浏览器
@@ -2154,8 +2212,8 @@ export default {
       }
     },
 
-    async submitShareCode() {
-      if (!this.shareCode) {
+    async submitShareCode(allowEmpty) {
+      if (!this.shareCode && !allowEmpty) {
         this.shareError = '请输入提取码';
         return;
       }
@@ -3653,6 +3711,7 @@ export default {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             prefix: this.shareCreatePrefix,
+            code: this.shareCreateCode.trim(),
             expiresIn: this.shareCreateExpiry,
           }),
         });
@@ -3662,6 +3721,8 @@ export default {
             this.shareCreateError = '该文件夹尚未设为受保护文件夹，'
               + '分享前需先在管理后台把它加入受保护列表';
             this.shareCreateNeedsAdmin = true;
+          } else if (data && data.error === 'invalid_code') {
+            this.shareCreateError = '提取码须为 4-12 位字母数字';
           } else if (res.status === 401 || res.status === 403) {
             this.shareCreateError = '登录已失效，请重新登录后再试';
           } else {
@@ -6933,11 +6994,40 @@ html[data-skin="starship"] .ship .dot:not(.dot-bad) {
 /* 分享标题行。 */
 .share-title-row {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 10px;
   padding: 10px 6px 4px;
   min-width: 0;
 }
+.share-title-icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: rgba(57, 144, 155, 0.12);
+  color: rgb(45, 115, 124);
+}
+.share-title-icon .file-icon {
+  width: auto;
+  height: auto;
+  padding: 6px;
+  margin: 0;
+  border-radius: 10px;
+  display: flex;
+}
+.share-title-icon .file-icon svg { fill: #fff; display: block; }
+.share-title-icon .tile-audio { background: linear-gradient(135deg, #22d3ee, #a78bfa); }
+.share-title-icon .tile-video { background: linear-gradient(135deg, #00b8d4, #7c3aed); }
+.share-title-icon .tile-image { background: linear-gradient(135deg, #f472b6, #7c3aed); }
+.share-title-icon .tile-pdf { background: linear-gradient(135deg, #a78bfa, #6d28d9); }
+.share-title-icon .tile-doc { background: linear-gradient(135deg, #38bdf8, #0ea5e9); }
+.share-title-icon .tile-zip { background: linear-gradient(135deg, #f59e0b, #ec4899); }
+.share-title-icon .tile-apk { background: linear-gradient(135deg, #4ade80, #15803d); }
+.share-title-icon .tile-code { background: linear-gradient(135deg, #0ea5e9, #1d4ed8); }
+.share-title-icon .tile-other { background: linear-gradient(135deg, #64748b, #334155); }
 .share-title-name {
   font-size: 18px;
   font-weight: 700;

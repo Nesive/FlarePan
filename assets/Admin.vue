@@ -2,7 +2,7 @@
   <div class="admin-page">
     <!-- 登录页：整页表单，杜绝遮罩冒泡误关 -->
     <div v-if="view === 'login'" class="admin-login">
-      <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261222-02" alt="" />FlarePan 管理后台</a></h1>
+      <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261223-01" alt="" />FlarePan 管理后台</a></h1>
       <form class="admin-form" @submit.prevent="doLogin">
         <label for="admin-login-user">账号
           <input id="admin-login-user" ref="loginUserInput" v-model="loginUser" placeholder="账号" autocomplete="username" autofocus />
@@ -28,7 +28,7 @@
     <!-- 控制台 -->
     <div v-else class="admin-console">
       <div class="admin-bar">
-        <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261222-02" alt="" />FlarePan 管理后台</a></h1>
+        <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261223-01" alt="" />FlarePan 管理后台</a></h1>
         <span v-if="user" class="admin-who">当前账号：{{ user }}</span>
         <button @click="doLogout" class="admin-btn">退出</button>
       </div>
@@ -99,7 +99,11 @@
               <h3 class="admin-ov-h3">最近分享</h3>
               <ul class="admin-ov-activity">
                 <li v-for="a in overview.shares.recent" :key="a.slug">
-                  <span class="admin-ov-act-kind">分享</span>
+                  <span class="admin-ov-act-icon" aria-hidden="true">
+                    <svg v-if="a.kind !== 'file'" class="share-folder-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+                    <MimeIcon v-else :content-type="a.contentType || ''" :size="22" />
+                  </span>
+                  <span class="admin-ov-act-kind">{{ a.typeLabel || '分享' }}</span>
                   <span class="admin-ov-act-main" :title="(a.prefix || '/') + (a.slug ? ' · ' + a.slug : '')">{{ a.prefix || '/' }}<span v-if="a.slug"> · {{ a.slug }}</span></span>
                   <span :class="'admin-ov-act-status is-' + recentShareStatus(a)">{{ recentShareStatusText(a) }}</span>
                   <span class="admin-ov-act-time">{{ formatTime(a.createdAt) }}</span>
@@ -148,7 +152,7 @@
           </div>
           <ul class="admin-list">
             <li v-for="r in globalSearchResults" :key="r.kind + ':' + r.key" class="admin-file-row">
-              <div class="admin-file-icon"><FolderIcon v-if="r.kind === 'folder'" /><MimeIcon v-else :content-type="r.httpMetadata ? r.httpMetadata.contentType : ''" /></div>
+              <div class="admin-file-icon"><svg v-if="r.kind === 'folder'" class="share-folder-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><MimeIcon v-else :content-type="r.httpMetadata ? r.httpMetadata.contentType : ''" /></div>
               <div class="admin-file-info">
                 <span class="admin-file-name" :title="r.name">{{ r.name }}</span>
                 <span class="admin-file-meta" :title="r.parent || '根目录'">{{ r.parent || '根目录' }}{{ r.kind === 'file' ? ' · ' + formatDate(r.uploaded) + ' · ' + formatSize(r.size) : ' · 文件夹' }}</span>
@@ -379,7 +383,7 @@
       <!-- 分享页 -->
       <section v-if="tab === 'shares'">
         <h2>分享</h2>
-        <details class="admin-help"><summary>说明</summary><p>给受保护文件夹生成分享链接与提取码，访客不用登录，输对码就能浏览和下载该文件夹。提取码只在创建或重新生成时显示一次，之后任何地方都拿不回原文，丢了只能重新生成。带码链接与带码短链也只在生成时显示一次；之后如需新的带码形态，请在列表里重新生成提取码（旧码立即失效）。</p></details>
+        <details class="admin-help"><summary>说明</summary><p>给受保护文件夹生成分享链接与提取码，访客不用登录，输对码就能浏览和下载该文件夹。提取码在每条分享的「链接管理」里随时可见、可编辑、可取消；改码或取消后旧码与旧带码链接立即失效，旧带码短链会自动删除，可一键生成新的。此功能上线前创建的分享旧码无法显示，设置新码后即可见可编辑。</p></details>
         <div v-if="shareError" class="admin-error">{{ shareError }}</div>
         <div v-if="shareOk" class="admin-ok">{{ shareOk }}</div>
         <div v-if="shareWarn" class="admin-warn">{{ shareWarn }}</div>
@@ -393,13 +397,17 @@
               id="admin-share-code"
               v-model="shareForm.code"
               autocomplete="off"
-              placeholder="提取码（留空自动生成，4-8 位字母数字）" />
+              placeholder="提取码（留空自动生成，4-12 位字母数字）" :disabled="shareForm.noCode" />
             <label class="admin-sr-only" for="admin-share-expires">有效期</label>
             <select id="admin-share-expires" v-model="shareForm.expiresIn" aria-label="有效期">
               <option value="30d">30 天</option>
               <option value="7d">7 天</option>
               <option value="permanent">永久</option>
             </select>
+            <label class="share-nocode-label">
+              <input type="checkbox" v-model="shareForm.noCode" />
+              <span>无提取码</span>
+            </label>
             <button
               @click="createShare"
               :disabled="shareBusy"
@@ -407,10 +415,11 @@
           </div>
         </div>
         <div v-if="shareResult" class="admin-box">
-          <h3>分享已生成（提取码只显示这一次）</h3>
+          <h3>分享已生成</h3>
           <div v-if="shareResultLink">链接：<code>{{ shareResultLink }}</code></div>
           <div v-else class="admin-error">分享链接返回异常，请在下方列表中查看该分享。</div>
-          <div v-if="shareResult.code">提取码：<code>{{ shareResult.code }}</code></div>
+          <div v-if="shareResult.code">提取码：<code>{{ shareResult.code }}</code>（在下方列表「链接管理」里随时可查看、修改）</div>
+          <div v-else class="admin-desc">无提取码，打开链接即可访问。</div>
           <div class="admin-row">
             <button
               @click="copyShareResult"
@@ -445,9 +454,9 @@
         <ul class="admin-list">
           <li v-for="s in filteredShares" :key="s.slug" class="share-row">
             <div class="share-card-head">
-              <span class="share-kind-icon" :class="shareIsFolder(s) ? 'is-folder' : 'is-file'" aria-hidden="true">
-                <svg v-if="shareIsFolder(s)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
-                <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>
+              <span class="share-kind-icon" aria-hidden="true">
+                <svg v-if="shareIsFolder(s)" class="share-folder-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+                <MimeIcon v-else :content-type="s.contentType || ''" :size="30" />
               </span>
               <div class="share-card-titles">
                 <div class="share-card-title" :title="s.prefix">{{ shareTitle(s) }}</div>
@@ -458,7 +467,7 @@
             <div class="share-card-meta">
               <code class="share-card-link" :title="shareLinkOf(s)">{{ shareLinkOf(s) }}</code>
               <span class="share-meta-item">{{ shareExpiryText(s) }}</span>
-              <span class="share-meta-item">提取码已设置</span>
+              <span class="share-meta-item">{{ shareCodeMetaText(s) }}</span>
               <span v-if="typeof s.shortlinkCount === 'number'" class="share-meta-item">短链 {{ s.shortlinkCount }} 条</span>
             </div>
             <div class="share-card-actions">
@@ -478,9 +487,64 @@
             </div>
             <div v-if="shareExpanded[s.slug]" class="share-detail">
               <div class="share-detail-section">
-                <h4>链接</h4>
-                <div>普通链接：<code>{{ shareLinkOf(s) }}</code> <button @click="copyShareLink(s)">复制</button></div>
-                <div class="admin-desc">提取码只显示一次，当前无法重新显示；如需带码链接请重新生成（旧码立即失效）。 <button @click="regenerateAndCopyCodeLink(s)">重新生成并复制带码链接</button></div>
+                <h4>普通链接</h4>
+                <div class="share-link-row">
+                  <code class="share-link-code" :title="shareLinkOf(s)">{{ shareLinkOf(s) }}</code>
+                  <button class="share-btn" @click="copyShareLink(s)">复制</button>
+                </div>
+              </div>
+              <div class="share-detail-section share-code-section">
+                <h4>提取码</h4>
+                <template v-if="shareCodeEditing[s.slug] !== undefined">
+                  <div class="share-code-edit-row">
+                    <label class="admin-sr-only" :for="'share-code-input-' + s.slug">新提取码</label>
+                    <input
+                      :id="'share-code-input-' + s.slug"
+                      class="share-code-input"
+                      v-model="shareCodeEditing[s.slug]"
+                      autocomplete="off"
+                      maxlength="12"
+                      placeholder="4-12 位字母数字"
+                      :disabled="!!shareCodeBusy[s.slug]"
+                      @keyup.enter="saveShareCode(s)"
+                      @keyup.esc="cancelEditShareCode(s)" />
+                    <button class="share-btn-primary" :disabled="!!shareCodeBusy[s.slug]" @click="saveShareCode(s)">{{ shareCodeBusy[s.slug] ? '保存中…' : '保存' }}</button>
+                    <button class="share-btn share-btn-ghost" :disabled="!!shareCodeBusy[s.slug]" @click="cancelEditShareCode(s)">取消</button>
+                  </div>
+                  <div class="share-code-hint">4-12 位字母或数字。保存后旧提取码、旧带码链接立即失效，旧带码短链会自动删除。</div>
+                  <div v-if="shareCodeError[s.slug]" class="admin-error" role="alert">{{ shareCodeError[s.slug] }}</div>
+                </template>
+                <template v-else-if="s.codeRequired && s.code">
+                  <div class="share-code-row">
+                    <code class="share-code-value" :aria-label="'当前提取码 ' + s.code">{{ shareCodeHidden[s.slug] ? '••••••' : s.code }}</code>
+                    <button class="share-btn share-btn-ghost share-code-eye" :aria-label="shareCodeHidden[s.slug] ? '显示提取码' : '隐藏提取码'" :aria-pressed="!!shareCodeHidden[s.slug]" @click="toggleShareCodeVisible(s)">
+                      <svg v-if="shareCodeHidden[s.slug]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
+                      <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.9 4.6A9.5 9.5 0 0 1 12 4.5c6.5 0 10 7.5 10 7.5a17.6 17.6 0 0 1-3.2 4M6.6 6.9A16.9 16.9 0 0 0 2 12s3.5 7.5 10 7.5c1.5 0 2.9-.4 4.1-1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="m3 3 18 18"/></svg>
+                    </button>
+                    <button class="share-btn" @click="copyShareCodeOnly(s)">复制提取码</button>
+                    <button class="share-btn-primary" @click="copyShareCodeLinkFor(s)">复制带码链接</button>
+                  </div>
+                  <div class="share-code-subrow">
+                    <button class="share-btn share-btn-ghost" @click="startEditShareCode(s)">编辑</button>
+                    <button class="share-btn share-btn-ghost" :disabled="!!shareCodeBusy[s.slug]" @click="regenerateShare(s)">重新生成</button>
+                    <button class="share-btn share-btn-ghost share-code-danger" :disabled="!!shareCodeBusy[s.slug]" @click="clearShareCode(s)">取消提取码</button>
+                  </div>
+                </template>
+                <template v-else-if="s.codeRequired">
+                  <div class="share-code-legacy">旧提取码无法显示，设置新码后可见可编辑（旧码随即失效）。</div>
+                  <div class="share-code-subrow">
+                    <button class="share-btn-primary" @click="startEditShareCode(s)">设置新提取码</button>
+                    <button class="share-btn" :disabled="!!shareCodeBusy[s.slug]" @click="regenerateShare(s)">随机生成</button>
+                    <button class="share-btn share-btn-ghost share-code-danger" :disabled="!!shareCodeBusy[s.slug]" @click="clearShareCode(s)">取消提取码</button>
+                  </div>
+                </template>
+                <template v-else>
+                  <div class="share-code-legacy">无提取码，打开链接即可访问。</div>
+                  <div class="share-code-subrow">
+                    <button class="share-btn-primary" @click="startEditShareCode(s)">设置提取码</button>
+                    <button class="share-btn" :disabled="!!shareCodeBusy[s.slug]" @click="regenerateShare(s)">随机生成</button>
+                  </div>
+                </template>
               </div>
               <div v-if="shortenEnabled" class="share-detail-section">
                 <h4>短链<span v-if="typeof s.shortlinkCount === 'number'">（{{ s.shortlinkCount }} 条）</span></h4>
@@ -495,7 +559,11 @@
                     <button @click="deleteShortlinkRow(s, r)" class="admin-danger">删除短链</button>
                   </li>
                 </ul>
-                <div v-else class="admin-desc">尚未生成短链 <button @click="createPlainShortlink(s)">生成普通短链</button></div>
+                <div v-else class="admin-desc">尚未生成短链</div>
+                <div class="share-code-subrow">
+                  <button class="share-btn" @click="createPlainShortlink(s)">生成普通短链</button>
+                  <button v-if="s.codeRequired && s.code" class="share-btn" @click="copyShareCodeShortLinkFor(s)">生成带码短链</button>
+                </div>
               </div>
               <div v-else class="admin-desc">短链功能已关闭，去“短链”页签开启。</div>
             </div>
@@ -561,7 +629,11 @@
                 <tr v-for="(r, i) in stats.rows" :key="r.code">
                   <td class="stats-rank" data-label="排名"><span class="stats-rank-badge" :class="'stats-rank-' + (i + 1)">{{ i + 1 }}</span></td>
                   <td class="stats-name" data-label="文件 / 文件夹">
-                    <span class="stats-kind">{{ r.kind === 'folder' ? '文件夹' : '文件' }}</span>
+                    <span class="stats-kind-icon" aria-hidden="true">
+                      <FolderIcon v-if="r.kind === 'folder'" />
+                      <MimeIcon v-else :content-type="statsContentType(r)" :size="22" />
+                    </span>
+                    <span class="stats-kind">{{ statsTypeLabel(r) }}</span>
                     <span class="stats-file-name" :title="r.key || ''">{{ r.name || '（已删除）' }}</span>
                     <span v-if="r.key && r.key !== r.name" class="stats-path" :title="r.key">{{ r.key }}</span>
                   </td>
@@ -1192,7 +1264,7 @@ export default {
     shortenOk: '',
     // 分享
     shares: [],
-    shareForm: { prefix: '', code: '', expiresIn: '30d' },
+    shareForm: { prefix: '', code: '', expiresIn: '30d', noCode: false },
     shareResult: null,
     shareError: '',
     shareOk: '',
@@ -1223,6 +1295,10 @@ export default {
       { id: 'all', label: '全部' },
     ],
     shareExpanded: {},
+    shareCodeHidden: {},
+    shareCodeEditing: {},
+    shareCodeBusy: {},
+    shareCodeError: {},
     shareShortlinks: {},
     shareShortlinksLoading: {},
     shareShortlinksError: {},
@@ -3389,8 +3465,54 @@ export default {
       return window.location.origin + '/s/' + s.slug;
     },
 
+    // 分享目标真实类型：服务端 kind 为准（扩展名推断 + R2 head
+    // 精修）；旧缓存无 kind 时按扩展名兜底。prefix 恒以 / 结尾，
+    // 不能用它判断文件夹（文件分享也带尾斜杠）。
     shareIsFolder(s) {
-      return !s.prefix || s.prefix.endsWith('/');
+      if (s.kind === 'file') return false;
+      if (s.kind === 'folder') return true;
+      const name = String(s.prefix || '').replace(/\/+$/, '')
+        .split('/').pop() || '';
+      return !/\.[A-Za-z0-9]{1,10}$/.test(name);
+    },
+
+    shareTypeLabel(s) {
+      if (s.typeLabel) return s.typeLabel;
+      return this.shareIsFolder(s) ? '文件夹' : '文件';
+    },
+
+    statsContentType(r) {
+      const name = String(r.name || r.key || '').toLowerCase();
+      const ext = name.includes('.') ? name.split('.').pop() : '';
+      const map = {
+        mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav',
+        flac: 'audio/flac', ogg: 'audio/ogg', aac: 'audio/aac',
+        mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime',
+        mkv: 'video/x-matroska', avi: 'video/x-msvideo',
+        png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg',
+        gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml',
+        pdf: 'application/pdf', zip: 'application/zip',
+        rar: 'application/vnd.rar', gz: 'application/gzip',
+        apk: 'application/vnd.android.package-archive',
+        doc: 'application/msword', txt: 'text/plain',
+        md: 'text/markdown', csv: 'text/csv',
+        js: 'text/javascript', html: 'text/html', css: 'text/css',
+        json: 'application/json', py: 'text/x-python',
+      };
+      return map[ext] || '';
+    },
+
+    statsTypeLabel(r) {
+      if (r.kind === 'folder') return '文件夹';
+      const ct = this.statsContentType(r);
+      if (ct === 'application/pdf') return 'PDF 文档';
+      if (ct.startsWith('audio/')) return '音频';
+      if (ct.startsWith('video/')) return '视频';
+      if (ct.startsWith('image/')) return '图片';
+      if (ct.includes('zip') || ct.includes('rar')
+        || ct.includes('gzip')) return '压缩包';
+      if (ct.includes('android.package')) return 'Android 安装包';
+      return '文件';
     },
 
     shareTitle(s) {
@@ -3402,8 +3524,8 @@ export default {
     shareParent(s) {
       const clean = String(s.prefix || '').replace(/\/+$/, '');
       const parts = clean.split('/').filter(Boolean);
-      if (parts.length <= 1) return this.shareIsFolder(s) ? '文件夹 · 根目录' : '文件 · 根目录';
-      return (this.shareIsFolder(s) ? '文件夹 · ' : '文件 · ')
+      if (parts.length <= 1) return this.shareTypeLabel(s) + ' · 根目录';
+      return this.shareTypeLabel(s) + ' · '
         + parts.slice(0, -1).join(' / ');
     },
 
@@ -3469,7 +3591,8 @@ export default {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             prefix: this.shareForm.prefix,
-            code: this.shareForm.code,
+            code: this.shareForm.noCode ? '' : this.shareForm.code,
+            noCode: !!this.shareForm.noCode,
             expiresIn: this.shareForm.expiresIn,
           }),
         });
@@ -3482,7 +3605,7 @@ export default {
           if (data.error === 'not_protected') this
           .shareError = '该文件夹当前不受保护，请先在受保护页勾选';
           else if (data.error === 'invalid_code') this
-          .shareError = '提取码须为 4-8 位字母数字';
+          .shareError = '提取码须为 4-12 位字母数字';
           else if (data.error === 'invalid_prefix') this.shareError = '文件夹前缀无效';
           else if (data.error === 'invalid_expires') this.shareError = '有效期无效';
           else this.shareError = '生成失败，请重试';
@@ -3493,7 +3616,7 @@ export default {
         await this.loadShares();
         this.shareResult = result;
         if (result) {
-          this.shareOk = '分享已生成，请立即复制提取码';
+          this.shareOk = result && result.code ? '分享已生成，提取码在列表「链接管理」里随时可查看' : '分享已生成（无提取码）';
         } else {
           this.shareError = '分享已生成但链接返回异常，请在列表中查看';
         }
@@ -3537,31 +3660,160 @@ export default {
       });
     },
 
-    async regenerateShare(s) {
-      this.shareError = '';
-      this.shareOk = '';
-      this.shareResult = null;
+    shareCodeMetaText(s) {
+      if (!s.codeRequired) return '无提取码';
+      if (s.code) return '提取码 ' + s.code;
+      return '提取码已设置';
+    },
+
+    toggleShareCodeVisible(s) {
+      this.shareCodeHidden = Object.assign({}, this.shareCodeHidden,
+        { [s.slug]: !this.shareCodeHidden[s.slug] });
+    },
+
+    startEditShareCode(s) {
+      this.shareCodeError = Object.assign({}, this.shareCodeError,
+        { [s.slug]: '' });
+      this.shareCodeEditing = Object.assign({}, this.shareCodeEditing,
+        { [s.slug]: s.code || '' });
+      this.$nextTick(() => {
+        const el = document.getElementById('share-code-input-' + s.slug);
+        if (el) { el.focus(); el.select(); }
+      });
+    },
+
+    cancelEditShareCode(s) {
+      const next = Object.assign({}, this.shareCodeEditing);
+      delete next[s.slug];
+      this.shareCodeEditing = next;
+    },
+
+    setShareCodeBusy(s, busy) {
+      this.shareCodeBusy = Object.assign({}, this.shareCodeBusy,
+        { [s.slug]: busy });
+    },
+
+    // 改码/取消后服务端同步清理旧带码短链的结果文案。
+    shareCodeSyncText(data) {
+      const parts = [];
+      if (data.shortlinksRemoved) {
+        parts.push('旧带码短链已删除 ' + data.shortlinksRemoved + ' 条');
+      }
+      if (data.shortlinksQueued) {
+        parts.push(data.shortlinksQueued + ' 条旧带码短链已加入自动删除队列');
+      }
+      if (data.unknownShortlinks > 0) {
+        parts.push('另有 ' + data.unknownShortlinks
+          + ' 条早期短链类型未知，请在短链列表核对');
+      } else if (data.unknownShortlinks === -1) {
+        parts.push('短链列表读取失败，请刷新核对旧带码短链');
+      }
+      return parts.join('；');
+    },
+
+    // 提取码变更统一入口：set_code（自定义）/ regenerate（随机）/
+    // clear_code（取消）。成功后本地行立即更新、列表与短链刷新、
+    // 概览同步；失败保留编辑输入并就地报错（不丢草稿）。
+    async applyShareCodeAction(s, body, successText) {
+      this.shareError = ''; this.shareWarn = '';
+      this.setShareCodeBusy(s, true);
       try {
-        const res = await fetch(`/api/admin/shares/${encodeURIComponent(s.slug)}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'regenerate' }),
-        });
-        const data = await this.readJson(res);
+        const res = await fetch(
+          `/api/admin/shares/${encodeURIComponent(s.slug)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+          });
         if (res.status === 401) {
           this.goLogin('登录已失效，请重新登录');
-          return;
+          return false;
         }
+        const data = await this.readJson(res);
         if (!res.ok) {
-          this.shareError = '重新生成失败，请重试';
-          return;
+          const msg = data.error === 'invalid_code'
+            ? '提取码须为 4-12 位字母数字' : '操作失败，请重试';
+          this.shareCodeError = Object.assign({}, this.shareCodeError,
+            { [s.slug]: msg });
+          showPanToast('提取码操作失败', 'error', msg);
+          return false;
         }
-        this.shareResult = this.normalizeShareResult(data)
-          || { slug: s.slug, shareUrl: '/s/' + s.slug, code: data.code };
-        this.shareOk = '新提取码已生成，旧码已失效，请立即复制';
-        await this.loadShares(); this.syncSharesOverview(); this.refreshOverview();
+        s.code = data.code || null;
+        s.codeRequired = data.codeRequired !== false;
+        this.cancelEditShareCode(s);
+        const syncText = this.shareCodeSyncText(data);
+        this.shareOk = successText + (syncText ? '。' + syncText : '');
+        showPanToast(successText, 'success',
+          syncText || '已生效');
+        await this.loadShares();
+        if (this.shareExpanded[s.slug]) await this.loadShareShortlinks(s);
+        this.syncSharesOverview(); this.refreshOverview();
+        return true;
       } catch (e) {
-        this.shareError = '重新生成失败，请重试';
+        this.shareCodeError = Object.assign({}, this.shareCodeError,
+          { [s.slug]: '操作失败，请重试' });
+        showPanToast('提取码操作失败', 'error', '请稍后重试');
+        return false;
+      } finally {
+        this.setShareCodeBusy(s, false);
+      }
+    },
+
+    async saveShareCode(s) {
+      const draft = String(this.shareCodeEditing[s.slug] || '').trim();
+      if (!/^[A-Za-z0-9]{4,12}$/.test(draft)) {
+        this.shareCodeError = Object.assign({}, this.shareCodeError,
+          { [s.slug]: '提取码须为 4-12 位字母数字' });
+        return;
+      }
+      if (s.code && draft === s.code) {
+        this.cancelEditShareCode(s);
+        return;
+      }
+      await this.applyShareCodeAction(s,
+        { action: 'set_code', code: draft }, '提取码已更新');
+    },
+
+    regenerateShare(s) {
+      this.openConfirmDialog({
+        title: '重新生成提取码',
+        body: '重新生成后旧提取码、旧带码链接立即失效，旧带码短链会被自动删除（可再一键生成新的）。确定重新生成？',
+        confirmText: '重新生成',
+        danger: true,
+        onConfirm: () => this.applyShareCodeAction(s,
+          { action: 'regenerate' }, '新提取码已生成'),
+      });
+    },
+
+    clearShareCode(s) {
+      this.openConfirmDialog({
+        title: '取消提取码',
+        body: '取消后任何人打开分享链接即可访问，无需提取码；旧带码链接随即失效，旧带码短链会被自动删除。之后可随时重新设置，确定取消？',
+        confirmText: '取消提取码',
+        danger: true,
+        onConfirm: () => this.applyShareCodeAction(s,
+          { action: 'clear_code' }, '已取消提取码'),
+      });
+    },
+
+    async copyShareCodeOnly(s) {
+      if (!s.code) return;
+      if (await this.copyWithToast(s.code, '提取码已复制', '粘贴即可发送')) {
+        this.shareOk = '提取码已复制';
+      } else {
+        showPanToast('自动复制没成功', 'error', '请手动复制提取码');
+        this.openManualCopy('提取码（请手动复制）：', s.code);
+      }
+    },
+
+    async copyShareCodeLinkFor(s) {
+      if (!s.code) return;
+      const link = this.shareLinkOf(s)
+        + '?code=' + encodeURIComponent(s.code);
+      if (await this.copyWithToast(link, '带码链接已复制')) {
+        this.shareOk = '带码链接已复制';
+      } else {
+        showPanToast('自动复制没成功', 'error', '请手动复制下面的地址');
+        this.openManualCopy('带码链接（请手动复制）：', link);
       }
     },
 
@@ -3671,54 +3923,6 @@ export default {
       } catch (e) {
         this.shareError = enabled ? '启用失败，请重试' : '停用失败，请重试';
         return false;
-      }
-    },
-
-    // 重新生成并直接复制带码链接：与“重新生成提取码”同一接口，
-    // 只是成功后把带码链接写进剪贴板（结果框仍展示新码备查）。
-    async regenerateAndCopyCodeLink(s) {
-      this.shareError = '';
-      this.shareOk = '';
-      this.shareResult = null;
-      const gesture = beginClipboardCopy();
-      const toast = showPanToastPending('正在生成新提取码…', '马上就好');
-      try {
-        const res = await fetch(
-          `/api/admin/shares/${encodeURIComponent(s.slug)}`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ action: 'regenerate' }),
-          });
-        const data = await this.readJson(res);
-        if (res.status === 401) {
-          gesture.cancel();
-          toast.dismiss();
-          this.goLogin('登录已失效，请重新登录');
-          return;
-        }
-        if (!res.ok) {
-          gesture.cancel();
-          this.shareError = '重新生成失败，请重试';
-          toast.error('重新生成失败', '请稍后重试');
-          return;
-        }
-        this.shareResult = this.normalizeShareResult(data)
-          || { slug: s.slug, shareUrl: '/s/' + s.slug, code: data.code };
-        this.shareOk = '新提取码已生成，旧码已失效，请立即复制';
-        const link = this.shareResultLink
-          + '?code=' + encodeURIComponent(data.code);
-        if (await gesture.complete(link)) {
-          this.shareOk = '带提取码的链接已复制，新码见上方结果框';
-          toast.success('带提取码的链接已复制', '粘贴即可分享');
-        } else {
-          toast.error('自动复制没成功', '请手动复制下面的地址');
-          this.openManualCopy('带提取码的链接（请手动复制）：', link);
-        }
-        await this.loadShares(); this.syncSharesOverview(); this.refreshOverview();
-      } catch (e) {
-        gesture.cancel();
-        this.shareError = '重新生成失败，请重试';
-        toast.error('重新生成失败', '请稍后重试');
       }
     },
 
@@ -3874,7 +4078,7 @@ export default {
     },
 
     // 带提取码的链接：origin + /s/<slug> + ?code=<code>，访客打开即自动验码。
-    // 只在生成/重新生成结果框里出现（提取码只显示一次，列表里拿不回原文）。
+    // 结果框与链接管理共用（提取码在后台可见可编辑）。
     async copyShareCodeLink() {
       if (!this.shareResult || !this.shareResultLink || !this.shareResult.code) {
         this.shareError = '分享链接返回异常，无法复制';
@@ -3890,11 +4094,21 @@ export default {
       }
     },
 
+    async copyShareCodeShortLinkFor(s) {
+      if (!s.code) return;
+      await this.copyShareCodeShortLink({ slug: s.slug, code: s.code });
+      if (this.shareExpanded[s.slug]) await this.loadShareShortlinks(s);
+      await this.loadShares();
+    },
+
     // 带提取码的短链：把带码链接交给 /api/shorten，短链跳转后访客仍落
-    // 在带码链接上、自动验码一次。同样只在结果框里出现（列表行没有
-    // 提取码原文，做不出带码短链）。
-    async copyShareCodeShortLink() {
-      if (!this.shareResult || !this.shareResultLink || !this.shareResult.code) {
+    // 在带码链接上、自动验码一次。结果框与链接管理共用。
+    async copyShareCodeShortLink(target) {
+      const slug = target ? target.slug
+        : (this.shareResult && this.shareResult.slug);
+      const code = target ? target.code
+        : (this.shareResult && this.shareResult.code);
+      if (!slug || !code) {
         this.shareError = '分享链接返回异常，无法复制';
         return;
       }
@@ -3906,8 +4120,7 @@ export default {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            target: '/s/' + this.shareResult.slug + '?code='
-              + encodeURIComponent(this.shareResult.code),
+            target: '/s/' + slug + '?code=' + encodeURIComponent(code),
           }),
         });
         if (res.status === 401) {
@@ -5562,6 +5775,97 @@ export default {
   font-size: 14px;
 }
 .share-detail code { user-select: all; word-break: break-all; }
+.share-link-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.share-link-code {
+  flex: 1 1 260px;
+  min-width: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: rgba(57, 144, 155, 0.08);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.share-code-section {
+  padding: 12px;
+  border-radius: 14px;
+  background: rgba(57, 144, 155, 0.06);
+  border: 1px solid rgba(57, 144, 155, 0.16);
+}
+.share-code-row,
+.share-code-edit-row,
+.share-code-subrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.share-code-subrow { margin-top: 8px; }
+.share-code-value {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: 3px;
+  line-height: 1.2;
+  padding: 6px 14px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.85);
+  color: rgb(36, 94, 102);
+  user-select: all;
+}
+.admin-page .share-code-eye {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.share-code-eye svg { width: 21px; height: 21px; display: block; }
+.admin-page .share-code-input {
+  flex: 1 1 180px;
+  min-width: 0;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 9px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(57, 144, 155, 0.5);
+  background: rgba(255, 255, 255, 0.9);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 17px;
+  letter-spacing: 2px;
+  color: #24292f;
+}
+.share-code-hint,
+.share-code-legacy {
+  font-size: 13px;
+  color: #4d5a61;
+  margin-top: 8px;
+}
+.share-code-legacy { margin-top: 0; }
+.admin-page .share-code-danger { color: #b3261e; }
+.admin-page .share-code-danger:hover:not(:disabled) {
+  background: rgba(179, 38, 30, 0.08);
+}
+.share-nocode-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  font-size: 14px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.share-nocode-label input { width: 18px; height: 18px; }
 .share-shortlink-row {
   display: flex;
   flex-wrap: wrap;
@@ -5587,6 +5891,9 @@ export default {
   .share-row { padding: 14px; }
   .share-card-actions .share-btn-primary,
   .share-card-actions .share-btn { flex: 1 1 auto; }
+  .share-code-value { flex: 1 1 100%; text-align: center; }
+  .share-code-row .share-btn,
+  .share-code-row .share-btn-primary { flex: 1 1 auto; }
   .share-actions-spacer { display: none; }
 }
 .admin-progress {
@@ -5830,6 +6137,64 @@ export default {
   flex: none; min-height: 40px; padding: 8px 20px; border-radius: 999px;
   background: #2c7d86; color: #ffffff; font-weight: 700;
 }
+/* 分享卡/概览/统计类型图标：复用 MimeIcon 图形，徽章配色与
+   starship tile 同色系、original 取柔和版。 */
+.share-kind-icon .file-icon,
+.admin-ov-act-icon .file-icon,
+.stats-kind-icon .file-icon {
+  width: auto;
+  height: auto;
+  padding: 7px;
+  margin: 0;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.share-kind-icon .file-icon svg { fill: #fff; display: block; }
+.share-folder-svg { width: 26px; height: 26px; color: rgb(45, 115, 124); display: block; }
+.admin-ov-act-icon,
+.stats-kind-icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+}
+.admin-ov-act-icon .file-icon,
+.stats-kind-icon .file-icon { padding: 5px; border-radius: 9px; }
+.admin-ov-act-icon .file-icon svg,
+.stats-kind-icon .file-icon svg { fill: #fff; display: block; }
+.admin-ov-act-icon .share-folder-svg,
+.stats-kind-icon .share-folder-svg { width: 22px; height: 22px; }
+.share-kind-icon .tile-audio,
+.admin-ov-act-icon .tile-audio,
+.stats-kind-icon .tile-audio { background: linear-gradient(135deg, #22d3ee, #a78bfa); }
+.share-kind-icon .tile-video,
+.admin-ov-act-icon .tile-video,
+.stats-kind-icon .tile-video { background: linear-gradient(135deg, #00b8d4, #7c3aed); }
+.share-kind-icon .tile-image,
+.admin-ov-act-icon .tile-image,
+.stats-kind-icon .tile-image { background: linear-gradient(135deg, #f472b6, #7c3aed); }
+.share-kind-icon .tile-pdf,
+.admin-ov-act-icon .tile-pdf,
+.stats-kind-icon .tile-pdf { background: linear-gradient(135deg, #a78bfa, #6d28d9); }
+.share-kind-icon .tile-doc,
+.admin-ov-act-icon .tile-doc,
+.stats-kind-icon .tile-doc { background: linear-gradient(135deg, #38bdf8, #0ea5e9); }
+.share-kind-icon .tile-zip,
+.admin-ov-act-icon .tile-zip,
+.stats-kind-icon .tile-zip { background: linear-gradient(135deg, #f59e0b, #ec4899); }
+.share-kind-icon .tile-apk,
+.admin-ov-act-icon .tile-apk,
+.stats-kind-icon .tile-apk { background: linear-gradient(135deg, #4ade80, #15803d); }
+.share-kind-icon .tile-code,
+.admin-ov-act-icon .tile-code,
+.stats-kind-icon .tile-code { background: linear-gradient(135deg, #0ea5e9, #1d4ed8); }
+.share-kind-icon .tile-other,
+.admin-ov-act-icon .tile-other,
+.stats-kind-icon .tile-other { background: linear-gradient(135deg, #64748b, #334155); }
 /* 36 最近分享状态标 */
 .admin-ov-act-status {
   flex: none; font-size: 12px; font-weight: 600;
