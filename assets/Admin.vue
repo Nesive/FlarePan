@@ -2,7 +2,7 @@
   <div class="admin-page">
     <!-- 登录页：整页表单，杜绝遮罩冒泡误关 -->
     <div v-if="view === 'login'" class="admin-login">
-      <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261223-01" alt="" />FlarePan 管理后台</a></h1>
+      <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261223-02" alt="" />FlarePan 管理后台</a></h1>
       <form class="admin-form" @submit.prevent="doLogin">
         <label for="admin-login-user">账号
           <input id="admin-login-user" ref="loginUserInput" v-model="loginUser" placeholder="账号" autocomplete="username" autofocus />
@@ -28,7 +28,7 @@
     <!-- 控制台 -->
     <div v-else class="admin-console">
       <div class="admin-bar">
-        <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261223-01" alt="" />FlarePan 管理后台</a></h1>
+        <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261223-02" alt="" />FlarePan 管理后台</a></h1>
         <span v-if="user" class="admin-who">当前账号：{{ user }}</span>
         <button @click="doLogout" class="admin-btn">退出</button>
       </div>
@@ -100,7 +100,7 @@
               <ul class="admin-ov-activity">
                 <li v-for="a in overview.shares.recent" :key="a.slug">
                   <span class="admin-ov-act-icon" aria-hidden="true">
-                    <svg v-if="a.kind !== 'file'" class="share-folder-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+                    <MimeIcon v-if="a.kind !== 'file'" folder :size="22" />
                     <MimeIcon v-else :content-type="a.contentType || ''" :size="22" />
                   </span>
                   <span class="admin-ov-act-kind">{{ a.typeLabel || '分享' }}</span>
@@ -152,7 +152,7 @@
           </div>
           <ul class="admin-list">
             <li v-for="r in globalSearchResults" :key="r.kind + ':' + r.key" class="admin-file-row">
-              <div class="admin-file-icon"><svg v-if="r.kind === 'folder'" class="share-folder-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><MimeIcon v-else :content-type="r.httpMetadata ? r.httpMetadata.contentType : ''" /></div>
+              <div class="admin-file-icon"><MimeIcon v-if="r.kind === 'folder'" folder /><MimeIcon v-else :content-type="r.httpMetadata ? r.httpMetadata.contentType : ''" /></div>
               <div class="admin-file-info">
                 <span class="admin-file-name" :title="r.name">{{ r.name }}</span>
                 <span class="admin-file-meta" :title="r.parent || '根目录'">{{ r.parent || '根目录' }}{{ r.kind === 'file' ? ' · ' + formatDate(r.uploaded) + ' · ' + formatSize(r.size) : ' · 文件夹' }}</span>
@@ -174,13 +174,13 @@
             v-if="cwd !== ''"
             class="admin-file-row admin-up-row"
             @click="goUp">
-            <div class="admin-file-icon"><FolderIcon /></div>
+            <div class="admin-file-icon"><MimeIcon folder /></div>
             <div class="admin-file-info">
               <span class="admin-file-name">返回上级目录</span>
             </div>
           </li>
           <li v-for="f in visibleFolders" :key="f" class="admin-file-row" :class="{ 'admin-search-highlight': highlightKey === f }" :data-highlight-key="f">
-            <div class="admin-file-icon"><FolderIcon /></div>
+            <div class="admin-file-icon"><MimeIcon folder /></div>
             <div class="admin-file-info">
               <span class="admin-file-name admin-folder-name" :title="folderDisplayName(f)" @click="enterFolder(f)">{{ folderDisplayName(f) }}</span>
               <span class="admin-file-meta">文件夹</span>
@@ -322,7 +322,7 @@
                       :checked="isProtected(row.prefix)"
                       :disabled="protBusy"
                       @change="toggleProtection(row.prefix, $event.target.checked)" />
-                    <span class="admin-tree-icon"><FolderIcon /></span>
+                    <span class="admin-tree-icon"><MimeIcon folder :size="18" /></span>
                     <span class="admin-name" :title="folderDisplayName(row.prefix)">{{ folderDisplayName(row.prefix) }}</span>
                     <span
                       v-if="isProtected(row.prefix)"
@@ -455,7 +455,7 @@
           <li v-for="s in filteredShares" :key="s.slug" class="share-row">
             <div class="share-card-head">
               <span class="share-kind-icon" aria-hidden="true">
-                <svg v-if="shareIsFolder(s)" class="share-folder-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+                <MimeIcon v-if="shareIsFolder(s)" folder :size="30" />
                 <MimeIcon v-else :content-type="s.contentType || ''" :size="30" />
               </span>
               <div class="share-card-titles">
@@ -630,7 +630,7 @@
                   <td class="stats-rank" data-label="排名"><span class="stats-rank-badge" :class="'stats-rank-' + (i + 1)">{{ i + 1 }}</span></td>
                   <td class="stats-name" data-label="文件 / 文件夹">
                     <span class="stats-kind-icon" aria-hidden="true">
-                      <FolderIcon v-if="r.kind === 'folder'" />
+                      <MimeIcon v-if="r.kind === 'folder'" folder :size="22" />
                       <MimeIcon v-else :content-type="statsContentType(r)" :size="22" />
                     </span>
                     <span class="stats-kind">{{ statsTypeLabel(r) }}</span>
@@ -986,14 +986,14 @@ pass = &lt;你的密码&gt;</pre>
             class="admin-picker-row"
             :class="{ 'admin-picker-selected': pickerSelected === '' }"
             @click="pickerSelected = ''">
-            <span class="admin-tree-icon"><FolderIcon /></span>
+            <span class="admin-tree-icon"><MimeIcon folder :size="18" /></span>
             <span class="admin-name">根目录（/）</span>
           </li>
           <li v-for="row in pickerRows" :key="row.key">
             <template v-if="row.kind === 'folder'">
               <div class="admin-tree-row admin-picker-row" :class="{ 'admin-picker-selected': pickerSelected === row.prefix }" :style="{ paddingLeft: (row.depth * 16) + 'px' }" @click="pickerSelected = row.prefix">
                 <button class="admin-tree-exp" :disabled="!!pickerLoading[row.prefix]" @click.stop="togglePickerNode(row)">{{ pickerExpanded[row.prefix] ? "▾" : "▸" }}</button>
-                <span class="admin-tree-icon"><FolderIcon /></span>
+                <span class="admin-tree-icon"><MimeIcon folder :size="18" /></span>
                 <span
                   class="admin-name" :title="folderDisplayName(row.prefix)">{{ folderDisplayName(row.prefix) }}</span>
               </div>
@@ -1135,14 +1135,9 @@ import {
   showPanToastPending,
 } from '/assets/main.mjs';
 
-// 前端文件列表用的文件夹图标原物（App.vue 内联 SVG，viewBox 0 0 576 512），
-// 管理后台文件行与受保护勾选行直接复用同一图形，不再用 emoji 占位。
-const FolderIcon = {
-  template: `<svg viewBox="0 0 576 512" xmlns="http://www.w3.org/2000/svg" width="36" height="36"><path d="M384 480l48 0c11.4 0 21.9-6 27.6-15.9l112-192c5.8-9.9 5.8-22.1 .1-32.1S555.5 224 544 224l-400 0c-11.4 0-21.9 6-27.6 15.9L48 357.1 48 96c0-8.8 7.2-16 16-16l117.5 0c4.2 0 8.3 1.7 11.3 4.7l26.5 26.5c21 21 49.5 32.8 79.2 32.8L416 144c8.8 0 16 7.2 16 16l0 32 48 0 0-32c0-35.3-28.7-64-64-64L298.5 96c-17 0-33.3-6.7-45.3-18.7L226.7 50.7c-12-12-28.3-18.7-45.3-18.7L64 32C28.7 32 0 60.7 0 96L0 416c0 35.3 28.7 64 64 64l23.7 0L384 480z"/></svg>`,
-};
-
+// 文件夹图标统一走 MimeIcon 的 folder 形态（与文件类型同一徽章组件）。
 export default {
-  components: { MimeIcon, FolderIcon },
+  components: { MimeIcon },
   data: () => ({
     view: 'login',
     tab: 'overview',
@@ -5257,6 +5252,13 @@ export default {
   align-items: center;
   justify-content: center;
 }
+.admin-tree-icon .file-icon {
+  width: auto;
+  height: auto;
+  padding: 0;
+  margin: 0;
+  display: flex;
+}
 .admin-tree-icon svg {
   width: 18px;
   height: 18px;
@@ -5612,7 +5614,7 @@ export default {
   align-items: center;
   justify-content: center;
   color: rgb(45, 115, 124);
-  background: rgba(57, 144, 155, 0.12);
+  background: transparent;
 }
 .share-kind-icon.is-file {
   color: #5b4a8a;
@@ -6152,7 +6154,6 @@ export default {
   justify-content: center;
 }
 .share-kind-icon .file-icon svg { fill: #fff; display: block; }
-.share-folder-svg { width: 26px; height: 26px; color: rgb(45, 115, 124); display: block; }
 .admin-ov-act-icon,
 .stats-kind-icon {
   flex: none;
@@ -6166,8 +6167,9 @@ export default {
 .stats-kind-icon .file-icon { padding: 5px; border-radius: 9px; }
 .admin-ov-act-icon .file-icon svg,
 .stats-kind-icon .file-icon svg { fill: #fff; display: block; }
-.admin-ov-act-icon .share-folder-svg,
-.stats-kind-icon .share-folder-svg { width: 22px; height: 22px; }
+.share-kind-icon .tile-folder,
+.admin-ov-act-icon .tile-folder,
+.stats-kind-icon .tile-folder { background: linear-gradient(135deg, #2aa79b, #1f7a8c); }
 .share-kind-icon .tile-audio,
 .admin-ov-act-icon .tile-audio,
 .stats-kind-icon .tile-audio { background: linear-gradient(135deg, #22d3ee, #a78bfa); }

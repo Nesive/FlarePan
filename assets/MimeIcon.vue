@@ -10,6 +10,12 @@ const props = defineProps({
     type: String,
     default: '',
   },
+  // 文件夹与文件类型共用同一徽章组件：folder 时渲染 tile-folder，
+  // 图形为白色实心文件夹（徽章场景）/ 同形实心图形（列表场景）。
+  folder: {
+    type: Boolean,
+    default: false,
+  },
   size: {
     type: Number,
     default: 36,
@@ -20,6 +26,7 @@ const props = defineProps({
 // Google 原生文档（无二进制、导出后打开）：文档/表格/演示文稿/
 // 表单 → tile-doc，绘图 → tile-image（导出 PNG 后按图片打开）。
 const tileClass = computed(() => {
+  if (props.folder) return 'tile-folder';
   const ct = props.contentType || '';
   if (['application/gzip', 'application/vnd.rar', 'application/zip'].includes(ct)) return 'tile-zip';
   if (ct === 'application/pdf') return 'tile-pdf';
@@ -44,6 +51,7 @@ const tileClass = computed(() => {
 
 // 图形种类：image/apk/code 各有专属图形，不再与文档形混同。
 const kind = computed(() => {
+  if (props.folder) return 'folder';
   const ct = props.contentType || '';
   if (['application/gzip', 'application/vnd.rar', 'application/zip'].includes(ct)) return 'zip';
   if (ct === 'application/pdf') return 'pdf';
@@ -59,7 +67,7 @@ const kind = computed(() => {
 <template>
   <div class="file-icon" :class="tileClass">
     <img
-      v-if="thumbnail && contentType.startsWith('image/') && contentType !== 'image/svg+xml'"
+      v-if="!folder && thumbnail && contentType.startsWith('image/') && contentType !== 'image/svg+xml'"
       :src="thumbnail"
       :width="size"
       :height="size"
@@ -67,6 +75,17 @@ const kind = computed(() => {
       loading="lazy"
       decoding="async"
     />
+    <svg
+      v-else-if="kind === 'folder'"
+      class="folder-glyph"
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 576 512"
+      :width="size"
+      :height="size"
+      aria-hidden="true"
+    >
+      <path d="M384 480l48 0c11.4 0 21.9-6 27.6-15.9l112-192c5.8-9.9 5.8-22.1 .1-32.1S555.5 224 544 224l-400 0c-11.4 0-21.9 6-27.6 15.9L48 357.1 48 96c0-8.8 7.2-16 16-16l117.5 0c4.2 0 8.3 1.7 11.3 4.7l26.5 26.5c21 21 49.5 32.8 79.2 32.8L416 144c8.8 0 16 7.2 16 16l0 32 48 0 0-32c0-35.3-28.7-64-64-64L298.5 96c-17 0-33.3-6.7-45.3-18.7L226.7 50.7c-12-12-28.3-18.7-45.3-18.7L64 32C28.7 32 0 60.7 0 96L0 416c0 35.3 28.7 64 64 64l23.7 0L384 480z" />
+    </svg>
     <svg
       v-else
       xmlns="http://www.w3.org/2000/svg"

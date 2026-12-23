@@ -110,7 +110,7 @@
         aria-label="回到网盘首页"
         @click.prevent="goHome">
         <img
-          src="/assets/homescreen.png?v=20261223-01"
+          src="/assets/homescreen.png?v=20261223-02"
           alt="FlarePan"
           style="height: 24px" />
         <h1 class="app-title" style="font-size: 20px;margin: 0 25px 0 8px; user-select: none;">FlarePan</h1>
@@ -205,7 +205,7 @@
       <div v-if="shareMode && shareState === 'ready'" class="share-title-row">
         <span class="share-title-icon" aria-hidden="true">
           <MimeIcon v-if="shareTitleContentType" :content-type="shareTitleContentType" :size="24" />
-          <svg v-else viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+          <MimeIcon v-else folder :size="24" />
         </span>
         <span class="share-title-name" :title="shareTitleName">{{ shareTitleName }}</span>
         <span class="share-title-meta">{{ shareTitleTypeLabel }} · {{ shareExpiryText }} · 只读</span>
@@ -314,7 +314,7 @@
               @click="openGlobalSearchResult(r)"
               @keydown.enter.prevent="openGlobalSearchResult(r)"
               @keydown.space.prevent="openGlobalSearchResult(r)">
-              <div v-if="r.kind === 'folder'" class="file-icon tile-folder" aria-hidden="true"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></svg></div>
+              <MimeIcon v-if="r.kind === 'folder'" folder aria-hidden="true" />
               <MimeIcon v-else :content-type="r.httpMetadata ? r.httpMetadata.contentType : ''"
                 :thumbnail="r.customMetadata && r.customMetadata.thumbnail ? `/raw/_$flaredrive$/thumbnails/${r.customMetadata.thumbnail}.png` : null" />
               <div class="file-info-container">
@@ -370,12 +370,7 @@
             @keydown.enter.prevent="onFolderClick(folder)"
             @keydown.space.prevent="onFolderClick(folder)"
             @contextmenu.prevent="onFolderContextMenu(folder)">
-            <div class="file-icon tile-folder">
-              <svg  viewBox="0 0 576 512"
-                xmlns="http://www.w3.org/2000/svg" width="36" height="36">
-                <path d="M384 480l48 0c11.4 0 21.9-6 27.6-15.9l112-192c5.8-9.9 5.8-22.1 .1-32.1S555.5 224 544 224l-400 0c-11.4 0-21.9 6-27.6 15.9L48 357.1 48 96c0-8.8 7.2-16 16-16l117.5 0c4.2 0 8.3 1.7 11.3 4.7l26.5 26.5c21 21 49.5 32.8 79.2 32.8L416 144c8.8 0 16 7.2 16 16l0 32 48 0 0-32c0-35.3-28.7-64-64-64L298.5 96c-17 0-33.3-6.7-45.3-18.7L226.7 50.7c-12-12-28.3-18.7-45.3-18.7L64 32C28.7 32 0 60.7 0 96L0 416c0 35.3 28.7 64 64 64l23.7 0L384 480z"/>
-              </svg>
-            </div>
+            <MimeIcon folder />
             <div class="file-info-container"><span class="file-name" :title="folderDisplayName(folder)" v-text="folderDisplayName(folder)"></span></div>
             <button type="button" v-if="!shareMode && !isDriveFolderObj(folder)" style="margin-right: 10px;" class="iconbtn" :aria-label="'更多操作：' + folderDisplayName(folder)" @click.stop="
               showContextMenu = true;
@@ -1247,7 +1242,7 @@ const PTR_MAX_PULL = 80;
 
 // 版本戳：与 assets/version.json、index/admin.html __PAN_VERSION
 // 同步 bump；不一致时前台挂载即循环 reload（2026-11-04 教训）。
-const APP_VERSION = '20261223-01';
+const APP_VERSION = '20261223-02';
 
 // 后台组件懒加载：前台访客不下载 Admin（预编译 .mjs + admin.css
 // 只在 /admin 入口加载），进后台才拉取。
@@ -1411,8 +1406,8 @@ export default {
     // 900/44KB）；URL 与 index.html 预加载完全一致，避免重复下载。
     backgroundImageUrl: (typeof window !== 'undefined'
         && window.innerWidth <= 768)
-      ? '/assets/bg-light-900.webp?v=20261223-01'
-      : '/assets/bg-light-1600.webp?v=20261223-01',
+      ? '/assets/bg-light-900.webp?v=20261223-02'
+      : '/assets/bg-light-1600.webp?v=20261223-02',
     // 转码用源文件 key（VideoPlayer 播错时凭它请求 /transcode/）。
     videoKey: '',
     // 站内 PDF 预览：浮层，不走新标签页，不碰播放器。
@@ -7007,7 +7002,7 @@ html[data-skin="starship"] .ship .dot:not(.dot-bad) {
   width: 38px;
   height: 38px;
   border-radius: 11px;
-  background: rgba(57, 144, 155, 0.12);
+  background: transparent;
   color: rgb(45, 115, 124);
 }
 .share-title-icon .file-icon {
@@ -7019,6 +7014,7 @@ html[data-skin="starship"] .ship .dot:not(.dot-bad) {
   display: flex;
 }
 .share-title-icon .file-icon svg { fill: #fff; display: block; }
+.share-title-icon .tile-folder { background: linear-gradient(135deg, #2aa79b, #1f7a8c); }
 .share-title-icon .tile-audio { background: linear-gradient(135deg, #22d3ee, #a78bfa); }
 .share-title-icon .tile-video { background: linear-gradient(135deg, #00b8d4, #7c3aed); }
 .share-title-icon .tile-image { background: linear-gradient(135deg, #f472b6, #7c3aed); }
