@@ -110,7 +110,7 @@
         aria-label="回到网盘首页"
         @click.prevent="goHome">
         <img
-          src="/assets/homescreen.png?v=20261223-04"
+          src="/assets/homescreen.png?v=20261224-05"
           alt="FlarePan"
           style="height: 24px" />
         <h1 class="app-title" style="font-size: 20px;margin: 0 25px 0 8px; user-select: none;">FlarePan</h1>
@@ -780,6 +780,7 @@
         <button type="submit" class="login-modal-primary" :disabled="loginBusy">
           {{ loginBusy ? '登录中…' : '登录' }}
         </button>
+        <a v-if="prismEnabled" class="login-modal-prism" :href="prismLoginHref()">使用统一登录</a>
         <button type="button" class="login-modal-cancel" @click="closeLogin" :disabled="loginBusy">取消</button>
         <div class="login-modal-hint">没有账号？请使用分享链接并输入提取码进入。</div>
       </form>
@@ -1246,7 +1247,7 @@ const PTR_MAX_PULL = 80;
 
 // 版本戳：与 assets/version.json、index/admin.html __PAN_VERSION
 // 同步 bump；不一致时前台挂载即循环 reload（2026-11-04 教训）。
-const APP_VERSION = '20261223-04';
+const APP_VERSION = '20261224-05';
 
 // 后台组件懒加载：前台访客不下载 Admin（预编译 .mjs + admin.css
 // 只在 /admin 入口加载），进后台才拉取。
@@ -1329,6 +1330,7 @@ export default {
     loading: false,
     // 登录态（GET /api/auth/status）：主盘管理入口只给已登录管理员。
     authChecked: false,
+    prismEnabled: false,
     isAdminUser: false,
     loggedInUser: '',
     // 分享标题行：验码后服务端回的到期时间（秒，null=长期）。
@@ -1410,8 +1412,10 @@ export default {
     // 900/44KB）；URL 与 index.html 预加载完全一致，避免重复下载。
     backgroundImageUrl: (typeof window !== 'undefined'
         && window.innerWidth <= 768)
-      ? '/assets/bg-light-900.webp?v=20261223-04'
-      : '/assets/bg-light-1600.webp?v=20261223-04',
+      ? '/assets/bg-light-900.webp?v=20261224-05'
+      : (typeof window !== 'undefined' && window.innerWidth <= 1280)
+        ? '/assets/bg-light-1280.webp?v=20261224-05'
+        : '/assets/bg-light-1600.webp?v=20261224-05',
     // 转码用源文件 key（VideoPlayer 播错时凭它请求 /transcode/）。
     videoKey: '',
     // 站内 PDF 预览：浮层，不走新标签页，不碰播放器。
@@ -2047,6 +2051,13 @@ export default {
     // 站内管理员登录：替代浏览器原生 Basic Auth 框。pending 是登录
     // 成功后继续的回调；直接打开受保护文件被带回站内时（?login=1）
     // 用 loginNext 回跳原文件，优先于 pending。
+    prismLoginHref() {
+      const next = this.loginNext ||
+        (window.location.pathname + window.location.search);
+      return '/api/auth/prism/login?next=' +
+        encodeURIComponent(next.startsWith('/') ? next : '/');
+    },
+
     openLoginModal(pending) {
       this.loginPending = typeof pending === 'function' ? pending : null;
       this.loginError = '';
@@ -2184,7 +2195,16 @@ export default {
         return;
       }
       try {
-        const res = await fetch(`/api/share/${encodeURIComponent(this.shareSlug)}`);
+        const boot = window.__panBoot;
+        let shareFetch = null;
+        if (boot && boot.share) {
+          shareFetch = boot.share;
+          delete boot.share;
+        } else {
+          shareFetch = fetch(
+            `/api/share/${encodeURIComponent(this.shareSlug)}`);
+        }
+        const res = await shareFetch;
         const data = await res.json().catch(() => ({}));
         if (!res.ok || !data.valid) {
           this.shareState = data.expired ? 'expired' : 'invalid';
@@ -2319,7 +2339,18 @@ export default {
       this.navLoading = hasOld;
       this.loadError = '';
       const seq = ++this.fetchSeq;
-      fetch(`/api/children/${cwd}`)
+      // 首屏提前请求（index.html head 的 __panBoot）：cwd 对得上就
+      // 消费那份已在途的响应，省掉等 JS 执行完才发请求的串行段；
+      // 一次性消费，之后导航/刷新一律走正常 fetch。
+      const boot = window.__panBoot;
+      let bootFetch = null;
+      if (boot && boot.children && boot.childrenCwd === cwd) {
+        bootFetch = boot.children;
+        delete boot.children;
+      } else {
+        bootFetch = fetch(`/api/children/${cwd}`);
+      }
+      bootFetch
         .then(async (res) => {
           // 旧请求后到：连 401/错误态也不碰，避免污染新文件夹。
           if (seq !== this.fetchSeq) return null;
@@ -2613,9 +2644,18 @@ export default {
     // 登录态：主盘管理入口与空态分流用。失败按未登录处理，不挡浏览。
     async refreshAuthState() {
       try {
-        const res = await fetch('/api/auth/status');
+        const boot = window.__panBoot;
+        let authFetch = null;
+        if (boot && boot.auth) {
+          authFetch = boot.auth;
+          delete boot.auth;
+        } else {
+          authFetch = fetch('/api/auth/status');
+        }
+        const res = await authFetch;
         const data = await res.json().catch(() => ({}));
         this.isAdminUser = !!(data && data.isAdmin);
+        this.prismEnabled = !!(data && data.prismEnabled);
         this.loggedInUser = (data && data.user) || '';
       } catch (e) {
         this.isAdminUser = false;
@@ -5122,6 +5162,14 @@ export default {
         .then((r) => (r.ok ? r.json() : null))
         .then((j) => {
           if (j && j.version && j.version !== this.appVersion) {
+            // HTML 现有 30 秒浏览器缓存（_headers）：刚部署时重载
+            // 可能仍拿到旧壳，同一目标版本只重载一次，绝不循环；
+            // 缓存过期后下一次探针自然拿到新壳。
+            const key = 'pan-version-reloaded:' + j.version;
+            try {
+              if (sessionStorage.getItem(key)) return;
+              sessionStorage.setItem(key, '1');
+            } catch (e) {}
             window.location.reload();
           }
         })
@@ -5579,9 +5627,11 @@ export default {
     this.applySkin(this.skin);
     // site-config 全站只拉一次：promise 存 window，后台 Admin 复用
     // 同一份（原先 App 与 Admin 各拉一次，2026-12-22 性能批次 A）。
-    window.__panSiteConfig = fetch('/api/site-config')
-      .then((res) => res.json())
-      .catch(() => null);
+    if (!window.__panSiteConfig) {
+      window.__panSiteConfig = fetch('/api/site-config')
+        .then((res) => res.json())
+        .catch(() => null);
+    }
     window.__panSiteConfig
       .then((data) => {
         if (data && typeof data.shortlink_enabled === 'boolean') {
@@ -5607,12 +5657,16 @@ export default {
     window.addEventListener('storage', this._onSkinStorage);
     // 版本自救：见 checkAppVersion（旧标签页切回可见时自动刷新到新代码）。
     // 版本探针不与首屏抢带宽：空闲时再查（切回可见仍立即查）。
-    if (window.requestIdleCallback) {
-      window.requestIdleCallback(() => this.checkAppVersion(),
-        { timeout: 4000 });
-    } else {
-      setTimeout(() => this.checkAppVersion(), 2500);
-    }
+    // 探针至少等 5 秒再查：不与首屏资源/API 抢带宽（切回可见仍
+    // 立即查，见 _onVisibilityChange）。
+    setTimeout(() => {
+      if (window.requestIdleCallback) {
+        window.requestIdleCallback(() => this.checkAppVersion(),
+          { timeout: 4000 });
+      } else {
+        this.checkAppVersion();
+      }
+    }, 5000);
     this._onVisibilityChange = () => {
       if (!document.hidden) this.checkAppVersion();
     };
@@ -5647,9 +5701,9 @@ export default {
     // 文件信息卡空闲预取：点击时组件已在缓存，同步出卡。
     if (window.requestIdleCallback) {
       window.requestIdleCallback(() => this.preloadInfoPreview(),
-        { timeout: 3000 });
+        { timeout: 6000 });
     } else {
-      setTimeout(() => this.preloadInfoPreview(), 1500);
+      setTimeout(() => this.preloadInfoPreview(), 3000);
     }
     window.addEventListener('resize', this._onPlacesResize);
     this.$nextTick(() => this.updatePlacesFade());
@@ -5689,11 +5743,15 @@ export default {
     if (this.shareMode) return;
     const params = new URL(window.location).searchParams;
     if (params.get('login') !== '1') return;
+    const prismError = params.get('prism_error') === '1';
     const next = params.get('next') || '';
     if (next.startsWith('/') && !next.startsWith('//')) {
       this.loginNext = next;
     }
     this.openLoginModal(null);
+    if (prismError) {
+      this.loginError = '统一登录未完成，请重试或用账号密码登录';
+    }
   },
 
   updated() {
@@ -6141,6 +6199,22 @@ export default {
 .login-modal-cancel:disabled {
   opacity: 0.6;
   cursor: default;
+}
+
+.login-modal-prism {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 10px;
+  padding: 9px 18px;
+  font-size: 14px;
+  text-align: center;
+  text-decoration: none;
+  border-radius: 50px;
+  border: 1.5px solid rgba(57, 144, 155, 0.4);
+  background: rgba(255, 255, 255, 0.75);
+  color: #256b73;
+  cursor: pointer;
 }
 
 .login-modal-hint {

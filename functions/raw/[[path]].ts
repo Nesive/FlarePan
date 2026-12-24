@@ -155,7 +155,8 @@ async function handle(context) {
 
   const extraHeaders = {};
   if (isThumbnail) {
-    extraHeaders['Cache-Control'] = 'public, max-age=31536000';
+    extraHeaders['Cache-Control'] =
+      'public, max-age=31536000, immutable';
   }
   return serveR2Object(context, bucket, path, extraHeaders, head);
 }

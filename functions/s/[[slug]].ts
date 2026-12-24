@@ -39,7 +39,10 @@ export async function onRequestGet(context) {
   // share_open on the folder's index code. Unknown/disabled/expired
   // slugs and crawler user agents never count; the extraction code
   // (query or otherwise) is never read or stored here.
-  try {
+  // Statistics run entirely in the background: the two D1 reads used
+  // to be awaited serially before the shell fetch, adding their full
+  // latency to share-page TTFB (2026-12-24 performance batch).
+  const statsJob = (async () => {
     const db = context.env['DB'] || null;
     const segs = context.params.slug || [];
     const slug = Array.isArray(segs) ? segs[0] || '' : segs || '';
@@ -52,7 +55,10 @@ export async function onRequestGet(context) {
         recordStatInBackground(context, folderCode, 'share_open');
       }
     }
-  } catch { /* statistics never block the share page */ }
+  })().catch(() => { /* statistics never block the share page */ });
+  if (typeof context.waitUntil === 'function') {
+    context.waitUntil(statsJob);
+  }
   let body = null;
   try {
     const url = new URL(context.request.url);

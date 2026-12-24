@@ -13,3 +13,20 @@
   Cache-Control: public, max-age=86400
 /robots.txt
   Cache-Control: public, max-age=86400
+# HTML shells: 30s browser cache + stale-while-revalidate so repeat
+# visits paint without a network round trip (the dominant TTFB term
+# for returning visitors). Deploy visibility is bounded by 30s, and
+# the version probe reloads at most once per target version
+# (App.vue checkAppVersion), so a just-deployed shell can never
+# reload-loop against this cache. Share shells (/s/*) are Worker
+# responses with no-store and never pass through here.
+/index.html
+  Cache-Control: public, max-age=30, stale-while-revalidate=300
+/admin.html
+  Cache-Control: public, max-age=30, stale-while-revalidate=300
+/
+  Cache-Control: public, max-age=30, stale-while-revalidate=300
+/admin
+  Cache-Control: public, max-age=30, stale-while-revalidate=300
+/admin/
+  Cache-Control: public, max-age=30, stale-while-revalidate=300

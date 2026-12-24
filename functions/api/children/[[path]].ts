@@ -64,7 +64,7 @@ export async function onRequestGet(context) {
     // Due pending deletes execute before listing (closing the tab
     // during the undo window no longer cancels a confirmed delete);
     // still-pending targets are filtered out below. Anonymous edge
-    // cache hits above may lag this by at most the 15s s-maxage.
+    // cache hits above may lag this by at most the 30s s-maxage.
     sweepPendingDeletesInBackground(context);
     const [config, permConfig, identity, grant, pending] =
       await Promise.all([
@@ -181,14 +181,25 @@ export async function onRequestGet(context) {
           key,
           storedType
         );
+        // Field slimming (2026-12-24): the UI only reads
+        // httpMetadata.contentType and customMetadata.thumbnail /
+        // webViewLink; shipping full R2 metadata per file bloated
+        // large-folder listings for nothing.
+        const slimCustom = {};
+        if (customMetadata && customMetadata.thumbnail) {
+          slimCustom.thumbnail = customMetadata.thumbnail;
+        }
+        if (customMetadata && customMetadata.webViewLink) {
+          slimCustom.webViewLink = customMetadata.webViewLink;
+        }
         return {
           key,
           size,
           uploaded,
-          httpMetadata: normalizedVideoType
-            ? { ...httpMetadata, contentType: normalizedVideoType }
-            : httpMetadata,
-          customMetadata,
+          httpMetadata: {
+            contentType: normalizedVideoType || storedType || '',
+          },
+          customMetadata: slimCustom,
         };
       });
 
@@ -221,7 +232,7 @@ export async function onRequestGet(context) {
       context.request,
       { value: objKeys, folders, aliasPrefix },
       anonymous
-        ? 'public, max-age=0, s-maxage=15'
+        ? 'public, max-age=0, s-maxage=30'
         : 'private, no-cache'
     );
     if (!anonymous) return response;

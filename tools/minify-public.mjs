@@ -28,7 +28,8 @@ for (const name of FILES) {
   const source = readFileSync(file, 'utf8');
   const loader = name.endsWith('.css') ? 'css' : 'js';
   const { code } = await transform(source, {
-    loader, minify: true, target: 'es2022', charset: 'utf8',
+    loader, minify: true, charset: 'utf8',
+    target: loader === 'css' ? 'safari16' : 'es2020',
   });
   writeFileSync(file, code);
   console.log(`minified public/assets/${name}: ${source.length} -> ${code.length} B`);

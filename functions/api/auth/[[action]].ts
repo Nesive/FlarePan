@@ -16,6 +16,11 @@ import {
   getReadIdentity,
   sessionCookieHeader,
 } from '@/utils/read-auth';
+import {
+  handlePrismCallback,
+  handlePrismLogin,
+  prismEnabled,
+} from '@/utils/prism-auth';
 
 function json(body, status, extraHeaders) {
   const headers = new Headers({ 'Content-Type': 'application/json' });
@@ -68,6 +73,13 @@ export async function onRequestPost(context) {
 
 export async function onRequestGet(context) {
   const action = (context.params.action || [])[0];
+  // Prism unified login (owner/administrator only; see utils/prism-auth).
+  if (action === 'prism') {
+    const sub = (context.params.action || [])[1];
+    if (sub === 'login') return handlePrismLogin(context);
+    if (sub === 'callback') return handlePrismCallback(context);
+    return json({ error: 'not_found' }, 404);
+  }
   if (action !== 'status') {
     return json({ error: 'not_found' }, 404);
   }
@@ -77,5 +89,6 @@ export async function onRequestGet(context) {
     loggedIn: !!identity,
     user: identity ? identity.user : null,
     isAdmin: identity ? !!identity.isAdmin : false,
+    prismEnabled: prismEnabled(context.env),
   });
 }

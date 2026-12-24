@@ -2,7 +2,7 @@
   <div class="admin-page">
     <!-- 登录页：整页表单，杜绝遮罩冒泡误关 -->
     <div v-if="view === 'login'" class="admin-login">
-      <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261223-04" alt="" />FlarePan 管理后台</a></h1>
+      <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261224-05" alt="" />FlarePan 管理后台</a></h1>
       <form class="admin-form" @submit.prevent="doLogin">
         <label for="admin-login-user">账号
           <input id="admin-login-user" ref="loginUserInput" v-model="loginUser" placeholder="账号" autocomplete="username" autofocus />
@@ -22,13 +22,15 @@
           class="admin-btn-primary">
           {{ loginBusy ? "登录中…" : "登录" }}
         </button>
+        <a v-if="prismEnabled" class="admin-prism-link"
+          href="/api/auth/prism/login?next=/admin">使用统一登录</a>
       </form>
     </div>
 
     <!-- 控制台 -->
     <div v-else class="admin-console">
       <div class="admin-bar">
-        <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261223-04" alt="" />FlarePan 管理后台</a></h1>
+        <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261224-05" alt="" />FlarePan 管理后台</a></h1>
         <span v-if="user" class="admin-who">当前账号：{{ user }}</span>
         <button @click="doLogout" class="admin-btn">退出</button>
       </div>
@@ -1153,6 +1155,7 @@ export default {
     loginPass: '',
     loginError: '',
     loginBusy: false,
+    prismEnabled: false,
     globalError: '',
     // 概览（GET /api/admin/overview）：存储、分享、挂载、账号四个数
     // + 最近动态；登录后默认落地页。
@@ -1586,6 +1589,7 @@ export default {
       try {
         const res = await fetch('/api/auth/status');
         const data = await this.readJson(res);
+        this.prismEnabled = !!(data && data.prismEnabled);
         if (res.ok && data.loggedIn) {
           this.user = data.user;
           this.isAdmin = !!data.isAdmin;
@@ -4488,6 +4492,9 @@ export default {
   },
 
   created() {
+    if (new URL(window.location).searchParams.get('prism_error') === '1') {
+      this.loginError = '统一登录未完成，请重试或用账号密码登录';
+    }
     this.checkStatus();
     this.$nextTick(() => {
       const el = this.$refs.loginUserInput;
@@ -4700,6 +4707,21 @@ export default {
 .admin-form .admin-btn-primary {
   width: 100%;
   margin-top: 4px;
+}
+.admin-prism-link {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 10px;
+  padding: 9px 18px;
+  font-size: 14px;
+  text-align: center;
+  text-decoration: none;
+  border-radius: 50px;
+  border: 1.5px solid rgba(57, 144, 155, 0.4);
+  background: rgba(255, 255, 255, 0.75);
+  color: #256b73;
+  cursor: pointer;
 }
 .admin-page .admin-btn-primary {
   padding: 10px 24px;

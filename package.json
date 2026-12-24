@@ -19,7 +19,7 @@
     "url": "git+https://github.com/Nesive/FlarePan.git"
   },
   "scripts": {
-    "build": "node tools/build-frontend.mjs && rm -rf dist public && mkdir -p dist public && wrangler pages functions build functions --outdir dist --output-routes-path dist/_routes.json --compatibility-date 2026-11-03 --project-directory . && cp index.html admin.html 404.html favicon.ico robots.txt _headers public/ && cp -r admin assets public/ && node tools/minify-public.mjs",
+    "build": "node tools/build-frontend.mjs && rm -rf dist public && mkdir -p dist public && wrangler pages functions build functions --outdir dist --output-routes-path dist/_routes.json --compatibility-date 2026-11-03 --project-directory . && cp index.html admin.html 404.html favicon.ico robots.txt _headers public/ && cp -r admin assets public/ && node tools/inline-critical.mjs && node tools/minify-public.mjs",
     "dev": "wrangler pages dev . --r2 BUCKET --d1 DB",
     "build-frontend": "node tools/build-frontend.mjs"
   },

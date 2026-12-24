@@ -43,6 +43,12 @@ copyFileSync(
 
 function rewriteImports(code) {
   return code
+    // Bare 'vue' needs an import map, which Safari < 16.4 ignores:
+    // the entry module then dies and the skeleton never lifts
+    // (iOS 16 field report 2026-12-24). Rewrite to the real
+    // versioned vendor path at build time instead.
+    .replace(/(['"])vue\1/g,
+      `$1/assets/vendor/vue.runtime.esm-browser.prod.js?v=${version}$1`)
     // Sibling SFCs now live next to each other as .mjs in the same
     // versioned directory (static and dynamic imports alike).
     .replace(/(['"])\.\/([A-Za-z]+)\.vue\1/g, '$1./$2.mjs$1')
@@ -89,7 +95,7 @@ for (const file of files) {
       compilerOptions: { mode: 'module', bindingMetadata: bindings },
     });
     if (tpl.errors.length) throw new Error(`${file} template: ${tpl.errors}`);
-    renderCode = tpl.code.replace(
+    renderCode = rewriteImports(tpl.code).replace(
       /export\s+function\s+render/, 'function render');
   }
 
@@ -109,7 +115,7 @@ for (const file of files) {
   // version bump can never leave a stale ?v= behind.
   const stamped = out.replaceAll('__PAN_VERSION__', version);
   const { code: minified } = await esbuildTransform(stamped, {
-    loader: 'js', minify: true, target: 'es2022', charset: 'utf8',
+    loader: 'js', minify: true, target: 'es2020', charset: 'utf8',
   });
   writeFileSync(join(OUT, `${name}.mjs`), minified);
 
@@ -129,7 +135,7 @@ for (const file of files) {
 for (const [cssName, parts] of [['front.css', frontCss], ['admin.css', adminCss]]) {
   const joined = parts.join('\n').replaceAll('__PAN_VERSION__', version);
   const { code } = await esbuildTransform(joined, {
-    loader: 'css', minify: true, charset: 'utf8',
+    loader: 'css', minify: true, target: 'safari16', charset: 'utf8',
   });
   writeFileSync(join(OUT, cssName), code);
   console.log(`${cssName} ${joined.length} -> ${code.length} B`);
@@ -157,17 +163,32 @@ for (const file of guardFiles) {
   }
 }
 console.log(`stale ?v= guard passed (version ${version})`);
+// Legacy-WebKit guard: no import maps and no bare 'vue' specifier may
+// ship again (Safari < 16.4 cannot resolve them; see rewriteImports).
+for (const file of guardFiles) {
+  const text = readFileSync(file, 'utf8');
+  if (/type="importmap"/.test(text) || /from\s*['"]vue['"]/.test(text) ||
+      /import\(\s*['"]vue['"]\s*\)/.test(text)) {
+    throw new Error(`importmap/bare vue specifier in ${file}`);
+  }
+}
+console.log('legacy webkit guard passed (no importmap, no bare vue)');
+
 if (!existsSync(join(ASSETS, 'vendor/vue.runtime.esm-browser.prod.js'))) {
   throw new Error('vue runtime copy failed');
 }
 
 // Responsive background variants, generated from the 2560px original
-// (390 KB) so the repo does not need binary copies committed:
-// desktop 1600px (~117 KB), mobile 900px (~44 KB).
+// (390 KB) so the repo does not need binary copies committed.
+// 2026-12-24: the background is the LCP element on the front page, so
+// quality dropped (1600 q72->q50: 117->84 KB; 900 q70->q50: 44->32 KB,
+// visually indistinguishable under the frosted panel) and a 1280px
+// tier (~69 KB) covers laptop widths instead of the full 1600.
 const sharp = (await import('sharp')).default;
 for (const [width, quality, name] of [
-  [1600, 72, 'bg-light-1600.webp'],
-  [900, 70, 'bg-light-900.webp'],
+  [1600, 50, 'bg-light-1600.webp'],
+  [1280, 55, 'bg-light-1280.webp'],
+  [900, 50, 'bg-light-900.webp'],
 ]) {
   await sharp(join(ASSETS, 'bg-light.webp'))
     .resize({ width }).webp({ quality, effort: 6 })

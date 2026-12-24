@@ -5,19 +5,20 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <!-- 版本戳与 assets/version.json、App.vue APP_VERSION 同步 bump；
          预编译目录 assets/compiled-<version>/ 随版本走（build-frontend 生成）。 -->
-    <script>window.__PAN_VERSION = '20261223-04';try{var __skin=localStorage.getItem('pan-skin');if(__skin!=='starship'&&__skin!=='original'){__skin='original';}document.documentElement.dataset.skin=__skin;var __link=document.createElement('link');__link.rel='icon';__link.type='image/png';__link.href=__skin==='starship'?'/assets/planet-favicon.png?v=2':'/favicon.ico';document.head.appendChild(__link);if(__skin==='starship'){var __css=document.createElement('link');__css.rel='stylesheet';__css.href='/assets/skin-starship.css?v=20261223-04';document.head.appendChild(__css);}else{var __pre=document.createElement('link');__pre.rel='preload';__pre.as='image';__pre.fetchPriority='low';__pre.href=window.innerWidth<=768?'/assets/bg-light-900.webp?v=20261223-04':'/assets/bg-light-1600.webp?v=20261223-04';document.head.appendChild(__pre);}}catch(e){}</script>
+    <script>window.__PAN_VERSION = '20261224-05';try{var __skin=localStorage.getItem('pan-skin');if(__skin!=='starship'&&__skin!=='original'){__skin='original';}document.documentElement.dataset.skin=__skin;var __link=document.createElement('link');__link.rel='icon';__link.type='image/png';__link.href=__skin==='starship'?'/assets/planet-favicon.png?v=2':'/favicon.ico';document.head.appendChild(__link);if(__skin==='starship'){var __css=document.createElement('link');__css.rel='preload';__css.as='style';__css.dataset.panCss='1';__css.onload=function(){this.onload=null;this.rel='stylesheet'};__css.href='/assets/skin-starship.css?v=20261224-05';document.head.appendChild(__css);}else{var __pre=document.createElement('link');__pre.rel='preload';__pre.as='image';__pre.fetchPriority='high';__pre.href=window.innerWidth<=768?'/assets/bg-light-900.webp?v=20261224-05':window.innerWidth<=1280?'/assets/bg-light-1280.webp?v=20261224-05':'/assets/bg-light-1600.webp?v=20261224-05';document.head.appendChild(__pre);}}catch(e){}</script>
     <title>FlarePan 管理后台</title>
-    <link rel="preconnect" href="https://assets.nesive.com" crossorigin />
-    <link rel="preload" href="/assets/font-core.woff2?v=20261223-04" as="font" type="font/woff2" crossorigin fetchpriority="high" />
-    <link rel="stylesheet" href="/assets/font.css?v=20261223-04" />
+    <script>try{window.__panSiteConfig=fetch('/api/site-config').then(function(r){return r.json()}).catch(function(){return null});}catch(e){}</script>
+    <link rel="dns-prefetch" href="https://assets.nesive.com" />
+    <link rel="preload" href="/assets/font-core.woff2?v=20261224-05" as="font" type="font/woff2" crossorigin fetchpriority="high" />
+    <link rel="preload" as="style" data-pan-css="1" href="/assets/font.css?v=20261224-05" onload="this.onload=null;this.rel='stylesheet'" /><noscript><link rel="stylesheet" href="/assets/font.css?v=20261224-05" /></noscript>
     <style>
     /* 首帧骨架（内联关键 CSS）：Vue 挂载前先画真实界面结构，
        FCP 不再等整条脚本链；挂载后由入口脚本移除。 */
     html,body{margin:0;height:100%}
     body{font-family:"ZhuZiAWan",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
     #pan-skeleton{position:fixed;inset:0;overflow:hidden;background:#b2bdbe center/cover no-repeat}
-    html[data-skin="original"] #pan-skeleton{background-image:url('/assets/bg-light-1600.webp?v=20261223-04')}
-    @media (max-width:768px){html[data-skin="original"] #pan-skeleton{background-image:url('/assets/bg-light-900.webp?v=20261223-04')}}
+    html[data-skin="original"] #pan-skeleton{background-image:url('/assets/bg-light-1600.webp?v=20261224-05')}
+    @media (max-width:1280px){html[data-skin="original"] #pan-skeleton{background-image:url('/assets/bg-light-1280.webp?v=20261224-05')}}@media (max-width:768px){html[data-skin="original"] #pan-skeleton{background-image:url('/assets/bg-light-900.webp?v=20261224-05')}}
     html[data-skin="starship"] #pan-skeleton{background:radial-gradient(900px 420px at 70% -10%,rgba(124,58,237,.45),transparent 60%),radial-gradient(700px 380px at 15% 0%,rgba(0,229,255,.28),transparent 60%),#07031a;color:#e6edf3}
     .sk-bar{display:flex;align-items:center;gap:18px;padding:14px 22px;background:rgba(255,255,255,.88)}
     html[data-skin="starship"] .sk-bar{background:rgba(10,6,30,.72);border-bottom:1px solid rgba(0,229,255,.25)}
@@ -38,21 +39,26 @@
     html[data-skin="starship"] .sk-line{background:rgba(255,255,255,.16)}
     .sk-line.short{width:38%}.sk-line.mid{width:62%}
     @media (prefers-reduced-motion:no-preference){.sk-line,.sk-ico{animation:sk-pulse 1.3s ease-in-out infinite alternate}@keyframes sk-pulse{from{opacity:.55}to{opacity:1}}}
+    .sk-error{padding:18px 6px 8px;text-align:center}
+    .sk-error-title{font-size:19px;font-weight:700;margin-bottom:10px}
+    .sk-error p{margin:0 auto 18px;max-width:420px;line-height:1.6;color:#4c5a61;font-size:15px}
+    html[data-skin="starship"] .sk-error p{color:#a8b6c4}
+    .sk-retry{border:0;border-radius:999px;padding:11px 30px;font-size:15px;font-weight:600;color:#fff;background:#39909b;cursor:pointer;min-height:44px}
+    html[data-skin="starship"] .sk-retry{background:#00a8c8;color:#04121a}
     @media (max-width:1280px){.sk-panel{width:768px}}@media (max-width:900px){.sk-panel{width:95%}}@media (max-width:640px){.sk-bar{padding:12px 14px;gap:12px}.sk-panel{margin-top:14px;padding:16px 14px}}
     </style>
-    <script type="importmap">{"imports":{"vue":"/assets/vendor/vue.runtime.esm-browser.prod.js?v=20261223-04"}}</script>
-    <link rel="modulepreload" href="/assets/vendor/vue.runtime.esm-browser.prod.js?v=20261223-04" />
-    <link rel="modulepreload" href="/assets/compiled-20261223-04/App.mjs" />
-    <link rel="modulepreload" href="/assets/main.mjs?v=20261223-04" />
-    <link rel="modulepreload" href="/assets/compiled-20261223-04/Dialog.mjs" />
-    <link rel="modulepreload" href="/assets/compiled-20261223-04/MimeIcon.mjs" />
-    <link rel="modulepreload" href="/assets/compiled-20261223-04/Footer.mjs" />
-    <link rel="modulepreload" href="/assets/compiled-20261223-04/Admin.mjs" />
-    <link rel="stylesheet" href="/assets/main.css?v=20261223-04" />
-    <link rel="stylesheet" href="/assets/compiled-20261223-04/front.css" />
-    <link rel="stylesheet" href="/assets/compiled-20261223-04/admin.css" />
-    <link rel="manifest" href="/assets/manifest.json?v=20261223-04" />
-    <script defer src="/assets/skin.js?v=20261223-04"></script>
+    <link rel="modulepreload" href="/assets/vendor/vue.runtime.esm-browser.prod.js?v=20261224-05" />
+    <link rel="modulepreload" href="/assets/compiled-20261224-05/App.mjs" />
+    <link rel="modulepreload" href="/assets/main.mjs?v=20261224-05" />
+    <link rel="modulepreload" href="/assets/compiled-20261224-05/Dialog.mjs" />
+    <link rel="modulepreload" href="/assets/compiled-20261224-05/MimeIcon.mjs" />
+    <link rel="modulepreload" href="/assets/compiled-20261224-05/Footer.mjs" />
+    <link rel="modulepreload" href="/assets/compiled-20261224-05/Admin.mjs" />
+    <link rel="preload" as="style" data-pan-css="1" href="/assets/main.css?v=20261224-05" onload="this.onload=null;this.rel='stylesheet'" /><noscript><link rel="stylesheet" href="/assets/main.css?v=20261224-05" /></noscript>
+    <link rel="preload" as="style" data-pan-css="1" href="/assets/compiled-20261224-05/front.css" onload="this.onload=null;this.rel='stylesheet'" /><noscript><link rel="stylesheet" href="/assets/compiled-20261224-05/front.css" /></noscript>
+    <link rel="preload" as="style" data-pan-css="1" href="/assets/compiled-20261224-05/admin.css" onload="this.onload=null;this.rel='stylesheet'" /><noscript><link rel="stylesheet" href="/assets/compiled-20261224-05/admin.css" /></noscript>
+    <link rel="manifest" href="/assets/manifest.json?v=20261224-05" />
+    <script defer src="/assets/skin.js?v=20261224-05"></script>
   </head>
   <body>
     <div id="pan-skeleton" aria-hidden="true">
@@ -66,12 +72,49 @@
         <div class="sk-row"><div class="sk-ico"></div><div class="sk-lines"><div class="sk-line"></div><div class="sk-line short"></div></div></div>
       </div>
     </div>
+    <script>
+    // 启动看门狗（经典脚本，旧 WebKit 也能跑）：入口模块加载失败或
+    // 12 秒未挂载时，骨架换成错误提示加重试，绝不无限骨架。
+    window.__panBootFail = function () {
+      if (window.__panMounted) return;
+      var sk = document.getElementById('pan-skeleton');
+      if (!sk || sk.getAttribute('data-failed')) return;
+      sk.setAttribute('data-failed', '1');
+      sk.removeAttribute('aria-hidden');
+      var panel = sk.querySelector('.sk-panel');
+      if (panel) {
+        panel.innerHTML = '<div class="sk-error"><div class="sk-error-title">加载失败</div>' +
+          '<p>页面没能打开，可能是网络不稳或浏览器版本较旧。请重试一次；仍不行请换个网络或更新浏览器。</p>' +
+          '<button type="button" class="sk-retry" onclick="location.reload()">重新加载</button></div>';
+      }
+    };
+    setTimeout(function () { window.__panBootFail(); }, 12000);
+    </script>
     <div id="app"></div>
     <script type="module">
-      import { createApp } from 'vue';
-      import App from '/assets/compiled-20261223-04/App.mjs';
-      createApp(App).mount('#app');
-      document.getElementById('pan-skeleton')?.remove();
+      // 不用 import map（Safari 16.4 以下不支持，裸模块名会让入口
+      // 直接挂掉卡骨架）：Vue 与 App 都走真实路径动态导入，失败
+      // 立即显示错误加重试（看门狗兜底超时）。modulepreload 仍在，
+      // 现代浏览器性能不受影响。
+      const cssReady = Promise.all(
+        [...document.querySelectorAll('link[data-pan-css]')].map((l) =>
+          l.sheet ? Promise.resolve() : new Promise((resolve) => {
+            l.addEventListener('load', resolve, { once: true });
+            l.addEventListener('error', resolve, { once: true });
+            setTimeout(resolve, 3000);
+          })));
+      Promise.all([
+        cssReady,
+        import('/assets/vendor/vue.runtime.esm-browser.prod.js?v=20261224-05'),
+        import('/assets/compiled-20261224-05/App.mjs'),
+      ]).then(([, vue, app]) => {
+        vue.createApp(app.default).mount('#app');
+        window.__panMounted = true;
+        const sk = document.getElementById('pan-skeleton');
+        if (sk) sk.remove();
+      }).catch(() => {
+        if (window.__panBootFail) window.__panBootFail();
+      });
     </script>
   </body>
 </html>
