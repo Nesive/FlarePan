@@ -18,15 +18,24 @@ if (!PUBLIC_ASSETS.endsWith(join('public', 'assets'))) {
 }
 
 const FILES = [
-  'main.mjs', 'dav-mounts.mjs', 'drive-mounts.mjs', 'skin.js',
+  'main.mjs', 'dav-mounts.mjs', 'drive-mounts.mjs', 'file-type.mjs', 'skin.js',
   'main.css', 'skin-starship.css', 'font.css',
 ];
 
 for (const name of FILES) {
   const file = join(PUBLIC_ASSETS, name);
   if (!existsSync(file)) throw new Error(`missing public asset: ${name}`);
-  const source = readFileSync(file, 'utf8');
   const loader = name.endsWith('.css') ? 'css' : 'js';
+  let source = readFileSync(file, 'utf8');
+  // Plain modules importing the shared file-type table get the
+  // version query (assets are immutable-cached; unversioned would
+  // pin a stale table forever).
+  if (loader === 'js') {
+    const version = JSON.parse(readFileSync(
+      join(ROOT, 'assets', 'version.json'), 'utf8')).version;
+    source = source.replaceAll(
+      "'/assets/file-type.mjs'", `'/assets/file-type.mjs?v=${version}'`);
+  }
   const { code } = await transform(source, {
     loader, minify: true, charset: 'utf8',
     target: loader === 'css' ? 'safari16' : 'es2020',

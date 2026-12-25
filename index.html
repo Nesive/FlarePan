@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <!-- 版本戳与 assets/version.json、App.vue APP_VERSION 同步 bump；
          预编译目录 assets/compiled-<version>/ 随版本走（build-frontend 生成）。 -->
-    <script>window.__PAN_VERSION = '20261225-02';try{var __skin=localStorage.getItem('pan-skin');if(__skin!=='starship'&&__skin!=='original'){__skin='original';}document.documentElement.dataset.skin=__skin;var __link=document.createElement('link');__link.rel='icon';__link.type='image/png';__link.href=__skin==='starship'?'/assets/planet-favicon.png?v=2':'/favicon.ico';document.head.appendChild(__link);if(__skin==='starship'){var __css=document.createElement('link');__css.rel='preload';__css.as='style';__css.dataset.panCss='1';__css.onload=function(){this.onload=null;this.rel='stylesheet'};__css.href='/assets/skin-starship.css?v=20261225-02';document.head.appendChild(__css);}else{var __pre=document.createElement('link');__pre.rel='preload';__pre.as='image';__pre.fetchPriority='high';__pre.href=window.innerWidth<=768?'/assets/bg-light-900.webp?v=20261225-02':window.innerWidth<=1280?'/assets/bg-light-1280.webp?v=20261225-02':'/assets/bg-light-1600.webp?v=20261225-02';document.head.appendChild(__pre);}}catch(e){}</script>
+    <script>window.__PAN_VERSION = '20261225-03';try{var __skin=localStorage.getItem('pan-skin');if(__skin!=='starship'&&__skin!=='original'){__skin='original';}document.documentElement.dataset.skin=__skin;var __link=document.createElement('link');__link.rel='icon';__link.type='image/png';__link.href=__skin==='starship'?'/assets/planet-favicon.png?v=2':'/favicon.ico';document.head.appendChild(__link);if(__skin==='starship'){var __css=document.createElement('link');__css.rel='preload';__css.as='style';__css.dataset.panCss='1';__css.onload=function(){this.onload=null;this.rel='stylesheet'};__css.href='/assets/skin-starship.css?v=20261225-03';document.head.appendChild(__css);}else{var __pre=document.createElement('link');__pre.rel='preload';__pre.as='image';__pre.fetchPriority='high';__pre.href=window.innerWidth<=768?'/assets/bg-light-900.webp?v=20261225-03':window.innerWidth<=1280?'/assets/bg-light-1280.webp?v=20261225-03':'/assets/bg-light-1600.webp?v=20261225-03';document.head.appendChild(__pre);}}catch(e){}</script>
     <title>FlarePan - 优雅的 Cloudflare R2 网盘文件库</title>
     <!-- 首屏 API 提前并行：HTML 解析期就发 children/auth/config（分享页
          发 share 或已验码的 children），不再等 JS/CSS 下载执行完才串行
@@ -14,16 +14,16 @@
     <script>try{var __b={};var __share=(location.pathname.match(/^\/s\/([^/]+)$/)||[])[1]||new URLSearchParams(location.search).get('s')||'';__b.config=fetch('/api/site-config').then(function(r){return r.json()}).catch(function(){return null});window.__panSiteConfig=__b.config;if(__share){var __saved=null;try{__saved=sessionStorage.getItem('share:'+__share)}catch(e){}if(__saved&&document.cookie.indexOf('fd_share_grant=')>=0){__b.childrenCwd=__saved.replace(/\/+$/,'');__b.children=fetch('/api/children/'+__b.childrenCwd);}else{__b.share=fetch('/api/share/'+encodeURIComponent(__share));}}else{__b.auth=fetch('/api/auth/status');var __mount=false;try{__mount=!!(sessionStorage.getItem('pan-dav-active')||sessionStorage.getItem('pan-drive-active'))}catch(e){}if(!__mount){__b.childrenCwd=(new URLSearchParams(location.search).get('p')||'').replace(/\/+$/,'');__b.children=fetch('/api/children/'+__b.childrenCwd);}}if(__b.children)__b.children.catch(function(){});if(__b.auth)__b.auth.catch(function(){});if(__b.share)__b.share.catch(function(){});window.__panBoot=__b;}catch(e){}</script>
     <link rel="dns-prefetch" href="https://assets.nesive.com" />
     <link rel="dns-prefetch" href="https://stats.nesive.com" />
-    <link rel="preload" href="/assets/font-core.woff2?v=20261225-02" as="font" type="font/woff2" crossorigin fetchpriority="high" />
-    <link rel="preload" as="style" data-pan-css="1" href="/assets/font.css?v=20261225-02" onload="this.onload=null;this.rel='stylesheet'" /><noscript><link rel="stylesheet" href="/assets/font.css?v=20261225-02" /></noscript>
+    <link rel="preload" href="/assets/font-core.woff2?v=20261225-03" as="font" type="font/woff2" crossorigin fetchpriority="high" />
+    <link rel="preload" as="style" data-pan-css="1" href="/assets/font.css?v=20261225-03" onload="this.onload=null;this.rel='stylesheet'" /><noscript><link rel="stylesheet" href="/assets/font.css?v=20261225-03" /></noscript>
     <style>
     /* 首帧骨架（内联关键 CSS）：Vue 挂载前先画真实界面结构，
        FCP 不再等整条脚本链；挂载后由入口脚本移除。 */
     html,body{margin:0;height:100%}
     body{font-family:"ZhuZiAWan",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
     #pan-skeleton{position:fixed;inset:0;overflow:hidden;background:#b2bdbe center/cover no-repeat}
-    html[data-skin="original"] #pan-skeleton{background-image:url('/assets/bg-light-1600.webp?v=20261225-02')}
-    @media (max-width:1280px){html[data-skin="original"] #pan-skeleton{background-image:url('/assets/bg-light-1280.webp?v=20261225-02')}}@media (max-width:768px){html[data-skin="original"] #pan-skeleton{background-image:url('/assets/bg-light-900.webp?v=20261225-02')}}
+    html[data-skin="original"] #pan-skeleton{background-image:url('/assets/bg-light-1600.webp?v=20261225-03')}
+    @media (max-width:1280px){html[data-skin="original"] #pan-skeleton{background-image:url('/assets/bg-light-1280.webp?v=20261225-03')}}@media (max-width:768px){html[data-skin="original"] #pan-skeleton{background-image:url('/assets/bg-light-900.webp?v=20261225-03')}}
     html[data-skin="starship"] #pan-skeleton{background:radial-gradient(900px 420px at 70% -10%,rgba(124,58,237,.45),transparent 60%),radial-gradient(700px 380px at 15% 0%,rgba(0,229,255,.28),transparent 60%),#07031a;color:#e6edf3}
     .sk-bar{display:flex;align-items:center;gap:18px;padding:14px 22px;background:rgba(255,255,255,.88)}
     html[data-skin="starship"] .sk-bar{background:rgba(10,6,30,.72);border-bottom:1px solid rgba(0,229,255,.25)}
@@ -52,18 +52,18 @@
     html[data-skin="starship"] .sk-retry{background:#00a8c8;color:#04121a}
     @media (max-width:1280px){.sk-panel{width:768px}}@media (max-width:900px){.sk-panel{width:95%}}@media (max-width:640px){.sk-bar{padding:12px 14px;gap:12px}.sk-panel{margin-top:14px;padding:16px 14px}}
     </style>
-    <link rel="modulepreload" href="/assets/vendor/vue.runtime.esm-browser.prod.js?v=20261225-02" />
-    <link rel="modulepreload" href="/assets/compiled-20261225-02/App.mjs" />
-    <link rel="modulepreload" href="/assets/main.mjs?v=20261225-02" />
-    <link rel="modulepreload" href="/assets/compiled-20261225-02/Dialog.mjs" />
-    <link rel="modulepreload" href="/assets/compiled-20261225-02/MimeIcon.mjs" />
-    <link rel="modulepreload" href="/assets/compiled-20261225-02/Footer.mjs" />
+    <link rel="modulepreload" href="/assets/vendor/vue.runtime.esm-browser.prod.js?v=20261225-03" />
+    <link rel="modulepreload" href="/assets/compiled-20261225-03/App.mjs" />
+    <link rel="modulepreload" href="/assets/main.mjs?v=20261225-03" />
+    <link rel="modulepreload" href="/assets/compiled-20261225-03/Dialog.mjs" />
+    <link rel="modulepreload" href="/assets/compiled-20261225-03/MimeIcon.mjs" />
+    <link rel="modulepreload" href="/assets/compiled-20261225-03/Footer.mjs" />
 
-    <link rel="preload" as="style" data-pan-css="1" href="/assets/main.css?v=20261225-02" onload="this.onload=null;this.rel='stylesheet'" /><noscript><link rel="stylesheet" href="/assets/main.css?v=20261225-02" /></noscript>
-    <link rel="preload" as="style" data-pan-css="1" href="/assets/compiled-20261225-02/front.css" onload="this.onload=null;this.rel='stylesheet'" /><noscript><link rel="stylesheet" href="/assets/compiled-20261225-02/front.css" /></noscript>
+    <link rel="preload" as="style" data-pan-css="1" href="/assets/main.css?v=20261225-03" onload="this.onload=null;this.rel='stylesheet'" /><noscript><link rel="stylesheet" href="/assets/main.css?v=20261225-03" /></noscript>
+    <link rel="preload" as="style" data-pan-css="1" href="/assets/compiled-20261225-03/front.css" onload="this.onload=null;this.rel='stylesheet'" /><noscript><link rel="stylesheet" href="/assets/compiled-20261225-03/front.css" /></noscript>
 
-    <link rel="manifest" href="/assets/manifest.json?v=20261225-02" />
-    <script defer src="/assets/skin.js?v=20261225-02"></script>
+    <link rel="manifest" href="/assets/manifest.json?v=20261225-03" />
+    <script defer src="/assets/skin.js?v=20261225-03"></script>
   </head>
   <body>
     <div id="pan-skeleton" aria-hidden="true">
@@ -110,8 +110,8 @@
           })));
       Promise.all([
         cssReady,
-        import('/assets/vendor/vue.runtime.esm-browser.prod.js?v=20261225-02'),
-        import('/assets/compiled-20261225-02/App.mjs'),
+        import('/assets/vendor/vue.runtime.esm-browser.prod.js?v=20261225-03'),
+        import('/assets/compiled-20261225-03/App.mjs'),
       ]).then(([, vue, app]) => {
         vue.createApp(app.default).mount('#app');
         window.__panMounted = true;

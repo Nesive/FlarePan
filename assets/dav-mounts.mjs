@@ -4,6 +4,8 @@
 // 凭据只在请求时附带，绝不写进任何服务端存储。
 // 本模块全部是纯函数（除 load/save 外），方便在 Node 里单测解析逻辑。
 
+import { resolveFileType } from '/assets/file-type.mjs';
+
 export const DAV_MOUNTS_KEY = 'pan-dav-mounts';
 export const DAV_ACTIVE_KEY = 'pan-dav-active';
 
@@ -514,24 +516,11 @@ export async function davCopy(mount, fromRel, toRel, overwrite, options) {
   }
 }
 
-// PUT 的 Content-Type：file.type 为空时按扩展名猜（与代理的 MIME_BY_EXT
-// 同一张表；.md 用 text/markdown）。
-const DAV_MIME_BY_EXT = {
-  mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', flac: 'audio/flac',
-  wav: 'audio/wav', ogg: 'audio/ogg', opus: 'audio/opus',
-  mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime',
-  webm: 'video/webm', mkv: 'video/x-matroska',
-  png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif',
-  webp: 'image/webp', avif: 'image/avif', svg: 'image/svg+xml',
-  pdf: 'application/pdf', txt: 'text/plain; charset=utf-8',
-  md: 'text/markdown; charset=utf-8', json: 'application/json',
-  html: 'text/html; charset=utf-8', css: 'text/css', js: 'text/javascript',
-};
-
+// PUT 的 Content-Type：file.type 为空时按扩展名猜（单一真相源
+// assets/file-type.mjs，与全站图标判定同一张表）。
 export function guessDavContentType(name) {
-  const m = String(name || '').match(/\.([A-Za-z0-9]+)$/);
-  if (!m) return 'application/octet-stream';
-  return DAV_MIME_BY_EXT[m[1].toLowerCase()] || 'application/octet-stream';
+  return resolveFileType(name, '').contentType
+    || 'application/octet-stream';
 }
 
 // 上传进度必须用 XHR（fetch 没有上传进度事件）：

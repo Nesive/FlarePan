@@ -1,5 +1,6 @@
 <script setup>
 import { computed } from 'vue';
+import { resolveFileType } from '/assets/file-type.mjs';
 
 const props = defineProps({
   contentType: {
@@ -20,54 +21,47 @@ const props = defineProps({
     type: Number,
     default: 36,
   },
+  // Filename/key for type resolution: known extension wins over a
+  // wrong/missing stored contentType (see assets/file-type.mjs).
+  name: {
+    type: String,
+    default: '',
+  },
 });
 
 // 图标底色块：只按类型分色，不碰任何行为逻辑。
 // Google 原生文档（无二进制、导出后打开）：文档/表格/演示文稿/
 // 表单 → tile-doc，绘图 → tile-image（导出 PNG 后按图片打开）。
-const tileClass = computed(() => {
-  if (props.folder) return 'tile-folder';
-  const ct = props.contentType || '';
-  if (['application/gzip', 'application/vnd.rar', 'application/zip'].includes(ct)) return 'tile-zip';
-  if (ct === 'application/pdf') return 'tile-pdf';
-  if (ct.startsWith('video/')) return 'tile-video';
-  if (ct.startsWith('audio/')) return 'tile-audio';
-  if (ct.startsWith('image/')) return 'tile-image';
-  if (ct === 'application/vnd.google-apps.drawing') return 'tile-image';
-  if ([
-    'application/vnd.google-apps.document',
-    'application/vnd.google-apps.spreadsheet',
-    'application/vnd.google-apps.presentation',
-    'application/vnd.google-apps.form',
-  ].includes(ct)) return 'tile-doc';
-  if (ct === 'application/vnd.android.package-archive') return 'tile-apk';
-  if (ct.includes('javascript') || ct.includes('typescript')
-      || ct === 'text/html' || ct === 'text/css'
-      || ct.includes('x-python') || ct.includes('x-java')
-      || ct.includes('x-c') || ct.includes('x-sh')) return 'tile-code';
-  if (ct.startsWith('text/') || ct.includes('json') || ct.includes('xml')) return 'tile-doc';
-  return 'tile-other';
-});
+const resolved = computed(() =>
+  resolveFileType(props.name, props.contentType));
 
-// 图形种类：image/apk/code 各有专属图形，不再与文档形混同。
-const kind = computed(() => {
-  if (props.folder) return 'folder';
-  const ct = props.contentType || '';
-  if (['application/gzip', 'application/vnd.rar', 'application/zip'].includes(ct)) return 'zip';
-  if (ct === 'application/pdf') return 'pdf';
-  if (ct.startsWith('video/')) return 'video';
-  if (ct.startsWith('audio/')) return 'audio';
-  if (ct.startsWith('image/') || ct === 'application/vnd.google-apps.drawing') return 'image';
-  if (ct === 'application/vnd.android.package-archive') return 'apk';
-  if (tileClass.value === 'tile-code') return 'code';
-  return 'doc';
-});
+const TILE_BY_CATEGORY = {
+  folder: 'tile-folder', audio: 'tile-audio', video: 'tile-video',
+  image: 'tile-image', pdf: 'tile-pdf', archive: 'tile-zip',
+  apk: 'tile-apk', code: 'tile-code', doc: 'tile-doc',
+  sheet: 'tile-doc', slides: 'tile-doc', text: 'tile-doc',
+  ebook: 'tile-doc', installer: 'tile-other', font: 'tile-other',
+  other: 'tile-other',
+};
+
+const tileClass = computed(() => props.folder
+  ? 'tile-folder'
+  : (TILE_BY_CATEGORY[resolved.value.category] || 'tile-other'));
+
+const GLYPH_BY_CATEGORY = {
+  folder: 'folder', audio: 'audio', video: 'video', image: 'image',
+  pdf: 'pdf', archive: 'zip', apk: 'apk', code: 'code',
+};
+
+const kind = computed(() => props.folder
+  ? 'folder'
+  : (GLYPH_BY_CATEGORY[resolved.value.category] || 'doc'));
 </script>
 
 <template>
   <div class="file-icon" :class="tileClass">
     <img
-      v-if="!folder && thumbnail && contentType.startsWith('image/') && contentType !== 'image/svg+xml'"
+      v-if="!folder && thumbnail && resolved.category === 'image' && resolved.contentType !== 'image/svg+xml'"
       :src="thumbnail"
       :width="size"
       :height="size"

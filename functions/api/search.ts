@@ -33,7 +33,7 @@
 
 import { parseBucketPath } from '@/utils/bucket';
 import { isFolderMarker } from '@/utils/folder-marker';
-import { normalizeVideoContentType } from '@/utils/media-types';
+import { resolveFileType } from '@/utils/file-type';
 import {
   canReadPath,
   configCorruptResponse,
@@ -153,8 +153,8 @@ export async function onRequestGet(context) {
         }
         const storedType =
           (obj.httpMetadata && obj.httpMetadata.contentType) || '';
-        const normalizedVideoType = normalizeVideoContentType(
-          key, storedType);
+        const normalizedType = resolveFileType(
+          key, storedType).contentType;
         files.push({
           key,
           name,
@@ -162,9 +162,7 @@ export async function onRequestGet(context) {
           kind: 'file',
           size: obj.size,
           uploaded: obj.uploaded,
-          httpMetadata: normalizedVideoType
-            ? { ...obj.httpMetadata, contentType: normalizedVideoType }
-            : obj.httpMetadata,
+          httpMetadata: { contentType: normalizedType || '' },
           customMetadata: obj.customMetadata,
           rank: nameLower === needle ? 0
             : nameLower.startsWith(needle) ? 1

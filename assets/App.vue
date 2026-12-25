@@ -110,7 +110,7 @@
         aria-label="回到网盘首页"
         @click.prevent="goHome">
         <img
-          src="/assets/homescreen.png?v=20261225-02"
+          src="/assets/homescreen.png?v=20261225-03"
           alt="FlarePan"
           style="height: 24px" />
         <h1 class="app-title" style="font-size: 20px;margin: 0 25px 0 8px; user-select: none;">FlarePan</h1>
@@ -204,7 +204,7 @@
       @drop="onMountDrop">
       <div v-if="shareMode && shareState === 'ready'" class="share-title-row">
         <span class="share-title-icon" aria-hidden="true">
-          <MimeIcon v-if="shareTitleContentType" :content-type="shareTitleContentType" :size="24" />
+          <MimeIcon v-if="shareTitleContentType" :name="shareTitleName" :content-type="shareTitleContentType" :size="24" />
           <MimeIcon v-else folder :size="24" />
         </span>
         <span class="share-title-name" :title="shareTitleName">{{ shareTitleName }}</span>
@@ -315,7 +315,7 @@
               @keydown.enter.prevent="openGlobalSearchResult(r)"
               @keydown.space.prevent="openGlobalSearchResult(r)">
               <MimeIcon v-if="r.kind === 'folder'" folder aria-hidden="true" />
-              <MimeIcon v-else :content-type="r.httpMetadata ? r.httpMetadata.contentType : ''"
+              <MimeIcon v-else :name="r.key || r.name || ''" :content-type="r.httpMetadata ? r.httpMetadata.contentType : ''"
                 :thumbnail="r.customMetadata && r.customMetadata.thumbnail ? `/raw/_$flaredrive$/thumbnails/${r.customMetadata.thumbnail}.png` : null" />
               <div class="file-info-container">
                 <div class="file-name" :title="r.name" v-text="r.name"></div>
@@ -401,6 +401,7 @@
             class="file-item" :class="{ 'search-highlight': highlightKey === file.key }"
             :data-highlight-key="file.key" style="position: relative;">
             <MimeIcon
+              :name="fileDisplayName(file)"
               :content-type="fileContentType(file)"
               :thumbnail="file.customMetadata && file.customMetadata.thumbnail
               ? `/raw/_$flaredrive$/thumbnails/${file.customMetadata.thumbnail}.png`
@@ -975,6 +976,7 @@ import {
 import { defineAsyncComponent } from 'vue';
 import Dialog from './Dialog.vue';
 import MimeIcon from './MimeIcon.vue';
+import { resolveFileType } from '/assets/file-type.mjs';
 import Footer from './Footer.vue';
 // 预览器与播放器懒加载：首屏只下 App 本体，点开文件/播放时才拉
 // 对应组件（预编译后是独立 .mjs，见 tools/build-frontend.mjs）。
@@ -1247,7 +1249,7 @@ const PTR_MAX_PULL = 80;
 
 // 版本戳：与 assets/version.json、index/admin.html __PAN_VERSION
 // 同步 bump；不一致时前台挂载即循环 reload（2026-11-04 教训）。
-const APP_VERSION = '20261225-02';
+const APP_VERSION = '20261225-03';
 
 // 后台组件懒加载：前台访客不下载 Admin（预编译 .mjs + admin.css
 // 只在 /admin 入口加载），进后台才拉取。
@@ -1412,10 +1414,10 @@ export default {
     // 900/44KB）；URL 与 index.html 预加载完全一致，避免重复下载。
     backgroundImageUrl: (typeof window !== 'undefined'
         && window.innerWidth <= 768)
-      ? '/assets/bg-light-900.webp?v=20261225-02'
+      ? '/assets/bg-light-900.webp?v=20261225-03'
       : (typeof window !== 'undefined' && window.innerWidth <= 1280)
-        ? '/assets/bg-light-1280.webp?v=20261225-02'
-        : '/assets/bg-light-1600.webp?v=20261225-02',
+        ? '/assets/bg-light-1280.webp?v=20261225-03'
+        : '/assets/bg-light-1600.webp?v=20261225-03',
     // 转码用源文件 key（VideoPlayer 播错时凭它请求 /transcode/）。
     videoKey: '',
     // 站内 PDF 预览：浮层，不走新标签页，不碰播放器。
@@ -1630,44 +1632,13 @@ export default {
     // 分享目标类型：标题带已知文件扩展名时按文件显示 MimeIcon
     // 与类型文案，否则文件夹（prefix 恒带尾斜杠，不能据此判断）。
     shareTitleContentType() {
-      const name = (this.shareTitleName || '').toLowerCase();
-      const ext = name.includes('.') ? name.split('.').pop() : '';
-      const map = {
-        mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav',
-        flac: 'audio/flac', ogg: 'audio/ogg', aac: 'audio/aac',
-        mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime',
-        mkv: 'video/x-matroska', avi: 'video/x-msvideo',
-        png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg',
-        gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml',
-        pdf: 'application/pdf', zip: 'application/zip',
-        rar: 'application/vnd.rar', gz: 'application/gzip',
-        apk: 'application/vnd.android.package-archive',
-        doc: 'application/msword', docx: 'application/msword',
-        xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.ms-excel',
-        ppt: 'application/vnd.ms-powerpoint',
-        pptx: 'application/vnd.ms-powerpoint',
-        txt: 'text/plain', md: 'text/markdown',
-        js: 'text/javascript', html: 'text/html', css: 'text/css',
-        json: 'application/json', py: 'text/x-python',
-      };
-      return map[ext] || '';
+      const info = resolveFileType(this.shareTitleName, '');
+      return info.known ? info.contentType : '';
     },
 
     shareTitleTypeLabel() {
-      const ct = this.shareTitleContentType;
-      if (!ct) return '文件夹';
-      if (ct === 'application/pdf') return 'PDF 文档';
-      if (ct.startsWith('audio/')) return '音频';
-      if (ct.startsWith('video/')) return '视频';
-      if (ct.startsWith('image/')) return '图片';
-      if (ct.includes('zip') || ct.includes('rar')
-        || ct.includes('gzip')) return '压缩包';
-      if (ct.includes('android.package')) return 'Android 安装包';
-      if (ct.includes('spreadsheet') || ct.includes('excel')) return '表格';
-      if (ct.includes('presentation')
-        || ct.includes('powerpoint')) return '演示文稿';
-      if (ct.includes('word') || ct.includes('msword')) return 'Word 文档';
-      return '文件';
+      const info = resolveFileType(this.shareTitleName, '');
+      return info.known ? info.typeLabel : '文件夹';
     },
 
     shareExpiryText() {
@@ -5183,11 +5154,20 @@ export default {
     // 化时填），本地/DAV 走 httpMetadata.contentType。
     fileContentType(file) {
       if (!file) return '';
-      return (
-        file.contentType ||
-        (file.httpMetadata && file.httpMetadata.contentType) ||
-        ''
-      );
+      const stored = file.contentType
+        || (file.httpMetadata && file.httpMetadata.contentType) || '';
+      // 单一真相源：已知扩展名优先于存错/缺失的 contentType，
+      // 图标、播放分流与信息卡文案同源（assets/file-type.mjs）。
+      return resolveFileType(
+        this.fileDisplayName(file) || file.key || '', stored).contentType;
+    },
+
+    fileCategory(file) {
+      if (!file) return 'other';
+      const stored = file.contentType
+        || (file.httpMetadata && file.httpMetadata.contentType) || '';
+      return resolveFileType(
+        this.fileDisplayName(file) || file.key || '', stored).category;
     },
 
     // 音频队列的去重键：挂载内文件用 挂载id:key（同名文件跨挂载
@@ -5207,30 +5187,19 @@ export default {
     },
 
     isVideoFile(file) {
-      const ct = this.fileContentType(file);
-      if (ct.startsWith('video/')) return true;
-      // 注意 .ogg 仍归音频（既有行为），视频用 .ogv 区分。
-      // 格式尽量放宽：只要是视频文件一律站内打开，绝不因未识别
-      // 而 fallback 到新标签页；浏览器解不了的格式由播放器内报错 + 下载。
-      return /\.(mp4|m4v|webm|ogv|mov|mkv|avi|wmv|flv|f4v|rm|rmvb|3gp|3g2|3gpp|asf|ts|mts|m2ts|vob|mpg|mpeg|mpe|divx|m3u8|wmx|wvx|asx|mpv|m2v|mp2v|mk3d|ogm|qt|amv|drc|fli|flc|viv|vivo|nsv|roq|smk|bik|avs|gvi|tod|wm)$/i.test(this.fileDisplayName(file));
+      return this.fileCategory(file) === 'video';
     },
 
     isAudioFile(file) {
-      const ct = this.fileContentType(file);
-      if (ct.startsWith('audio/')) return true;
-      return /\.(mp3|wav|ogg|oga|m4a|flac|aac|opus|weba)$/i.test(this.fileDisplayName(file));
+      return this.fileCategory(file) === 'audio';
     },
 
     isPdfFile(file) {
-      const ct = this.fileContentType(file);
-      if (ct === 'application/pdf') return true;
-      return /\.pdf$/i.test(this.fileDisplayName(file));
+      return this.fileCategory(file) === 'pdf';
     },
 
     isImageFile(file) {
-      const ct = this.fileContentType(file);
-      if (ct.startsWith('image/')) return true;
-      return /\.(png|jpe?g|gif|webp|svg|bmp|avif|ico|tiff?)$/i.test(this.fileDisplayName(file));
+      return this.fileCategory(file) === 'image';
     },
 
     isMarkdownFile(file) {
@@ -5238,8 +5207,8 @@ export default {
     },
 
     isTextFile(file) {
-      // .html 也走文本源查看：绝不 iframe 渲染用户 HTML（站内脚本注入风险）。
-      return /\.(txt|md|markdown|json|json5|csv|tsv|log|xml|html|htm|css|js|mjs|cjs|ts|jsx|tsx|py|rb|go|rs|java|c|h|cpp|hpp|cc|cs|php|sh|bash|zsh|yml|yaml|toml|ini|conf|cfg|env|sql|diff|patch|tex|rst|adoc|text|srt|vtt)$/i.test(this.fileDisplayName(file));
+      const category = this.fileCategory(file);
+      return category === 'text' || category === 'code';
     },
 
     preloadInfoPreview() {

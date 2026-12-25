@@ -1,6 +1,6 @@
 import { notFound, parseBucketPath } from '@/utils/bucket';
 import { isFolderMarker, hasFolderMarkerSegment } from '@/utils/folder-marker';
-import { normalizeVideoContentType } from '@/utils/media-types';
+import { resolveFileType } from '@/utils/file-type';
 import {
   authRequiredResponseNoChallenge,
   canReadPath,
@@ -94,10 +94,8 @@ export async function onRequestGet(context) {
         if (head) {
           const storedType =
             (head.httpMetadata && head.httpMetadata.contentType) || '';
-          const normalizedVideoType = normalizeVideoContentType(
-            listPath,
-            storedType
-          );
+          const normalizedType = resolveFileType(
+            listPath, storedType).contentType;
           return new Response(
             JSON.stringify({
               value: [
@@ -105,9 +103,7 @@ export async function onRequestGet(context) {
                   key: listPath,
                   size: head.size,
                   uploaded: head.uploaded,
-                  httpMetadata: normalizedVideoType
-                    ? { ...head.httpMetadata, contentType: normalizedVideoType }
-                    : head.httpMetadata,
+                  httpMetadata: { contentType: normalizedType || '' },
                   customMetadata: head.customMetadata,
                 },
               ],
@@ -173,14 +169,13 @@ export async function onRequestGet(context) {
       )
       .map((obj) => {
         const { key, size, uploaded, httpMetadata, customMetadata } = obj;
-        // 列表也补视频类型：存量类型未知的文件靠扩展名认成视频，
-        // 旧版前端（只认 contentType video/* 开头）同样能站内播放。
+        // 列表统一按单一真相源判定显示类型（utils/file-type）：
+        // 已知扩展名优先于存错/缺失的 contentType，.mp3 存成
+        // octet-stream 也认音频；旧版前端同样受益。
         const storedType =
           (httpMetadata && httpMetadata.contentType) || '';
-        const normalizedVideoType = normalizeVideoContentType(
-          key,
-          storedType
-        );
+        const normalizedType = resolveFileType(
+          key, storedType).contentType;
         // Field slimming (2026-12-24): the UI only reads
         // httpMetadata.contentType and customMetadata.thumbnail /
         // webViewLink; shipping full R2 metadata per file bloated
@@ -197,7 +192,7 @@ export async function onRequestGet(context) {
           size,
           uploaded,
           httpMetadata: {
-            contentType: normalizedVideoType || storedType || '',
+            contentType: normalizedType || '',
           },
           customMetadata: slimCustom,
         };

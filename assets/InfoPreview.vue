@@ -40,25 +40,7 @@
 // 「下载/关闭」几乎看不见，用户截图实证后重做。）
 import Dialog from './Dialog.vue';
 import { downloadUrl } from '/assets/main.mjs';
-
-const EXT_TYPES = {
-  apk: ['Android 安装包', 'apk'],
-  exe: ['Windows 程序', 'exe'], msi: ['Windows 安装包', 'exe'],
-  dmg: ['macOS 镜像', 'exe'], pkg: ['macOS 安装包', 'exe'],
-  bat: ['批处理脚本', 'exe'], sh: ['Shell 脚本', 'exe'],
-  zip: ['ZIP 压缩包', 'zip'], rar: ['RAR 压缩包', 'zip'],
-  '7z': ['7z 压缩包', 'zip'], tar: ['TAR 归档', 'zip'],
-  gz: ['GZIP 压缩包', 'zip'], bz2: ['BZIP2 压缩包', 'zip'],
-  xz: ['XZ 压缩包', 'zip'],
-  doc: ['Word 文档', 'doc'], docx: ['Word 文档', 'doc'],
-  xls: ['Excel 表格', 'xls'], xlsx: ['Excel 表格', 'xls'],
-  ppt: ['PowerPoint 演示', 'ppt'], pptx: ['PowerPoint 演示', 'ppt'],
-  odt: ['OpenDocument 文档', 'doc'], ods: ['OpenDocument 表格', 'xls'],
-  odp: ['OpenDocument 演示', 'ppt'],
-  pages: ['Pages 文档', 'doc'], numbers: ['Numbers 表格', 'xls'],
-  key: ['Keynote 演示', 'ppt'],
-  pdf: ['PDF 文档', 'pdf'],
-};
+import { resolveFileType } from '/assets/file-type.mjs';
 
 export default {
   components: { Dialog },
@@ -82,17 +64,23 @@ export default {
     extLabel() {
       return (this.ext || 'FILE').toUpperCase().slice(0, 5);
     },
+    resolved() {
+      return resolveFileType(this.file.name || '', this.file.type || '');
+    },
     category() {
-      const hit = EXT_TYPES[this.ext];
-      return hit ? hit[1] : 'other';
+      const map = { apk: 'apk', installer: 'exe', archive: 'zip',
+        doc: 'doc', sheet: 'xls', slides: 'ppt', pdf: 'pdf' };
+      return map[this.resolved.category] || 'other';
     },
     typeLabel() {
-      const hit = EXT_TYPES[this.ext];
-      if (hit) return hit[0];
-      const type = this.file.type || '';
-      if (type.startsWith('application/vnd.google-apps.')) return 'Google 原生文件';
-      if (type === 'application/octet-stream') return '未知类型文件';
-      return type || '未知类型';
+      if ((this.file.type || '')
+        .startsWith('application/vnd.google-apps.')) {
+        return 'Google 原生文件';
+      }
+      if (!this.resolved.known && !this.resolved.contentType) {
+        return '未知类型文件';
+      }
+      return this.resolved.typeLabel;
     },
     note() {
       // Google 原生文档（表单等无导出格式）：站内无法下载/预览，

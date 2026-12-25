@@ -2,7 +2,7 @@
   <div class="admin-page">
     <!-- 登录页：整页表单，杜绝遮罩冒泡误关 -->
     <div v-if="view === 'login'" class="admin-login">
-      <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261225-02" alt="" />FlarePan 管理后台</a></h1>
+      <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261225-03" alt="" />FlarePan 管理后台</a></h1>
       <form class="admin-form" @submit.prevent="doLogin">
         <label for="admin-login-user">账号
           <input id="admin-login-user" ref="loginUserInput" v-model="loginUser" placeholder="账号" autocomplete="username" autofocus />
@@ -30,7 +30,7 @@
     <!-- 控制台 -->
     <div v-else class="admin-console">
       <div class="admin-bar">
-        <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261225-02" alt="" />FlarePan 管理后台</a></h1>
+        <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261225-03" alt="" />FlarePan 管理后台</a></h1>
         <span v-if="user" class="admin-who">当前账号：{{ user }}</span>
         <button @click="doLogout" class="admin-btn">退出</button>
       </div>
@@ -103,7 +103,7 @@
                 <li v-for="a in overview.shares.recent" :key="a.slug">
                   <span class="admin-ov-act-icon" aria-hidden="true">
                     <MimeIcon v-if="a.kind !== 'file'" folder :size="22" />
-                    <MimeIcon v-else :content-type="a.contentType || ''" :size="22" />
+                    <MimeIcon v-else :name="a.name || a.prefix || ''" :content-type="a.contentType || ''" :size="22" />
                   </span>
                   <span class="admin-ov-act-kind">{{ a.typeLabel || '分享' }}</span>
                   <span class="admin-ov-act-main" :title="(a.prefix || '/') + (a.slug ? ' · ' + a.slug : '')">{{ a.prefix || '/' }}<span v-if="a.slug"> · {{ a.slug }}</span></span>
@@ -154,7 +154,7 @@
           </div>
           <ul class="admin-list">
             <li v-for="r in globalSearchResults" :key="r.kind + ':' + r.key" class="admin-file-row">
-              <div class="admin-file-icon"><MimeIcon v-if="r.kind === 'folder'" folder /><MimeIcon v-else :content-type="r.httpMetadata ? r.httpMetadata.contentType : ''" /></div>
+              <div class="admin-file-icon"><MimeIcon v-if="r.kind === 'folder'" folder /><MimeIcon v-else :name="r.key || ''" :content-type="r.httpMetadata ? r.httpMetadata.contentType : ''" /></div>
               <div class="admin-file-info">
                 <span class="admin-file-name" :title="r.name">{{ r.name }}</span>
                 <span class="admin-file-meta" :title="r.parent || '根目录'">{{ r.parent || '根目录' }}{{ r.kind === 'file' ? ' · ' + formatDate(r.uploaded) + ' · ' + formatSize(r.size) : ' · 文件夹' }}</span>
@@ -197,7 +197,7 @@
           </li>
           <li v-for="file in visibleFiles" :key="file.key" class="admin-file-row" :class="{ 'admin-search-highlight': highlightKey === file.key }" :data-highlight-key="file.key">
             <div class="admin-file-icon">
-              <MimeIcon :content-type="file.httpMetadata ? file.httpMetadata.contentType : ''"
+              <MimeIcon :name="file.key || ''" :content-type="file.httpMetadata ? file.httpMetadata.contentType : ''"
                 :thumbnail="file.customMetadata && file.customMetadata.thumbnail
                   ? `/raw/_$flaredrive$/thumbnails/${file.customMetadata.thumbnail}.png`
                   : null" />
@@ -458,7 +458,7 @@
             <div class="share-card-head">
               <span class="share-kind-icon" aria-hidden="true">
                 <MimeIcon v-if="shareIsFolder(s)" folder :size="30" />
-                <MimeIcon v-else :content-type="s.contentType || ''" :size="30" />
+                <MimeIcon v-else :name="s.prefix || ''" :content-type="s.contentType || ''" :size="30" />
               </span>
               <div class="share-card-titles">
                 <div class="share-card-title" :title="s.prefix">{{ shareTitle(s) }}</div>
@@ -635,7 +635,7 @@
                   <td class="stats-name" data-label="文件 / 文件夹">
                     <span class="stats-kind-icon" aria-hidden="true">
                       <MimeIcon v-if="r.kind === 'folder'" folder :size="22" />
-                      <MimeIcon v-else :content-type="statsContentType(r)" :size="22" />
+                      <MimeIcon v-else :name="r.name || r.key || ''" :content-type="statsContentType(r)" :size="22" />
                     </span>
                     <span class="stats-name-text">
                       <span class="stats-name-line">
@@ -1292,6 +1292,7 @@ pass = &lt;你的密码&gt;</pre>
 
 <script>
 import MimeIcon from './MimeIcon.vue';
+import { resolveFileType } from '/assets/file-type.mjs';
 import {
   beginClipboardCopy,
   copyTextToClipboard,
@@ -3753,37 +3754,14 @@ export default {
     },
 
     statsContentType(r) {
-      const name = String(r.name || r.key || '').toLowerCase();
-      const ext = name.includes('.') ? name.split('.').pop() : '';
-      const map = {
-        mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav',
-        flac: 'audio/flac', ogg: 'audio/ogg', aac: 'audio/aac',
-        mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime',
-        mkv: 'video/x-matroska', avi: 'video/x-msvideo',
-        png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg',
-        gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml',
-        pdf: 'application/pdf', zip: 'application/zip',
-        rar: 'application/vnd.rar', gz: 'application/gzip',
-        apk: 'application/vnd.android.package-archive',
-        doc: 'application/msword', txt: 'text/plain',
-        md: 'text/markdown', csv: 'text/csv',
-        js: 'text/javascript', html: 'text/html', css: 'text/css',
-        json: 'application/json', py: 'text/x-python',
-      };
-      return map[ext] || '';
+      return resolveFileType(r.name || r.key || '', r.contentType || '')
+        .contentType;
     },
 
     statsTypeLabel(r) {
       if (r.kind === 'folder') return '文件夹';
-      const ct = this.statsContentType(r);
-      if (ct === 'application/pdf') return 'PDF 文档';
-      if (ct.startsWith('audio/')) return '音频';
-      if (ct.startsWith('video/')) return '视频';
-      if (ct.startsWith('image/')) return '图片';
-      if (ct.includes('zip') || ct.includes('rar')
-        || ct.includes('gzip')) return '压缩包';
-      if (ct.includes('android.package')) return 'Android 安装包';
-      return '文件';
+      return resolveFileType(r.name || r.key || '', r.contentType || '')
+        .typeLabel;
     },
 
     shareTitle(s) {
