@@ -5,20 +5,20 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <!-- 版本戳与 assets/version.json、App.vue APP_VERSION 同步 bump；
          预编译目录 assets/compiled-<version>/ 随版本走（build-frontend 生成）。 -->
-    <script>window.__PAN_VERSION = '20261225-01';try{var __skin=localStorage.getItem('pan-skin');if(__skin!=='starship'&&__skin!=='original'){__skin='original';}document.documentElement.dataset.skin=__skin;var __link=document.createElement('link');__link.rel='icon';__link.type='image/png';__link.href=__skin==='starship'?'/assets/planet-favicon.png?v=2':'/favicon.ico';document.head.appendChild(__link);if(__skin==='starship'){var __css=document.createElement('link');__css.rel='preload';__css.as='style';__css.dataset.panCss='1';__css.onload=function(){this.onload=null;this.rel='stylesheet'};__css.href='/assets/skin-starship.css?v=20261225-01';document.head.appendChild(__css);}else{var __pre=document.createElement('link');__pre.rel='preload';__pre.as='image';__pre.fetchPriority='high';__pre.href=window.innerWidth<=768?'/assets/bg-light-900.webp?v=20261225-01':window.innerWidth<=1280?'/assets/bg-light-1280.webp?v=20261225-01':'/assets/bg-light-1600.webp?v=20261225-01';document.head.appendChild(__pre);}}catch(e){}</script>
+    <script>window.__PAN_VERSION = '20261225-02';try{var __skin=localStorage.getItem('pan-skin');if(__skin!=='starship'&&__skin!=='original'){__skin='original';}document.documentElement.dataset.skin=__skin;var __link=document.createElement('link');__link.rel='icon';__link.type='image/png';__link.href=__skin==='starship'?'/assets/planet-favicon.png?v=2':'/favicon.ico';document.head.appendChild(__link);if(__skin==='starship'){var __css=document.createElement('link');__css.rel='preload';__css.as='style';__css.dataset.panCss='1';__css.onload=function(){this.onload=null;this.rel='stylesheet'};__css.href='/assets/skin-starship.css?v=20261225-02';document.head.appendChild(__css);}else{var __pre=document.createElement('link');__pre.rel='preload';__pre.as='image';__pre.fetchPriority='high';__pre.href=window.innerWidth<=768?'/assets/bg-light-900.webp?v=20261225-02':window.innerWidth<=1280?'/assets/bg-light-1280.webp?v=20261225-02':'/assets/bg-light-1600.webp?v=20261225-02';document.head.appendChild(__pre);}}catch(e){}</script>
     <title>FlarePan 管理后台</title>
     <script>try{window.__panSiteConfig=fetch('/api/site-config').then(function(r){return r.json()}).catch(function(){return null});}catch(e){}</script>
     <link rel="dns-prefetch" href="https://assets.nesive.com" />
-    <link rel="preload" href="/assets/font-core.woff2?v=20261225-01" as="font" type="font/woff2" crossorigin fetchpriority="high" />
-    <link rel="preload" as="style" data-pan-css="1" href="/assets/font.css?v=20261225-01" onload="this.onload=null;this.rel='stylesheet'" /><noscript><link rel="stylesheet" href="/assets/font.css?v=20261225-01" /></noscript>
+    <link rel="preload" href="/assets/font-core.woff2?v=20261225-02" as="font" type="font/woff2" crossorigin fetchpriority="high" />
+    <link rel="preload" as="style" data-pan-css="1" href="/assets/font.css?v=20261225-02" onload="this.onload=null;this.rel='stylesheet'" /><noscript><link rel="stylesheet" href="/assets/font.css?v=20261225-02" /></noscript>
     <style>
     /* 首帧骨架（内联关键 CSS）：Vue 挂载前先画真实界面结构，
        FCP 不再等整条脚本链；挂载后由入口脚本移除。 */
     html,body{margin:0;height:100%}
     body{font-family:"ZhuZiAWan",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
     #pan-skeleton{position:fixed;inset:0;overflow:hidden;background:#b2bdbe center/cover no-repeat}
-    html[data-skin="original"] #pan-skeleton{background-image:url('/assets/bg-light-1600.webp?v=20261225-01')}
-    @media (max-width:1280px){html[data-skin="original"] #pan-skeleton{background-image:url('/assets/bg-light-1280.webp?v=20261225-01')}}@media (max-width:768px){html[data-skin="original"] #pan-skeleton{background-image:url('/assets/bg-light-900.webp?v=20261225-01')}}
+    html[data-skin="original"] #pan-skeleton{background-image:url('/assets/bg-light-1600.webp?v=20261225-02')}
+    @media (max-width:1280px){html[data-skin="original"] #pan-skeleton{background-image:url('/assets/bg-light-1280.webp?v=20261225-02')}}@media (max-width:768px){html[data-skin="original"] #pan-skeleton{background-image:url('/assets/bg-light-900.webp?v=20261225-02')}}
     html[data-skin="starship"] #pan-skeleton{background:radial-gradient(900px 420px at 70% -10%,rgba(124,58,237,.45),transparent 60%),radial-gradient(700px 380px at 15% 0%,rgba(0,229,255,.28),transparent 60%),#07031a;color:#e6edf3}
     .sk-bar{display:flex;align-items:center;gap:18px;padding:14px 22px;background:rgba(255,255,255,.88)}
     html[data-skin="starship"] .sk-bar{background:rgba(10,6,30,.72);border-bottom:1px solid rgba(0,229,255,.25)}
@@ -47,18 +47,18 @@
     html[data-skin="starship"] .sk-retry{background:#00a8c8;color:#04121a}
     @media (max-width:1280px){.sk-panel{width:768px}}@media (max-width:900px){.sk-panel{width:95%}}@media (max-width:640px){.sk-bar{padding:12px 14px;gap:12px}.sk-panel{margin-top:14px;padding:16px 14px}}
     </style>
-    <link rel="modulepreload" href="/assets/vendor/vue.runtime.esm-browser.prod.js?v=20261225-01" />
-    <link rel="modulepreload" href="/assets/compiled-20261225-01/App.mjs" />
-    <link rel="modulepreload" href="/assets/main.mjs?v=20261225-01" />
-    <link rel="modulepreload" href="/assets/compiled-20261225-01/Dialog.mjs" />
-    <link rel="modulepreload" href="/assets/compiled-20261225-01/MimeIcon.mjs" />
-    <link rel="modulepreload" href="/assets/compiled-20261225-01/Footer.mjs" />
-    <link rel="modulepreload" href="/assets/compiled-20261225-01/Admin.mjs" />
-    <link rel="preload" as="style" data-pan-css="1" href="/assets/main.css?v=20261225-01" onload="this.onload=null;this.rel='stylesheet'" /><noscript><link rel="stylesheet" href="/assets/main.css?v=20261225-01" /></noscript>
-    <link rel="preload" as="style" data-pan-css="1" href="/assets/compiled-20261225-01/front.css" onload="this.onload=null;this.rel='stylesheet'" /><noscript><link rel="stylesheet" href="/assets/compiled-20261225-01/front.css" /></noscript>
-    <link rel="preload" as="style" data-pan-css="1" href="/assets/compiled-20261225-01/admin.css" onload="this.onload=null;this.rel='stylesheet'" /><noscript><link rel="stylesheet" href="/assets/compiled-20261225-01/admin.css" /></noscript>
-    <link rel="manifest" href="/assets/manifest.json?v=20261225-01" />
-    <script defer src="/assets/skin.js?v=20261225-01"></script>
+    <link rel="modulepreload" href="/assets/vendor/vue.runtime.esm-browser.prod.js?v=20261225-02" />
+    <link rel="modulepreload" href="/assets/compiled-20261225-02/App.mjs" />
+    <link rel="modulepreload" href="/assets/main.mjs?v=20261225-02" />
+    <link rel="modulepreload" href="/assets/compiled-20261225-02/Dialog.mjs" />
+    <link rel="modulepreload" href="/assets/compiled-20261225-02/MimeIcon.mjs" />
+    <link rel="modulepreload" href="/assets/compiled-20261225-02/Footer.mjs" />
+    <link rel="modulepreload" href="/assets/compiled-20261225-02/Admin.mjs" />
+    <link rel="preload" as="style" data-pan-css="1" href="/assets/main.css?v=20261225-02" onload="this.onload=null;this.rel='stylesheet'" /><noscript><link rel="stylesheet" href="/assets/main.css?v=20261225-02" /></noscript>
+    <link rel="preload" as="style" data-pan-css="1" href="/assets/compiled-20261225-02/front.css" onload="this.onload=null;this.rel='stylesheet'" /><noscript><link rel="stylesheet" href="/assets/compiled-20261225-02/front.css" /></noscript>
+    <link rel="preload" as="style" data-pan-css="1" href="/assets/compiled-20261225-02/admin.css" onload="this.onload=null;this.rel='stylesheet'" /><noscript><link rel="stylesheet" href="/assets/compiled-20261225-02/admin.css" /></noscript>
+    <link rel="manifest" href="/assets/manifest.json?v=20261225-02" />
+    <script defer src="/assets/skin.js?v=20261225-02"></script>
   </head>
   <body>
     <div id="pan-skeleton" aria-hidden="true">
@@ -105,8 +105,8 @@
           })));
       Promise.all([
         cssReady,
-        import('/assets/vendor/vue.runtime.esm-browser.prod.js?v=20261225-01'),
-        import('/assets/compiled-20261225-01/App.mjs'),
+        import('/assets/vendor/vue.runtime.esm-browser.prod.js?v=20261225-02'),
+        import('/assets/compiled-20261225-02/App.mjs'),
       ]).then(([, vue, app]) => {
         vue.createApp(app.default).mount('#app');
         window.__panMounted = true;

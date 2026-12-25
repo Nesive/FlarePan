@@ -2,7 +2,7 @@
   <div class="admin-page">
     <!-- 登录页：整页表单，杜绝遮罩冒泡误关 -->
     <div v-if="view === 'login'" class="admin-login">
-      <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261225-01" alt="" />FlarePan 管理后台</a></h1>
+      <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261225-02" alt="" />FlarePan 管理后台</a></h1>
       <form class="admin-form" @submit.prevent="doLogin">
         <label for="admin-login-user">账号
           <input id="admin-login-user" ref="loginUserInput" v-model="loginUser" placeholder="账号" autocomplete="username" autofocus />
@@ -30,7 +30,7 @@
     <!-- 控制台 -->
     <div v-else class="admin-console">
       <div class="admin-bar">
-        <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261225-01" alt="" />FlarePan 管理后台</a></h1>
+        <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261225-02" alt="" />FlarePan 管理后台</a></h1>
         <span v-if="user" class="admin-who">当前账号：{{ user }}</span>
         <button @click="doLogout" class="admin-btn">退出</button>
       </div>
@@ -324,7 +324,7 @@
                       :checked="isProtected(row.prefix)"
                       :disabled="protBusy"
                       @change="toggleProtection(row.prefix, $event.target.checked)" />
-                    <span class="admin-tree-icon"><MimeIcon folder :size="18" /></span>
+                    <span class="admin-perm-folder-icon"><MimeIcon folder :size="14" /></span>
                     <span class="admin-name" :title="folderDisplayName(row.prefix)">{{ folderDisplayName(row.prefix) }}</span>
                     <span
                       v-if="isProtected(row.prefix)"
@@ -826,13 +826,15 @@ pass = &lt;你的密码&gt;</pre>
         <div v-if="permError" class="admin-error" role="alert">{{ permError }}</div>
         <div v-if="permOk" class="admin-ok" role="status">{{ permOk }}</div>
 
-        <div class="admin-perm-stats">
-          <div class="admin-perm-stat"><strong>{{ permStats.accounts }}</strong><span>账号</span></div>
-          <div class="admin-perm-stat"><strong>{{ permStats.rules }}</strong><span>权限规则</span></div>
-          <div class="admin-perm-stat"><strong>{{ permStats.protected }}</strong><span>受保护文件夹</span></div>
-        </div>
-
-        <div class="admin-perm-toolbar">
+        <div class="admin-perm-topbar">
+          <p class="admin-perm-stats" aria-label="权限概览">
+            <span><strong>{{ permStats.accounts }}</strong> 账号</span>
+            <span class="admin-perm-dot" aria-hidden="true">·</span>
+            <span><strong>{{ permStats.rules }}</strong> 权限规则</span>
+            <span class="admin-perm-dot" aria-hidden="true">·</span>
+            <span><strong>{{ permStats.protected }}</strong> 受保护文件夹</span>
+          </p>
+          <div class="admin-perm-toolbar">
           <label class="admin-sr-only" for="admin-perm-search">搜索账号或文件夹</label>
           <input id="admin-perm-search" type="text" v-model="permSearch" placeholder="搜索账号或文件夹" />
           <label class="admin-sr-only" for="admin-perm-filter">按账号筛选</label>
@@ -840,6 +842,7 @@ pass = &lt;你的密码&gt;</pre>
             <option value="">全部账号</option>
             <option v-for="u in permUserOptions" :key="u" :value="u">{{ u }}</option>
           </select>
+          </div>
         </div>
 
         <div v-if="permLoading" class="admin-loading" role="status"><span class="admin-spinner" aria-hidden="true"></span>正在加载…</div>
@@ -852,23 +855,33 @@ pass = &lt;你的密码&gt;</pre>
           <button @click="permSearch = ''; permFilterUser = ''">清除搜索与筛选</button>
         </div>
 
-        <div v-for="g in permFilteredGroups" :key="g.user" class="admin-perm-card">
+        <div v-for="g in permFilteredGroups" :key="g.user" class="admin-perm-card" :class="{ 'is-collapsed': isPermCollapsed(g) }">
           <div class="admin-perm-card-head">
-            <span class="admin-perm-avatar" aria-hidden="true">{{ g.user.slice(0, 1).toUpperCase() }}</span>
-            <strong class="admin-perm-user" :title="g.user">{{ g.user }}</strong>
-            <span class="admin-perm-role" :class="g.role === 'admin' ? 'is-admin' : ''">{{ g.role === 'admin' ? '管理员' : '普通账号' }}</span>
-            <span v-if="g.enabled === false" class="admin-perm-role is-off">已停用</span>
-            <span class="admin-perm-count">{{ g.rules.length }} 条规则</span>
+            <button
+              type="button"
+              class="admin-perm-collapse"
+              :aria-expanded="!isPermCollapsed(g)"
+              :aria-label="(isPermCollapsed(g) ? '展开' : '折叠') + '账号 ' + g.user + ' 的权限'"
+              @click="togglePermCollapsed(g)">
+              <svg class="admin-perm-chevron" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+              <span class="admin-perm-avatar" aria-hidden="true">{{ g.user.slice(0, 1).toUpperCase() }}</span>
+              <strong class="admin-perm-user" :title="g.user">{{ g.user }}</strong>
+              <span class="admin-perm-role" :class="g.role === 'admin' ? 'is-admin' : ''">{{ g.role === 'admin' ? '管理员' : '普通账号' }}</span>
+              <span v-if="g.enabled === false" class="admin-perm-role is-off">已停用</span>
+              <span class="admin-perm-count">{{ g.role === 'admin' ? '全部文件夹' : g.rules.length + ' 条规则' }}</span>
+            </button>
             <button class="admin-perm-eye" @click="openPermPreview(g.user)" :aria-label="'以 ' + g.user + ' 的视角预览可见目录'">
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
-              视角预览
+              <span>视角预览</span>
             </button>
           </div>
+          <div class="admin-perm-card-body" :aria-hidden="isPermCollapsed(g) ? 'true' : undefined">
+           <div class="admin-perm-card-inner">
           <p v-if="g.role === 'admin'" class="admin-perm-note">管理员不受规则限制，可访问全部文件夹。</p>
           <p v-else-if="!g.rules.length" class="admin-perm-note">暂无规则：只能看到未受保护的文件夹。</p>
           <ul v-else class="admin-perm-rules">
             <li v-for="r in g.rules" :key="r.user + '|' + r.prefix" class="admin-perm-rule">
-              <span class="admin-tree-icon"><MimeIcon folder :size="20" /></span>
+              <span class="admin-perm-folder-icon"><MimeIcon folder :size="15" /></span>
               <button class="admin-perm-path" :title="r.prefix" @click="jumpToFolder(r.prefix)">{{ r.prefix }}</button>
               <button
                 class="admin-perm-badge"
@@ -876,10 +889,12 @@ pass = &lt;你的密码&gt;</pre>
                 :disabled="permBusy === r.user + '|' + r.prefix"
                 :aria-label="r.prefix + ' 当前' + accessText(r.access) + '，点击切换为' + accessText(r.access === 'write' ? 'read' : 'write')"
                 :title="'点击切换为' + accessText(r.access === 'write' ? 'read' : 'write')"
-                @click="toggleRuleAccess(r)">{{ accessText(r.access) }}</button>
+                @click="toggleRuleAccess(r)">{{ accessText(r.access) }}<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button>
               <button class="admin-perm-del" @click="deleteRule(r)" :aria-label="'删除 ' + r.user + ' 对 ' + r.prefix + ' 的规则'">删除</button>
             </li>
           </ul>
+           </div>
+          </div>
         </div>
 
         <div class="admin-box admin-perm-add">
@@ -896,20 +911,18 @@ pass = &lt;你的密码&gt;</pre>
             <div class="admin-perm-step">
               <span class="admin-perm-step-no">2</span>
               <span class="admin-perm-step-label">选文件夹（可多选）</span>
-              <button @click="openPicker('rule')" :disabled="!newRule.user">选择文件夹</button>
+              <button @click="openPicker('rule')" :disabled="!newRule.user">{{ newRule.user ? '选择文件夹' : '先选账号' }}</button>
               <span v-if="newRule.prefixes.length" class="admin-perm-picked">已选 {{ newRule.prefixes.length }} 个</span>
+              <span v-else class="admin-perm-step-hint">{{ newRule.user ? '可多选，一次批量授权' : '选好账号后勾选文件夹' }}</span>
             </div>
             <div class="admin-perm-step">
               <span class="admin-perm-step-no">3</span>
-              <span class="admin-perm-step-label">选权限</span>
-              <div class="admin-perm-access-cards" role="radiogroup" aria-label="权限">
-                <button type="button" role="radio" :aria-checked="newRule.access === 'read'" :class="{ on: newRule.access === 'read' }" @click="newRule.access = 'read'">
-                  <strong>只读</strong><span>可浏览和下载，不能改动</span>
-                </button>
-                <button type="button" role="radio" :aria-checked="newRule.access === 'write'" :class="{ on: newRule.access === 'write' }" @click="newRule.access = 'write'">
-                  <strong>可写</strong><span>可上传、改名和删除</span>
-                </button>
-              </div>
+              <label for="admin-rule-access">选权限</label>
+              <select id="admin-rule-access" class="admin-perm-access-select" v-model="newRule.access" aria-label="权限">
+                <option value="read">只读</option>
+                <option value="write">可写</option>
+              </select>
+              <span class="admin-perm-step-hint">{{ newRule.access === 'write' ? '可上传、改名和删除' : '可浏览和下载，不能改动' }}</span>
             </div>
           </div>
           <div v-if="newRule.prefixes.length" class="admin-perm-picked-list">
@@ -933,10 +946,11 @@ pass = &lt;你的密码&gt;</pre>
 
         <div v-if="permAudit.length" class="admin-box admin-perm-audit">
           <h3>变更记录</h3>
-          <ul>
-            <li v-for="(a, i) in (permAuditExpanded ? permAudit : permAudit.slice(0, 8))" :key="i">
-              <span class="admin-perm-audit-time">{{ formatDate(a.ts) }}</span>
-              <span>{{ a.actor }} {{ permAuditActionText(a) }} {{ a.user }} 对 {{ a.prefix }} 的规则{{ permAuditDetailText(a) }}</span>
+          <ul class="admin-perm-timeline">
+            <li v-for="(a, i) in (permAuditExpanded ? permAudit : permAudit.slice(0, 8))" :key="i" class="admin-perm-timeline-item">
+              <span class="admin-perm-timeline-dot" :class="'is-' + a.action" aria-hidden="true"></span>
+              <span class="admin-perm-audit-time">{{ formatAuditTime(a.ts) }}</span>
+              <span class="admin-perm-audit-main"><strong>{{ a.actor }}</strong> {{ permAuditActionText(a) }} <strong>{{ a.user }}</strong> 对 <code>{{ a.prefix }}</code> 的规则<span v-if="permAuditDetailText(a)" class="admin-perm-audit-detail">{{ permAuditDetailText(a) }}</span></span>
             </li>
           </ul>
           <button v-if="permAudit.length > 8" @click="permAuditExpanded = !permAuditExpanded">
@@ -1077,6 +1091,14 @@ pass = &lt;你的密码&gt;</pre>
         <p
           v-else-if="pickerTarget === 'rule'"
           class="admin-desc">可勾选多个文件夹，一次给「{{ newRule.user }}」批量授权。已有规则的文件夹已标记，不会重复新增。</p>
+        <div v-if="!pickerRootLoading && !pickerRootError" class="admin-picker-tools">
+          <label class="admin-sr-only" for="admin-picker-search">搜索文件夹</label>
+          <input id="admin-picker-search" type="text" v-model="pickerSearch" placeholder="搜索文件夹" />
+          <template v-if="pickerTarget === 'rule'">
+            <button type="button" @click="pickerSelectAllVisible">全选</button>
+            <button type="button" :disabled="!pickerMulti.length" @click="pickerMulti = []">清空</button>
+          </template>
+        </div>
         <div v-if="pickerRootLoading" class="admin-loading" role="status"><span class="admin-spinner" aria-hidden="true"></span>正在加载…</div>
         <div v-else-if="pickerRootError" class="admin-error">{{ pickerRootError }} <button @click="loadPickerRoot">重试</button></div>
         <ul v-else class="admin-list">
@@ -1085,10 +1107,10 @@ pass = &lt;你的密码&gt;</pre>
             class="admin-picker-row"
             :class="{ 'admin-picker-selected': pickerSelected === '' }"
             @click="pickerSelected = ''">
-            <span class="admin-tree-icon"><MimeIcon folder :size="18" /></span>
+            <span class="admin-perm-folder-icon"><MimeIcon folder :size="14" /></span>
             <span class="admin-name">根目录（/）</span>
           </li>
-          <li v-for="row in pickerRows" :key="row.key">
+          <li v-for="row in pickerVisibleRows" :key="row.key">
             <template v-if="row.kind === 'folder'">
               <div class="admin-tree-row admin-picker-row" :class="{ 'admin-picker-selected': pickerTarget === 'rule' ? pickerMulti.includes(row.prefix) : pickerSelected === row.prefix, 'admin-picker-hasrule': pickerTarget === 'rule' && !!permExistingAccess(row.prefix) }" :style="{ paddingLeft: (row.depth * 16) + 'px' }" @click="pickerRowClick(row)">
                 <button class="admin-tree-exp" :disabled="!!pickerLoading[row.prefix]" @click.stop="togglePickerNode(row)">{{ pickerExpanded[row.prefix] ? "▾" : "▸" }}</button>
@@ -1100,7 +1122,7 @@ pass = &lt;你的密码&gt;</pre>
                   :disabled="!!permExistingAccess(row.prefix)"
                   :aria-label="'选择 ' + row.prefix"
                   @click.stop="togglePickerMulti(row.prefix)" />
-                <span class="admin-tree-icon"><MimeIcon folder :size="18" /></span>
+                <span class="admin-perm-folder-icon"><MimeIcon folder :size="14" /></span>
                 <span
                   class="admin-name" :title="folderDisplayName(row.prefix)">{{ folderDisplayName(row.prefix) }}</span>
                 <span v-if="pickerTarget === 'rule' && permExistingAccess(row.prefix)" class="admin-perm-badge is-existing">已有规则 · {{ accessText(permExistingAccess(row.prefix)) }}</span>
@@ -1114,7 +1136,7 @@ pass = &lt;你的密码&gt;</pre>
               :style="{ paddingLeft: (row.depth * 16 + 32) + 'px' }">空文件夹</div>
           </li>
         </ul>
-        <div v-if="!pickerRootLoading && !pickerRootError && !pickerRows.length && pickerTarget !== 'move'" class="admin-empty">暂无文件夹</div>
+        <div v-if="!pickerRootLoading && !pickerRootError && !pickerVisibleRows.length && pickerTarget !== 'move'" class="admin-empty">{{ pickerSearch ? '没有匹配的文件夹' : '暂无文件夹' }}</div>
         <div class="admin-row">
           <span v-if="pickerTarget === 'rule'">已选 {{ pickerMulti.length }} 个文件夹</span>
           <span v-else>已选：{{ pickerTarget === 'move' && pickerSelected === '' ? '根目录（/）' : (pickerSelected || '未选择') }}</span>
@@ -1242,7 +1264,7 @@ pass = &lt;你的密码&gt;</pre>
             <div class="admin-tree-row" :style="{ paddingLeft: (row.depth * 16) + 'px' }">
               <button v-if="row.hasChildren" class="admin-tree-exp" @click="togglePermPreviewNode(row.prefix)">{{ permPreviewExpanded[row.prefix] ? "▾" : "▸" }}</button>
               <span v-else class="admin-tree-exp admin-tree-exp-empty" aria-hidden="true"></span>
-              <span class="admin-tree-icon"><MimeIcon folder :size="18" /></span>
+              <span class="admin-perm-folder-icon"><MimeIcon folder :size="14" /></span>
               <span class="admin-name" :title="row.prefix">{{ folderDisplayName(row.prefix) }}</span>
               <span class="admin-perm-badge" :class="'is-' + row.access">{{ permPreviewAccessText(row.access) }}</span>
             </div>
@@ -1467,6 +1489,8 @@ export default {
     permPreviewLoading: false,
     permPreviewError: '',
     permPreviewExpanded: {},
+    permCollapsed: {},
+    pickerSearch: '',
     pickerMulti: [],
     newRule: { user: '', prefixes: [], access: 'read' },
     // 上传限制
@@ -1688,10 +1712,17 @@ export default {
         .filter(Boolean);
     },
 
+    pickerVisibleRows() {
+      const q = this.pickerSearch.trim().toLowerCase();
+      if (!q) return this.pickerRows;
+      return this.pickerRows.filter((r) => r.kind === 'folder'
+        && r.prefix.toLowerCase().includes(q));
+    },
+
     newRuleSummary() {
-      if (!this.newRule.user) return '先选账号，再勾选文件夹。';
+      if (!this.newRule.user) return '尚未选择账号。';
       if (!this.newRule.prefixes.length) {
-        return '给「' + this.newRule.user + '」授权：还没选文件夹。';
+        return '给「' + this.newRule.user + '」授权：尚未选文件夹。';
       }
       return '「' + this.newRule.user + '」将可' + this.accessText(this.newRule.access)
         + '访问 ' + this.newRule.prefixes.length + ' 个文件夹及其子文件夹。';
@@ -3314,6 +3345,7 @@ export default {
       else if (target === 'rule') this.pickerMulti = [...this.newRule.prefixes];
       else if (target === 'move') this.pickerSelected = this.cwd;
       else this.pickerSelected = '';
+      this.pickerSearch = '';
       this.pickerOpen = true;
       this.loadPickerRoot();
     },
@@ -4895,6 +4927,52 @@ export default {
       }[access] || access;
     },
 
+    isPermCollapsed(g) {
+      if (this.permSearch.trim()) return false;
+      if (Object.prototype.hasOwnProperty.call(this.permCollapsed, g.user)) {
+        return !!this.permCollapsed[g.user];
+      }
+      return g.role === 'admin';
+    },
+
+    togglePermCollapsed(g) {
+      this.permCollapsed = {
+        ...this.permCollapsed,
+        [g.user]: !this.isPermCollapsed(g),
+      };
+      try {
+        localStorage.setItem('flarepan-perm-collapsed',
+          JSON.stringify(this.permCollapsed));
+      } catch (e) { /* 隐私模式下不持久化 */ }
+    },
+
+    formatAuditTime(t) {
+      if (!t) return '—';
+      const d = new Date(t);
+      if (isNaN(d.getTime())) return '—';
+      try {
+        const parts = new Intl.DateTimeFormat('zh-CN', {
+          timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit',
+          day: '2-digit', hour: '2-digit', minute: '2-digit',
+          hour12: false,
+        }).formatToParts(d);
+        const m = {};
+        for (const part of parts) m[part.type] = part.value;
+        return m.year + '-' + m.month + '-' + m.day + ' '
+          + m.hour + ':' + m.minute;
+      } catch (e) {
+        return this.formatDate(t);
+      }
+    },
+
+    pickerSelectAllVisible() {
+      const add = this.pickerVisibleRows
+        .filter((r) => r.kind === 'folder' && !this.permExistingAccess(r.prefix))
+        .map((r) => r.prefix)
+        .filter((f) => !this.pickerMulti.includes(f));
+      this.pickerMulti = [...this.pickerMulti, ...add];
+    },
+
     permAuditActionText(a) {
       return { add: '新增了', change: '修改了', delete: '删除了' }[a.action] || a.action;
     },
@@ -4913,6 +4991,11 @@ export default {
     if (new URL(window.location).searchParams.get('prism_error') === '1') {
       this.loginError = '统一登录未完成，请重试或用账号密码登录';
     }
+    try {
+      const saved = JSON.parse(
+        localStorage.getItem('flarepan-perm-collapsed') || '{}');
+      if (saved && typeof saved === 'object') this.permCollapsed = saved;
+    } catch (e) { /* 忽略损坏的本地状态 */ }
     this.checkStatus();
     this.$nextTick(() => {
       const el = this.$refs.loginUserInput;
@@ -7011,5 +7094,150 @@ export default {
   .admin-perm-stat strong { font-size: 20px; }
   .admin-page .admin-perm-eye { margin-left: 0; }
   .admin-perm-rule { flex-wrap: wrap; }
+}
+
+/* ---- 权限页第二轮打磨（2026-12-25）：折叠卡/下拉权限/紧凑概览 ---- */
+.admin-perm-topbar {
+  display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+  margin: 10px 0 14px;
+}
+.admin-perm-stats {
+  display: inline-flex; align-items: baseline; gap: 7px; flex-wrap: nowrap;
+  white-space: nowrap; margin: 0; padding: 8px 14px; font-size: 13.5px;
+  color: #43545a; background: rgba(255,255,255,0.55);
+  border: 1px solid rgba(57,144,155,0.16); border-radius: 999px;
+  backdrop-filter: blur(8px);
+}
+.admin-perm-stats strong { font-size: 16px; color: #1f5a63; }
+.admin-perm-dot { color: #9db8bc; }
+.admin-perm-toolbar { margin: 0 0 0 auto; flex-wrap: nowrap; }
+.admin-perm-toolbar input { flex: none; width: 190px; min-width: 0; }
+.admin-perm-card { padding: 10px 16px; }
+.admin-perm-card-head { flex-wrap: nowrap; }
+.admin-page .admin-perm-collapse {
+  display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0;
+  background: transparent; padding: 4px 2px; text-align: left; border-radius: 10px;
+}
+.admin-page .admin-perm-collapse:hover:not(:disabled) { background: rgba(57,144,155,0.08); }
+.admin-perm-chevron { flex: none; color: #256b73; transition: transform 0.25s ease; }
+.admin-perm-card.is-collapsed .admin-perm-chevron { transform: rotate(-90deg); }
+.admin-perm-user { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.admin-perm-role, .admin-perm-count { white-space: nowrap; flex: none; }
+.admin-page .admin-perm-eye { flex: none; white-space: nowrap; }
+.admin-perm-card-body {
+  display: grid; grid-template-rows: 1fr; opacity: 1; visibility: visible;
+  transition: grid-template-rows 0.28s ease, opacity 0.22s ease, visibility 0.28s;
+}
+.admin-perm-card.is-collapsed .admin-perm-card-body {
+  grid-template-rows: 0fr; opacity: 0; visibility: hidden;
+}
+.admin-perm-card-inner { overflow: hidden; min-height: 0; }
+.admin-perm-folder-icon {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 28px; height: 28px; border-radius: 8px;
+  background: linear-gradient(135deg, #2aa79b, #1f7a8c);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.35);
+}
+.admin-perm-folder-icon .file-icon {
+  width: auto; height: auto; padding: 0; margin: 0; background: transparent;
+  display: flex;
+}
+.admin-perm-folder-icon svg { fill: #fff; display: block; }
+.admin-page button.admin-perm-badge {
+  display: inline-flex; align-items: center; gap: 3px; min-height: 36px;
+}
+.admin-page .admin-perm-del { color: #7d8a8e; padding: 8px 10px; }
+.admin-page .admin-perm-del:hover:not(:disabled),
+.admin-page .admin-perm-del:focus-visible {
+  color: #b3261e; background: #f9e3e1;
+}
+.admin-perm-step { align-items: stretch; }
+.admin-perm-step > button, .admin-perm-step select { width: 100%; box-sizing: border-box; }
+.admin-page .admin-perm-step > button:disabled {
+  background: rgba(57,144,155,0.10); color: #4d6a70; opacity: 1; cursor: not-allowed;
+}
+.admin-perm-step-hint { font-size: 12.5px; color: #5c6b70; white-space: nowrap; }
+.admin-page select.admin-perm-access-select {
+  appearance: none; -webkit-appearance: none; cursor: pointer;
+  padding-right: 36px; color: #1f5a63; font-weight: 600;
+  background-color: rgba(227,238,240,0.9);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23256b73' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 12px center;
+  background-size: 16px;
+}
+.admin-perm-badge.is-existing { background: #dcebee; color: #17444c; font-weight: 600; }
+.admin-picker-hasrule { opacity: 1; }
+.admin-picker {
+  background: rgba(255,255,255,0.82);
+  backdrop-filter: blur(18px) saturate(1.4);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  border: 1px solid rgba(255,255,255,0.65);
+  border-radius: 16px;
+}
+.admin-picker-tools {
+  display: flex; gap: 8px; align-items: center; margin: 0 0 10px; flex-wrap: wrap;
+}
+.admin-picker-tools input { flex: 1; min-width: 140px; }
+.admin-picker-tools button { flex: none; }
+.admin-picker .admin-list { gap: 4px; }
+.admin-picker .admin-list li { padding: 5px 10px; border-radius: 10px; }
+.admin-picker .admin-tree-row { min-height: 40px; }
+.admin-page .admin-picker .admin-tree-exp { width: 40px; height: 40px; min-height: 40px; flex: none; }
+.admin-picker-check {
+  appearance: none; -webkit-appearance: none; width: 22px; height: 22px;
+  flex: none; margin: 0; border: 2px solid rgba(57,144,155,0.55);
+  border-radius: 6px; background: rgba(255,255,255,0.85); cursor: pointer;
+  display: inline-grid; place-content: center;
+}
+.admin-picker-check:checked { background: rgb(57,144,155); border-color: rgb(57,144,155); }
+.admin-picker-check:checked::after {
+  content: ""; width: 11px; height: 6px;
+  border-left: 2.5px solid #fff; border-bottom: 2.5px solid #fff;
+  transform: rotate(-45deg) translate(1px,-1px);
+}
+.admin-picker-check:disabled { opacity: 0.45; cursor: not-allowed; }
+.admin-perm-timeline { position: relative; gap: 0 !important; }
+.admin-perm-timeline-item {
+  position: relative; display: flex; gap: 10px; align-items: baseline;
+  padding: 7px 0 7px 20px; flex-wrap: wrap;
+}
+.admin-perm-timeline-item::before {
+  content: ""; position: absolute; left: 5px; top: 0; bottom: 0;
+  width: 2px; background: rgba(57,144,155,0.22);
+}
+.admin-perm-timeline-item:first-child::before { top: 14px; }
+.admin-perm-timeline-item:last-child::before { bottom: calc(100% - 14px); }
+.admin-perm-timeline-dot {
+  position: absolute; left: 0; top: 12px; width: 12px; height: 12px;
+  border-radius: 50%; background: #2aa79b; border: 2px solid #fff;
+  box-shadow: 0 0 0 1px rgba(57,144,155,0.35); z-index: 1;
+}
+.admin-perm-timeline-dot.is-delete { background: #c0392b; }
+.admin-perm-timeline-dot.is-change { background: #d99a16; }
+.admin-perm-audit-time { margin: 0; font-size: 12.5px; color: #5c6b70; font-variant-numeric: tabular-nums; }
+.admin-perm-audit-main { flex: 1; min-width: 180px; }
+.admin-perm-audit-main code { overflow-wrap: anywhere; }
+.admin-perm-audit-detail { color: #43545a; }
+@media (max-width: 768px) {
+  .admin-perm-topbar { gap: 10px; }
+  .admin-perm-stats { font-size: 12.5px; padding: 7px 12px; }
+  .admin-perm-toolbar { margin-left: 0; width: 100%; }
+  .admin-perm-toolbar input { flex: 1; width: auto; }
+  .admin-perm-card { padding: 8px 12px; }
+  .admin-page .admin-perm-eye { margin-left: 0; padding: 8px 8px; }
+  .admin-perm-count { display: none; }
+  .admin-perm-role { display: none; }
+  .admin-perm-avatar { width: 30px; height: 30px; font-size: 14px; }
+  .admin-perm-eye span { display: none; }
+  .admin-perm-rule { flex-wrap: nowrap; }
+  .admin-page .admin-perm-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
+  .admin-picker { padding: 18px 14px; }
+  .admin-perm-rule { gap: 6px; }
+  .admin-page .admin-perm-path { padding: 6px 0; }
+  .admin-page button.admin-perm-badge { padding: 4px 8px; }
+  .admin-page .admin-perm-del { padding: 8px 4px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .admin-perm-card-body, .admin-perm-chevron { transition: none; }
 }
 </style>
