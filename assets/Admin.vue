@@ -2,7 +2,7 @@
   <div class="admin-page">
     <!-- 登录页：整页表单，杜绝遮罩冒泡误关 -->
     <div v-if="view === 'login'" class="admin-login">
-      <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261225-03" alt="" />FlarePan 管理后台</a></h1>
+      <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261225-04" alt="" />FlarePan 管理后台</a></h1>
       <form class="admin-form" @submit.prevent="doLogin">
         <label for="admin-login-user">账号
           <input id="admin-login-user" ref="loginUserInput" v-model="loginUser" placeholder="账号" autocomplete="username" autofocus />
@@ -30,7 +30,7 @@
     <!-- 控制台 -->
     <div v-else class="admin-console">
       <div class="admin-bar">
-        <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261225-03" alt="" />FlarePan 管理后台</a></h1>
+        <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261225-04" alt="" />FlarePan 管理后台</a></h1>
         <span v-if="user" class="admin-who">当前账号：{{ user }}</span>
         <button @click="doLogout" class="admin-btn">退出</button>
       </div>

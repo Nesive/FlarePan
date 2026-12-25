@@ -17,6 +17,7 @@ import {
   sessionCookieHeader,
 } from '@/utils/read-auth';
 import {
+  handlePrismBackchannelLogout,
   handlePrismCallback,
   handlePrismLogin,
   prismEnabled,
@@ -32,6 +33,11 @@ function json(body, status, extraHeaders) {
 
 export async function onRequestPost(context) {
   const action = (context.params.action || [])[0];
+  // Prism backchannel logout (server-to-server, signed token).
+  if (action === 'prism' &&
+      (context.params.action || [])[1] === 'backchannel-logout') {
+    return handlePrismBackchannelLogout(context);
+  }
   if (action === 'login') {
     let body;
     try {

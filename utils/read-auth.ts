@@ -1523,11 +1523,73 @@ function base64urlDecode(value) {
   return new TextDecoder().decode(bytes);
 }
 
-export async function createSessionValue(env, user) {
+// Password sessions keep the legacy 3-part value
+// (user.exp.sig) and are never touched by Prism revocation.
+// Prism-issued sessions carry a signed 4th meta segment
+// ({a:'prism', sub, sid, iat}) so a backchannel logout_token can
+// revoke exactly those sessions via prism_session_revocations:
+// a sid row kills that Prism session, a NULL-sid row kills every
+// Prism session for the sub issued at or before revoked_at_ms
+// (a later re-login issues a fresh iat and works again).
+export async function createSessionValue(env, user, meta) {
   const exp = Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS;
-  const payload = `${base64urlEncode(user)}.${exp}`;
+  let payload = `${base64urlEncode(user)}.${exp}`;
+  if (meta && meta.auth === 'prism') {
+    payload += '.' + base64urlEncode(JSON.stringify({
+      a: 'prism',
+      sub: String(meta.sub || ''),
+      sid: typeof meta.sid === 'string' ? meta.sid : '',
+      iat: Date.now(),
+    }));
+  }
   const sig = await hmacHex(env['SESSION_SECRET'] || '', payload);
   return `${payload}.${sig}`;
+}
+
+const PRISM_REVOCATIONS_DDL =
+  'CREATE TABLE IF NOT EXISTS prism_session_revocations (' +
+  'id INTEGER PRIMARY KEY AUTOINCREMENT, sub TEXT NOT NULL, ' +
+  'sid TEXT, revoked_at_ms INTEGER NOT NULL)';
+const PRISM_REVOCATION_KEEP_MS = 8 * 24 * 3600 * 1000;
+
+export async function ensurePrismRevocationsTable(db) {
+  if (!db) return;
+  await db.prepare(PRISM_REVOCATIONS_DDL).run();
+}
+
+// Records one backchannel revocation and prunes rows older than
+// the session TTL (+1 day), which can no longer match anything.
+export async function recordPrismRevocation(db, sub, sid) {
+  await ensurePrismRevocationsTable(db);
+  const now = Date.now();
+  await db.prepare(
+    'INSERT INTO prism_session_revocations (sub, sid, revoked_at_ms) ' +
+    'VALUES (?, ?, ?)'
+  ).bind(sub, sid || null, now).run();
+  await db.prepare(
+    'DELETE FROM prism_session_revocations WHERE revoked_at_ms < ?'
+  ).bind(now - PRISM_REVOCATION_KEEP_MS).run();
+}
+
+async function prismSessionRevoked(db, meta) {
+  if (!db || !meta.sub) return true; // fail closed, Prism sessions only
+  const query = () => db.prepare(
+    'SELECT 1 AS hit FROM prism_session_revocations WHERE sub = ? ' +
+    'AND ((sid IS NOT NULL AND sid = ?) ' +
+    'OR (sid IS NULL AND revoked_at_ms >= ?)) LIMIT 1'
+  ).bind(meta.sub, meta.sid || '', meta.iat || 0).first();
+  try {
+    return !!(await query());
+  } catch {
+    // Table not created yet (first revocation has not happened and
+    // the migration was missed): create it and ask once more.
+    try {
+      await ensurePrismRevocationsTable(db);
+      return !!(await query());
+    } catch {
+      return true;
+    }
+  }
 }
 
 function identityFromAccountRow(row) {
@@ -1591,12 +1653,21 @@ async function authenticateUser(env, db, username, password) {
 async function verifySessionValue(env, value, db) {
   try {
     const parts = (value || '').split('.');
-    if (parts.length !== 3) return null;
-    const [userB64, expStr, sig] = parts;
+    if (parts.length !== 3 && parts.length !== 4) return null;
+    const sig = parts[parts.length - 1];
+    const payload = parts.slice(0, -1).join('.');
+    const [userB64, expStr] = parts;
     const exp = parseInt(expStr, 10);
     if (!Number.isFinite(exp) || exp * 1000 < Date.now()) return null;
-    const expected = await hmacHex(env['SESSION_SECRET'] || '', `${userB64}.${expStr}`);
+    const expected = await hmacHex(env['SESSION_SECRET'] || '', payload);
     if (!timingSafeEqual(expected, sig)) return null;
+    if (parts.length === 4) {
+      const meta = JSON.parse(base64urlDecode(parts[2]));
+      if (!meta || meta.a !== 'prism' ||
+          typeof meta.sub !== 'string' || !meta.sub ||
+          typeof meta.iat !== 'number') return null;
+      if (await prismSessionRevoked(db, meta)) return null;
+    }
     const user = base64urlDecode(userB64);
     return resolveUser(env, db, user);
   } catch {

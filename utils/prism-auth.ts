@@ -24,8 +24,10 @@
 
 import {
   createSessionValue,
+  ensurePrismRevocationsTable,
   getAccountsConfig,
   getAdminAccount,
+  recordPrismRevocation,
   sessionCookieHeader,
   timingSafeEqual,
 } from './read-auth';
@@ -266,13 +268,15 @@ export async function handlePrismLogin(context) {
   return new Response(null, { status: 302, headers });
 }
 
-async function verifyIdToken(discovery, config, idToken, expectedNonce) {
-  const parts = String(idToken).split('.');
-  if (parts.length !== 3) throw new Error('malformed id_token');
+async function verifyRs256(discovery, token) {
+  const parts = String(token).split('.');
+  if (parts.length !== 3 || String(token).length > 8192) {
+    throw new Error('malformed token');
+  }
   const header = JSON.parse(
     new TextDecoder().decode(b64urlDecode(parts[0])));
   if (header.alg !== 'RS256' || typeof header.kid !== 'string') {
-    throw new Error('unexpected id_token header');
+    throw new Error('unexpected token header');
   }
   const jwksResponse = await fetch(discovery.jwksUri, {
     headers: { accept: 'application/json' },
@@ -280,16 +284,24 @@ async function verifyIdToken(discovery, config, idToken, expectedNonce) {
   if (!jwksResponse.ok) throw new Error('jwks fetch failed');
   const jwks = await jwksResponse.json();
   const jwk = (jwks.keys || []).find((key) => key.kid === header.kid);
-  if (!jwk) throw new Error('id_token kid not in jwks');
+  if (!jwk) throw new Error('token kid not in jwks');
   const key = await crypto.subtle.importKey(
     'jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
     false, ['verify']);
   const valid = await crypto.subtle.verify(
     'RSASSA-PKCS1-v1_5', key, b64urlDecode(parts[2]),
     enc.encode(parts[0] + '.' + parts[1]));
-  if (!valid) throw new Error('id_token signature invalid');
+  if (!valid) throw new Error('token signature invalid');
   const claims = JSON.parse(
     new TextDecoder().decode(b64urlDecode(parts[1])));
+  if (!claims || typeof claims !== 'object') {
+    throw new Error('token claims malformed');
+  }
+  return { header, claims };
+}
+
+async function verifyIdToken(discovery, config, idToken, expectedNonce) {
+  const { claims } = await verifyRs256(discovery, idToken);
   const now = Math.floor(Date.now() / 1000);
   const audiences = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
   if (claims.iss !== config.issuer) throw new Error('iss mismatch');
@@ -391,10 +403,21 @@ export async function handlePrismCallback(context) {
     if (claims.preferred_username !== config.allowedUsername) {
       return loginErrorRedirect(next);
     }
+    if (typeof claims.sub !== 'string' || !claims.sub) {
+      return loginErrorRedirect(next);
+    }
     const db = env.DB || null;
     const adminUser = await resolvePrismAdminUser(env, db, config);
     if (!adminUser) return loginErrorRedirect(next);
-    const value = await createSessionValue(env, adminUser);
+    // Revocation table must exist before a Prism session is issued,
+    // so its per-request revocation check never fails closed on a
+    // missing table. Best effort: the check self-heals too.
+    try { await ensurePrismRevocationsTable(db); } catch { /* noop */ }
+    const value = await createSessionValue(env, adminUser, {
+      auth: 'prism',
+      sub: claims.sub,
+      sid: typeof claims.sid === 'string' ? claims.sid : '',
+    });
     const headers = new Headers({
       Location: next,
       'Cache-Control': 'no-store',
@@ -406,4 +429,83 @@ export async function handlePrismCallback(context) {
   } catch {
     return loginErrorRedirect(next);
   }
+}
+
+const BACKCHANNEL_LOGOUT_EVENT =
+  'http://schemas.openid.net/event/backchannel-logout';
+
+// OIDC Back-Channel Logout receiver: Prism POSTs a signed
+// logout_token (form field) when the owner's Prism session ends
+// or the password changes. Verification is strict (RS256 via
+// JWKS, typ logout+jwt, iss, aud = this client, exp, events,
+// no nonce, sub present); any failure is a 400 and revokes
+// nothing. A valid token only ever revokes Prism-issued admin
+// sessions carrying the same sub (and sid, when present) —
+// password sessions, regular/share accounts and extraction-code
+// access are untouched. A token for some other Prism user is
+// recorded harmlessly: no local session carries that sub, since
+// only the configured owner can obtain a Prism session here.
+export async function handlePrismBackchannelLogout(context) {
+  const { request, env } = context;
+  const json = (body, status) => new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      'Content-Type': 'application/json',
+      'Cache-Control': 'no-store',
+    },
+  });
+  const config = prismConfig(env);
+  if (!config || !env.DB) return json({ ok: false }, 400);
+  let token = '';
+  try {
+    const form = await request.formData();
+    token = String(form.get('logout_token') || '');
+  } catch {
+    return json({ ok: false }, 400);
+  }
+  if (!token) return json({ ok: false }, 400);
+  let claims;
+  try {
+    const discovery = await discover(config.issuer);
+    const verified = await verifyRs256(discovery, token);
+    if (verified.header.typ !== 'logout+jwt') {
+      throw new Error('logout_token typ mismatch');
+    }
+    claims = verified.claims;
+    const now = Math.floor(Date.now() / 1000);
+    const audiences = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
+    if (claims.iss !== config.issuer) throw new Error('iss mismatch');
+    if (!audiences.includes(config.clientId)) {
+      throw new Error('aud mismatch');
+    }
+    if (typeof claims.exp !== 'number' || claims.exp <= now) {
+      throw new Error('logout_token expired');
+    }
+    if (typeof claims.iat !== 'number' || claims.iat > now + 300 ||
+        claims.iat < now - 600) {
+      throw new Error('iat out of range');
+    }
+    if (!claims.events || typeof claims.events !== 'object' ||
+        !(BACKCHANNEL_LOGOUT_EVENT in claims.events)) {
+      throw new Error('events mismatch');
+    }
+    if ('nonce' in claims) throw new Error('nonce present');
+    if (typeof claims.sub !== 'string' || !claims.sub) {
+      throw new Error('sub missing');
+    }
+    if ('sid' in claims &&
+        (typeof claims.sid !== 'string' || !claims.sid)) {
+      throw new Error('sid malformed');
+    }
+  } catch {
+    return json({ ok: false }, 400);
+  }
+  try {
+    await recordPrismRevocation(
+      env.DB, claims.sub,
+      typeof claims.sid === 'string' ? claims.sid : null);
+  } catch {
+    return json({ ok: false }, 500);
+  }
+  return json({ ok: true }, 200);
 }
