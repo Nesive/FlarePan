@@ -1943,3 +1943,54 @@ html[data-skin="starship"] .admin-tree-icon .file-icon {
   box-shadow: none;
   color: #7df3ff;
 }
+
+/* ---- 权限页星舰皮肤（2026-12-25） ---- */
+html[data-skin="starship"] .admin-perm-stat,
+html[data-skin="starship"] .admin-perm-card {
+  background: rgba(13, 27, 48, 0.72);
+  border: 1px solid rgba(0, 229, 255, 0.25);
+  box-shadow: 0 0 18px rgba(0, 229, 255, 0.12);
+}
+html[data-skin="starship"] .admin-perm-stat strong { color: #00e5ff; }
+html[data-skin="starship"] .admin-perm-stat span,
+html[data-skin="starship"] .admin-perm-count,
+html[data-skin="starship"] .admin-perm-note,
+html[data-skin="starship"] .admin-perm-summary { color: #b9d4e8; }
+html[data-skin="starship"] .admin-perm-avatar {
+  background: rgba(0, 229, 255, 0.18);
+  color: #7df3ff;
+  border: 1px solid rgba(0, 229, 255, 0.5);
+}
+html[data-skin="starship"] .admin-perm-role { background: rgba(0, 229, 255, 0.14); color: #7df3ff; }
+html[data-skin="starship"] .admin-perm-role.is-admin { background: rgba(255, 209, 102, 0.18); color: #ffd166; }
+html[data-skin="starship"] .admin-perm-role.is-off { background: rgba(255, 255, 255, 0.1); color: #b9d4e8; }
+html[data-skin="starship"] .admin-page .admin-perm-eye { color: #7df3ff; }
+html[data-skin="starship"] .admin-perm-rule { border-top-color: rgba(0, 229, 255, 0.16); }
+html[data-skin="starship"] .admin-page .admin-perm-path { color: #eaf6ff; background: transparent; box-shadow: none; }
+html[data-skin="starship"] .admin-page .admin-perm-path:hover:not(:disabled) { color: #7df3ff; }
+html[data-skin="starship"] .admin-perm-badge.is-read { background: rgba(0, 229, 255, 0.16); color: #7df3ff; }
+html[data-skin="starship"] .admin-page button.admin-perm-badge.is-read:hover:not(:disabled) { background: rgba(0, 229, 255, 0.3); }
+html[data-skin="starship"] .admin-perm-badge.is-write { background: #00b8cc; color: #04222b; }
+html[data-skin="starship"] .admin-page button.admin-perm-badge.is-write:hover:not(:disabled) { background: #00e5ff; }
+html[data-skin="starship"] .admin-perm-badge.is-none { background: rgba(255, 107, 107, 0.2); color: #ffb3b3; }
+html[data-skin="starship"] .admin-perm-badge.is-admin { background: rgba(255, 209, 102, 0.18); color: #ffd166; }
+html[data-skin="starship"] .admin-perm-badge.is-public { background: rgba(255, 255, 255, 0.12); color: #d7e9f5; }
+html[data-skin="starship"] .admin-perm-badge.is-traverse { background: rgba(167, 139, 250, 0.22); color: #d3c2ff; }
+html[data-skin="starship"] .admin-perm-badge.is-existing { background: rgba(255, 255, 255, 0.1); color: #b9d4e8; }
+html[data-skin="starship"] .admin-page .admin-perm-del { color: #ffb3b3; }
+html[data-skin="starship"] .admin-page .admin-perm-del:hover:not(:disabled) { background: rgba(255, 107, 107, 0.18); }
+html[data-skin="starship"] .admin-perm-step-no { background: #00b8cc; color: #04222b; }
+html[data-skin="starship"] .admin-perm-picked { color: #7df3ff; }
+html[data-skin="starship"] .admin-perm-access-cards button span { color: #b9d4e8; }
+html[data-skin="starship"] .admin-page .admin-perm-access-cards button.on {
+  border-color: #00e5ff;
+  background: rgba(0, 229, 255, 0.14);
+}
+html[data-skin="starship"] .admin-perm-chip { background: rgba(0, 229, 255, 0.14); color: #7df3ff; }
+html[data-skin="starship"] .admin-page .admin-perm-chip button { color: #7df3ff; }
+html[data-skin="starship"] .admin-page .admin-perm-chip button:hover:not(:disabled) { background: rgba(0, 229, 255, 0.28); }
+html[data-skin="starship"] .admin-perm-batch .is-added { color: #7df3ff; }
+html[data-skin="starship"] .admin-perm-batch .is-skipped { color: #b9d4e8; }
+html[data-skin="starship"] .admin-perm-batch .is-invalid { color: #ffb3b3; }
+html[data-skin="starship"] .admin-perm-audit-time { color: #8fb3cc; }
+html[data-skin="starship"] .admin-picker-check { accent-color: #00e5ff; }
