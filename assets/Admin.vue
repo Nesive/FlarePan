@@ -2,7 +2,7 @@
   <div class="admin-page">
     <!-- 登录页：整页表单，杜绝遮罩冒泡误关 -->
     <div v-if="view === 'login'" class="admin-login">
-      <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261225-04" alt="" />FlarePan 管理后台</a></h1>
+      <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261226-01" alt="" />FlarePan 管理后台</a></h1>
       <form class="admin-form" @submit.prevent="doLogin">
         <label for="admin-login-user">账号
           <input id="admin-login-user" ref="loginUserInput" v-model="loginUser" placeholder="账号" autocomplete="username" autofocus />
@@ -30,7 +30,7 @@
     <!-- 控制台 -->
     <div v-else class="admin-console">
       <div class="admin-bar">
-        <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261225-04" alt="" />FlarePan 管理后台</a></h1>
+        <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261226-01" alt="" />FlarePan 管理后台</a></h1>
         <span v-if="user" class="admin-who">当前账号：{{ user }}</span>
         <button @click="doLogout" class="admin-btn">退出</button>
       </div>
@@ -580,13 +580,14 @@
       <!-- 统计排行页 -->
       <section v-if="tab === 'stats'">
         <h2>统计排行</h2>
-        <details class="admin-help"><summary>统计口径</summary><p>创建分享与打开分享页记在被分享的文件夹上，实际下载记在文件上（经分享下载的也同时记到该文件夹）。预览与流式播放不算下载，同一访客 10 分钟内重复下载同一文件只计一次。统计只存索引码、日期与次数，不存提取码、链接、IP 与文件名；文件名在这里按索引码反查显示。</p></details>
+        <details class="admin-help"><summary>统计口径</summary><p>创建分享与打开分享页记在被分享的文件夹上，下载记在文件上（经分享下载的也同时记到该文件夹）。网页下载与 WebDAV 下载分开统计（OpenList 挂载经 WebDAV 读取计入 WebDAV 下载），转化率只按网页下载计算。预览与流式播放不算下载，同一访客 10 分钟内重复下载同一文件只计一次（分片与拖动不重复计）。统计只存索引码、日期与次数，不存提取码、链接、IP 与文件名；文件名在这里按索引码反查显示。</p></details>
         <div class="admin-row stats-range" role="group" aria-label="统计范围">
           <button v-for="r in statsRanges" :key="r.id" class="stats-range-btn"
             :class="{ on: statsRange === r.id }" @click="setStatsRange(r.id)">{{ r.label }}</button>
           <label class="stats-sort-select"><span>排序</span>
             <select v-model="statsSort" aria-label="排序方式" @change="loadStats">
-              <option value="downloads">下载次数</option>
+              <option value="downloads">网页下载</option>
+              <option value="davDownloads">WebDAV 下载</option>
               <option value="shares">分享次数</option>
               <option value="opens">打开次数</option>
               <option value="conversion">转化率</option>
@@ -608,12 +609,18 @@
             </div>
             <div class="admin-ov-card">
               <div class="admin-ov-num">{{ stats.totals.downloads }}</div>
-              <div class="admin-ov-label">实际下载</div>
+              <div class="admin-ov-label">网页下载</div>
+              <div class="stats-total-note">不含 WebDAV</div>
+            </div>
+            <div class="admin-ov-card">
+              <div class="admin-ov-num">{{ stats.totals.davDownloads || 0 }}</div>
+              <div class="admin-ov-label">WebDAV 下载</div>
+              <div class="stats-total-note">含 OpenList 挂载读取</div>
             </div>
             <div class="admin-ov-card">
               <div class="admin-ov-num">{{ statsConversionText }}</div>
               <div class="admin-ov-label">分享页转化率</div>
-              <div class="stats-total-note">下载含直链，超过打开时不计转化</div>
+              <div class="stats-total-note">只算网页下载，超过打开时不计转化</div>
             </div>
           </div>
           <div v-if="stats.rows.length" class="stats-table-wrap">
@@ -625,7 +632,8 @@
                   <th>索引码</th>
                   <th class="stats-num"><button class="stats-sort" :class="{ on: statsSort === 'shares' }" @click="setStatsSort('shares')">分享次数{{ statsSort === 'shares' ? ' ↓' : '' }}</button></th>
                   <th class="stats-num"><button class="stats-sort" :class="{ on: statsSort === 'opens' }" @click="setStatsSort('opens')">打开次数{{ statsSort === 'opens' ? ' ↓' : '' }}</button></th>
-                  <th class="stats-num"><button class="stats-sort" :class="{ on: statsSort === 'downloads' }" @click="setStatsSort('downloads')">下载次数{{ statsSort === 'downloads' ? ' ↓' : '' }}</button></th>
+                  <th class="stats-num"><button class="stats-sort" :class="{ on: statsSort === 'downloads' }" @click="setStatsSort('downloads')">网页下载{{ statsSort === 'downloads' ? ' ↓' : '' }}</button></th>
+                  <th class="stats-num"><button class="stats-sort" :class="{ on: statsSort === 'davDownloads' }" @click="setStatsSort('davDownloads')">WebDAV{{ statsSort === 'davDownloads' ? ' ↓' : '' }}</button></th>
                   <th class="stats-num"><button class="stats-sort" :class="{ on: statsSort === 'conversion' }" @click="setStatsSort('conversion')">转化率{{ statsSort === 'conversion' ? ' ↓' : '' }}</button></th>
                 </tr>
               </thead>
@@ -646,9 +654,10 @@
                     </span>
                   </td>
                   <td class="stats-code" data-label="索引码"><code>{{ r.code }}</code></td>
-                  <td class="stats-num" data-label="分享次数">{{ r.shares }}</td>
-                  <td class="stats-num" data-label="打开次数">{{ r.opens }}</td>
-                  <td class="stats-num stats-downloads" data-label="下载次数">{{ r.downloads }}</td>
+                  <td class="stats-num" data-label="分享">{{ r.shares }}</td>
+                  <td class="stats-num" data-label="打开">{{ r.opens }}</td>
+                  <td class="stats-num stats-downloads" data-label="网页下载">{{ r.downloads }}</td>
+                  <td class="stats-num" data-label="WebDAV">{{ r.davDownloads || 0 }}</td>
                   <td class="stats-num" data-label="转化率">
                     <span v-if="r.conversion === null" class="stats-none">—</span>
                     <span v-else class="stats-conv"><span class="stats-conv-bar"><span class="stats-conv-fill" :style="{ width: Math.min(100, r.conversion * 100) + '%' }"></span></span>{{ Math.round(r.conversion * 100) }}%</span>
@@ -6528,20 +6537,21 @@ export default {
 .admin-page .stats-range-btn { border-radius: 50px; padding: 8px 18px; cursor: pointer; }
 .admin-page .stats-range-btn.on { background: rgb(44, 125, 134); color: #fff; }
 .admin-page .stats-refresh { margin-left: auto; border-radius: 50px; cursor: pointer; }
-.stats-totals { grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: stretch; }
+.stats-totals { grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: stretch; }
 .stats-totals .admin-ov-card { min-width: 0; }
 .stats-total-note { margin-top: 4px; font-size: 12px; line-height: 1.45; color: #5f6b72; }
 .stats-table-wrap { overflow-x: auto; border-radius: 14px; background: rgba(255, 255, 255, 0.75); }
-.stats-table { width: 100%; min-width: 760px; border-collapse: collapse; table-layout: fixed; font-size: 14px; }
+.stats-table { width: 100%; min-width: 740px; border-collapse: collapse; table-layout: fixed; font-size: 14px; }
 .stats-table th, .stats-table td { box-sizing: border-box; padding: 12px 10px; text-align: left; border-bottom: 1px solid rgba(0, 0, 0, 0.07); vertical-align: middle; }
 .stats-table thead th { font-size: 13px; color: #4c5a61; white-space: nowrap; }
 .stats-table tbody tr:last-child td { border-bottom: none; }
 .stats-table tbody tr:hover { background: rgba(57, 144, 155, 0.07); }
 .stats-table th:nth-child(1) { width: 44px; }
-.stats-table th:nth-child(3) { width: 98px; }
-.stats-table th:nth-child(4), .stats-table th:nth-child(5) { width: 78px; }
-.stats-table th:nth-child(6) { width: 90px; }
-.stats-table th:nth-child(7) { width: 116px; }
+.stats-table th:nth-child(3) { width: 92px; }
+.stats-table th:nth-child(4), .stats-table th:nth-child(5) { width: 64px; }
+.stats-table th:nth-child(6) { width: 82px; }
+.stats-table th:nth-child(7) { width: 82px; }
+.stats-table th:nth-child(8) { width: 98px; }
 .stats-rank { text-align: center !important; }
 .stats-rank-badge { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; background: rgba(57, 144, 155, 0.14); color: rgb(44, 125, 134); font-weight: bold; font-size: 13px; }
 .stats-rank-1 { background: linear-gradient(135deg, #f6c453, #e09f1f); color: #fff; }
@@ -6777,7 +6787,7 @@ export default {
   .stats-table thead { display: none; }
   .stats-table tbody { display: block; }
   .stats-table tbody tr {
-    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
     column-gap: 8px; row-gap: 12px; align-items: start;
     margin-bottom: 12px; padding: 14px;
     background: rgba(255, 255, 255, 0.75); border-radius: 14px;
@@ -6785,12 +6795,12 @@ export default {
   }
   .stats-table td { border-bottom: none; padding: 0; min-width: 0; }
   .stats-table td.stats-rank { grid-column: 1; grid-row: 1; text-align: left !important; padding-top: 5px; }
-  .stats-table td.stats-name { grid-column: 2 / 5; grid-row: 1; }
+  .stats-table td.stats-name { grid-column: 2 / 4; grid-row: 1; }
   .stats-table td.stats-name::before, .stats-table td.stats-rank::before,
   .stats-table td.stats-code::before { content: none; }
-  .stats-table td.stats-code { grid-column: 1 / 5; grid-row: 2; }
+  .stats-table td.stats-code { grid-column: 1 / 4; grid-row: 2; }
   .stats-table td.stats-num {
-    grid-row: 3; display: flex; flex-direction: column; align-items: flex-end; gap: 2px;
+    display: flex; flex-direction: column; align-items: flex-end; gap: 2px;
     text-align: right !important; font-size: 16px;
   }
   .stats-table td.stats-num::before {

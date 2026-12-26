@@ -1,8 +1,10 @@
 // Server-side aggregate statistics for shares and downloads
-// (2026-12-18). Three event kinds are counted in D1, aggregated per
-// day: share_create (an admin created a share for a folder),
-// share_open (a visitor loaded a live share page) and download (a
-// real file download through /raw/).
+// (2026-12-18; dav_download added 2026-12-26). Four event kinds are
+// counted in D1, aggregated per day: share_create (an admin created
+// a share for a folder), share_open (a visitor loaded a live share
+// page), download (a real file download through /raw/) and
+// dav_download (a real file download through WebDAV GET, including
+// OpenList mounts reading over WebDAV).
 //
 // Privacy contract: the aggregate table stores ONLY the file/folder
 // index code, the event kind, the day (Asia/Shanghai) and a count.
@@ -34,7 +36,8 @@
 
 import { ensureIndexEntry, INDEX_CODE_RE } from '@/utils/file-index';
 
-export const STAT_EVENTS = ['share_create', 'share_open', 'download'];
+export const STAT_EVENTS = [
+  'share_create', 'share_open', 'download', 'dav_download'];
 export const DOWNLOAD_DEDUPE_SECONDS = 10 * 60;
 
 let statsTablesReady = false;
@@ -131,8 +134,15 @@ export async function recordStat(context, code, event, options) {
       const ip = context.request.headers.get('CF-Connecting-IP')
         || context.request.headers.get('X-Forwarded-For') || 'unknown';
       const salt = context.env['SESSION_SECRET'] || 'flarepan-stats';
-      const hash = await sha256Hex(
-        `${salt}\n${ip}\n${ua}\n${code}\n${event}`);
+      // options.dedupeKey is an authenticated account name (WebDAV):
+      // the account alone is the dedupe identity, so Range slices
+      // from a client whose IP rotates (or an OpenList mount) still
+      // count once. Anonymous callers dedupe on IP + User-Agent.
+      // Only the salted hash is stored, never the raw values.
+      const account = (options && options.dedupeKey) || '';
+      const hash = await sha256Hex(account
+        ? `${salt}\nacct:${account}\n${code}\n${event}`
+        : `${salt}\n${ip}\n${ua}\n${code}\n${event}`);
       const now = Math.floor(Date.now() / 1000);
       const existing = await db.prepare(
         'SELECT expires_at FROM stats_dedupe WHERE hash = ?'
@@ -200,6 +210,7 @@ export async function leaderboard(db, range, sort) {
         shares: 0,
         opens: 0,
         downloads: 0,
+        davDownloads: 0,
       };
       byCode.set(row.code, entry);
     }
@@ -207,6 +218,7 @@ export async function leaderboard(db, range, sort) {
     if (row.event === 'share_create') entry.shares += n;
     else if (row.event === 'share_open') entry.opens += n;
     else if (row.event === 'download') entry.downloads += n;
+    else if (row.event === 'dav_download') entry.davDownloads += n;
   }
   const rows = [...byCode.values()].map((r) => ({
     ...r,
@@ -214,25 +226,32 @@ export async function leaderboard(db, range, sort) {
     // the share page; when downloads exceed opens the ratio is
     // not a conversion rate, so report null (UI shows —) instead
     // of a misleading >100% figure.
+    // WebDAV downloads never enter conversion: they did not come
+    // through the share page, so the ratio stays web-only.
     conversion: r.opens > 0 && r.downloads <= r.opens
       ? r.downloads / r.opens : null,
   }));
   const keyOf = {
     downloads: (r) => r.downloads,
+    davDownloads: (r) => r.davDownloads,
     opens: (r) => r.opens,
     shares: (r) => r.shares,
     conversion: (r) => (r.conversion === null ? -1 : r.conversion),
   }[sort] || ((r) => r.downloads);
   rows.sort((a, b) => keyOf(b) - keyOf(a)
-    || b.downloads - a.downloads || b.opens - a.opens
+    || b.downloads - a.downloads || b.davDownloads - a.davDownloads
+    || b.opens - a.opens
     || a.code.localeCompare(b.code));
   // Totals: downloads counted on file rows only (folder rows carry
   // share-attributed downloads of the same events).
-  const totals = { shares: 0, opens: 0, downloads: 0 };
+  const totals = { shares: 0, opens: 0, downloads: 0, davDownloads: 0 };
   for (const r of rows) {
     totals.shares += r.shares;
     totals.opens += r.opens;
-    if (r.kind !== 'folder') totals.downloads += r.downloads;
+    if (r.kind !== 'folder') {
+      totals.downloads += r.downloads;
+      totals.davDownloads += r.davDownloads;
+    }
   }
   return { rows, totals, since: daysBack === null ? null : since };
 }

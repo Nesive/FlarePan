@@ -31,6 +31,10 @@ import {
   removeIndexPrefix,
 } from '@/utils/file-index';
 import { serveR2Object } from '@/utils/r2serve';
+import {
+  recordStatInBackground,
+  statsCodeForKey,
+} from '@/utils/share-stats';
 import { resolveUploadContentType } from '@/utils/media-types';
 import {
   authRequiredResponse,
@@ -644,7 +648,30 @@ export async function onRequest(context) {
     const kind = await resourceKind(bucket, path);
     if (!kind) return notFound();
     if (kind === 'collection') return methodNotAllowed();
-    return serveR2Object(context, bucket, path, {});
+    const response = await serveR2Object(context, bucket, path, {});
+    // Statistics: a real WebDAV GET download (200/206) counts once
+    // per caller per file per 10 minutes, so Range slices, resumes
+    // and player seeking do not multiply. HEAD/PROPFIND/OPTIONS
+    // never count. The write runs in the background (waitUntil)
+    // and can never delay or break the transfer. OpenList mounts
+    // reading over WebDAV count here too, under their account.
+    if (method === 'GET'
+        && (response.status === 200 || response.status === 206)) {
+      const statsJob = (async () => {
+        const fileCode = await statsCodeForKey(db, path, 'file');
+        if (fileCode) {
+          await recordStatInBackground(context, fileCode,
+            'dav_download', {
+              dedupe: true,
+              dedupeKey: identity ? identity.user : null,
+            });
+        }
+      })().catch(() => {});
+      if (typeof context.waitUntil === 'function') {
+        context.waitUntil(statsJob);
+      }
+    }
+    return response;
   }
   if (method === 'PUT') return handlePut(context, bucket, path, identity);
   if (method === 'DELETE') return handleDelete(context, bucket, path);
