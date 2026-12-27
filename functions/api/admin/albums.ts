@@ -13,6 +13,7 @@ import {
   publicAlbum,
 } from '@/utils/album';
 import { hasFolderMarkerSegment } from '@/utils/folder-marker';
+import { albumMediaKind } from '@/utils/file-type';
 
 function json(body, status) {
   return new Response(JSON.stringify(body), {
@@ -23,6 +24,7 @@ function json(body, status) {
 
 async function allFolders(bucket) {
   const folders = new Set();
+  const counts = {};
   let cursor;
   let scanned = 0;
   let truncated = false;
@@ -39,11 +41,21 @@ async function allFolders(bucket) {
         if (!hasFolderMarkerSegment(acc)
             && !acc.startsWith('_$')) folders.add(acc);
       }
+      // Direct-child media counts for the picker rows (same scan,
+      // no extra R2 requests). Marker/placeholder objects excluded.
+      const parent = parts.slice(0, -1).join('/');
+      const kind = parent ? albumMediaKind(obj.key) : null;
+      if (kind && !hasFolderMarkerSegment(parent + '/')
+          && !parent.startsWith('_$')) {
+        const c = counts[parent + '/']
+          || (counts[parent + '/'] = { photos: 0, videos: 0 });
+        if (kind === 'photo') c.photos++; else c.videos++;
+      }
     }
     truncated = !!page.truncated && scanned >= 5000;
     cursor = page.truncated && scanned < 5000 ? page.cursor : undefined;
   } while (cursor);
-  return { folders: [...folders].sort(), truncated };
+  return { folders: [...folders].sort(), truncated, counts };
 }
 
 export async function onRequestGet(context) {
@@ -53,13 +65,15 @@ export async function onRequestGet(context) {
   const bucket = context.env['BUCKET'];
   const [rows, scan] = await Promise.all([
     listAlbumRows(db),
-    bucket ? allFolders(bucket) : { folders: [], truncated: false },
+    bucket ? allFolders(bucket)
+      : { folders: [], truncated: false, counts: {} },
   ]);
   return json({
     albums: rows.map((r) => publicAlbum(r, r.path))
       .sort((a, b) => a.path.localeCompare(b.path)),
     folders: scan.folders,
     foldersTruncated: scan.truncated,
+    folderCounts: scan.counts || {},
   });
 }
 

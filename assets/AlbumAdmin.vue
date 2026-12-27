@@ -11,13 +11,61 @@
     <div v-if="error" class="alba-error">{{ error }} <button type="button" @click="load">重试</button></div>
     <div v-if="loading" class="alba-loading">正在加载…</div>
     <template v-else>
-      <label class="alba-field alba-folder-pick"><span>文件夹</span>
-        <select v-model="selected" @change="onSelect">
-          <option value="">请选择文件夹</option>
-          <option v-for="f in folders" :key="f" :value="f">{{ f }}{{ markLabels[f] || '' }}</option>
-        </select>
-        <span v-if="foldersTruncated" class="alba-hint">文件夹较多，列表已截断显示</span>
-      </label>
+      <div class="alba-field alba-folder-pick"><span>文件夹</span>
+        <div class="alba-picker" ref="picker" @keydown="pickerKey">
+          <button type="button" class="alba-picker-trigger" ref="pickerTrigger"
+            aria-haspopup="listbox" :aria-expanded="String(pickerOpen)"
+            @click="togglePicker">
+            <svg class="alba-folder-glyph" viewBox="0 0 576 512" aria-hidden="true"><path d="M384 480l48 0c11.4 0 21.9-6 27.6-15.9l112-192c5.8-9.9 5.8-22.1 .1-32.1S555.5 224 544 224l-400 0c-11.4 0-21.9 6-27.6 15.9L48 357.1 48 96c0-8.8 7.2-16 16-16l117.5 0c4.2 0 8.3 1.7 11.3 4.7l26.5 26.5c21 21 49.5 32.8 79.2 32.8L416 144c8.8 0 16 7.2 16 16l0 32 48 0 0-32c0-35.3-28.7-64-64-64L298.5 96c-17 0-33.3-6.7-45.3-18.7L226.7 50.7c-12-12-28.3-18.7-45.3-18.7L64 32C28.7 32 0 60.7 0 96L0 416c0 35.3 28.7 64 64 64l23.7 0L384 480z"/></svg>
+            <span class="alba-picker-trigger-main">
+              <span class="alba-picker-trigger-name">{{ selected ? folderName(selected) : '请选择文件夹' }}</span>
+              <span v-if="selected" class="alba-picker-trigger-path">{{ selected }}</span>
+            </span>
+            <span v-if="selected && markLabels[selected]" class="alba-picker-badge">{{ markLabels[selected] }}</span>
+            <svg class="alba-picker-chev" :class="{ open: pickerOpen }" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <div v-if="pickerOpen" class="alba-picker-panel">
+            <div class="alba-picker-search">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
+              <input ref="pickerSearch" v-model="pickerSearch" type="text"
+                placeholder="搜索文件夹" aria-label="搜索文件夹" />
+              <button v-if="pickerSearch" type="button" class="alba-picker-clear"
+                aria-label="清除搜索" @click="pickerSearch = ''">×</button>
+            </div>
+            <div class="alba-picker-tree" role="listbox" aria-label="文件夹">
+              <div v-for="row in pickerRows" :key="row.path"
+                class="alba-picker-row" :class="{ on: row.path === selected }"
+                :style="{ paddingLeft: (row.depth * 18 + 6) + 'px' }">
+                <button v-if="row.hasChildren && !pickerSearch" type="button"
+                  class="alba-picker-exp" :aria-expanded="String(!!pickerExpanded[row.path])"
+                  :aria-label="(pickerExpanded[row.path] ? '收起 ' : '展开 ') + folderName(row.path)"
+                  @click="toggleExpand(row.path)">
+                  <svg :class="{ open: pickerExpanded[row.path] }" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+                </button>
+                <span v-else class="alba-picker-exp-spacer"></span>
+                <button type="button" class="alba-picker-main" role="option"
+                  :aria-selected="String(row.path === selected)"
+                  :data-picker-path="row.path" @click="chooseFolder(row.path)">
+                  <svg class="alba-folder-glyph" viewBox="0 0 576 512" aria-hidden="true"><path d="M384 480l48 0c11.4 0 21.9-6 27.6-15.9l112-192c5.8-9.9 5.8-22.1 .1-32.1S555.5 224 544 224l-400 0c-11.4 0-21.9 6-27.6 15.9L48 357.1 48 96c0-8.8 7.2-16 16-16l117.5 0c4.2 0 8.3 1.7 11.3 4.7l26.5 26.5c21 21 49.5 32.8 79.2 32.8L416 144c8.8 0 16 7.2 16 16l0 32 48 0 0-32c0-35.3-28.7-64-64-64L298.5 96c-17 0-33.3-6.7-45.3-18.7L226.7 50.7c-12-12-28.3-18.7-45.3-18.7L64 32C28.7 32 0 60.7 0 96L0 416c0 35.3 28.7 64 64 64l23.7 0L384 480z"/></svg>
+                  <span class="alba-picker-name-wrap">
+                    <span class="alba-picker-name">{{ folderName(row.path) }}</span>
+                    <span v-if="pickerSearch" class="alba-picker-path">{{ row.path }}</span>
+                  </span>
+                  <span v-if="markLabels[row.path]" class="alba-picker-badge">{{ markLabels[row.path] }}</span>
+                  <span v-if="countsLabel(row.path)" class="alba-picker-counts">{{ countsLabel(row.path) }}</span>
+                  <svg v-if="row.path === selected" class="alba-picker-check" viewBox="0 0 24 24" aria-hidden="true"><path d="m4.5 12.5 5 5 10-11"/></svg>
+                </button>
+              </div>
+              <div v-if="!pickerRows.length" class="alba-picker-empty">
+                {{ pickerSearch ? '没有匹配的文件夹' : '暂无文件夹' }}
+              </div>
+            </div>
+            <div class="alba-picker-foot">
+              共 {{ folders.length }} 个文件夹{{ foldersTruncated ? ' · 较多，列表已截断' : '' }}
+            </div>
+          </div>
+        </div>
+      </div>
       <div v-if="selected" class="alba-grid">
         <div class="alba-panel">
           <h3><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="15" rx="2.5"/><circle cx="8.6" cy="10" r="1.7"/><path d="m5 18 4.6-4.6 3 3L16 13l3 3.4"/></svg>相册设置</h3>
@@ -56,13 +104,13 @@
               <button type="button" :class="{ on: form.defaultView === 'slideshow' }" @click="form.defaultView = 'slideshow'">沉浸放映</button>
             </div>
           </div>
-          <label class="alba-field"><span>排序</span>
-            <select v-model="form.sort">
-              <option value="date-desc">拍摄时间 · 新到旧</option>
-              <option value="date-asc">拍摄时间 · 旧到新</option>
-              <option value="name">文件名</option>
-            </select>
-          </label>
+          <div class="alba-field"><span>排序</span>
+            <div class="alba-seg" role="group" aria-label="排序">
+              <button type="button" :class="{ on: form.sort === 'date-desc' }" @click="form.sort = 'date-desc'">时间 · 新到旧</button>
+              <button type="button" :class="{ on: form.sort === 'date-asc' }" @click="form.sort = 'date-asc'">时间 · 旧到新</button>
+              <button type="button" :class="{ on: form.sort === 'name' }" @click="form.sort = 'name'">文件名</button>
+            </div>
+          </div>
           <div class="alba-actions">
             <button type="button" class="alba-btn primary" :disabled="busy" @click="save">{{ busy ? '保存中…' : '保存相册设置' }}</button>
             <button v-if="existing" type="button" class="alba-btn ghost" :disabled="busy" @click="removeMark">移除标记（恢复继承/普通列表）</button>
@@ -127,6 +175,8 @@ export default {
     return {
       loading: true, error: '', busy: false, msg: '',
       albums: [], folders: [], foldersTruncated: false, selected: '',
+      folderCounts: {}, pickerOpen: false, pickerSearch: '',
+      pickerExpanded: {},
       coverCandidates: [], mediaCounts: { photos: 0, videos: 0 },
       form: { enabled: true, title: '', subtitle: '', coverKey: '',
         defaultView: 'waterfall', sort: 'date-desc', guestDownload: true },
@@ -157,16 +207,124 @@ export default {
       for (const f of this.folders) {
         const own = byPath.get(f);
         if (own) {
-          labels[f] = own.enabled ? '（相册）' : '（已取消相册）';
+          labels[f] = own.enabled ? '相册' : '已取消';
         } else if (enabled.some((a) => f.startsWith(a.path))) {
-          labels[f] = '（继承相册）';
+          labels[f] = '继承相册';
         }
       }
       return labels;
     },
+    pickerRows() {
+      const set = new Set(this.folders);
+      const children = new Map();
+      for (const f of this.folders) {
+        const parent = f.replace(/[^/]+\/$/, '');
+        if (!children.has(parent)) children.set(parent, []);
+        children.get(parent).push(f);
+      }
+      const q = this.pickerSearch.trim().toLowerCase();
+      if (q) {
+        return this.folders
+          .filter((f) => f.toLowerCase().includes(q))
+          .map((f) => ({ path: f, depth: 0,
+            hasChildren: (children.get(f) || []).length > 0 }));
+      }
+      const rows = [];
+      const walk = (parent, depth) => {
+        for (const f of children.get(parent) || []) {
+          const kids = children.get(f) || [];
+          rows.push({ path: f, depth, hasChildren: kids.length > 0 });
+          if (kids.length && this.pickerExpanded[f]) walk(f, depth + 1);
+        }
+      };
+      // Roots are folders whose parent is not itself a listed folder.
+      for (const f of this.folders) {
+        const parent = f.replace(/[^/]+\/$/, '');
+        if (parent && !set.has(parent) && !children.has('')) {
+          children.set('', []);
+        }
+      }
+      const roots = this.folders.filter(
+        (f) => !set.has(f.replace(/[^/]+\/$/, '')));
+      children.set('', roots);
+      walk('', 0);
+      return rows;
+    },
   },
-  mounted() { this.load(); },
+  mounted() {
+    this.load();
+    this._pickerOutside = (e) => {
+      if (this.pickerOpen && this.$refs.picker
+          && !this.$refs.picker.contains(e.target)) {
+        this.pickerOpen = false;
+      }
+    };
+    document.addEventListener('click', this._pickerOutside);
+  },
+  beforeUnmount() {
+    document.removeEventListener('click', this._pickerOutside);
+  },
   methods: {
+    folderName(path) {
+      return String(path).replace(/\/$/, '').split('/').pop() || path;
+    },
+    countsLabel(path) {
+      const c = this.folderCounts[path];
+      if (!c || (!c.photos && !c.videos)) return '';
+      const parts = [];
+      if (c.photos) parts.push(c.photos + ' 照片');
+      if (c.videos) parts.push(c.videos + ' 视频');
+      return parts.join(' · ');
+    },
+    togglePicker() {
+      this.pickerOpen = !this.pickerOpen;
+      if (!this.pickerOpen) return;
+      this.pickerSearch = '';
+      // Expand ancestors of the current selection so it is visible.
+      if (this.selected) {
+        const parts = this.selected.split('/').filter(Boolean);
+        let acc = '';
+        for (let i = 0; i < parts.length - 1; i++) {
+          acc += parts[i] + '/';
+          this.pickerExpanded[acc] = true;
+        }
+      }
+      this.$nextTick(() => {
+        if (this.$refs.pickerSearch) this.$refs.pickerSearch.focus();
+      });
+    },
+    toggleExpand(path) {
+      this.pickerExpanded[path] = !this.pickerExpanded[path];
+    },
+    chooseFolder(path) {
+      this.selected = path;
+      this.pickerOpen = false;
+      this.onSelect();
+      this.$nextTick(() => {
+        if (this.$refs.pickerTrigger) this.$refs.pickerTrigger.focus();
+      });
+    },
+    pickerKey(e) {
+      if (e.key === 'Escape' && this.pickerOpen) {
+        e.preventDefault();
+        this.pickerOpen = false;
+        if (this.$refs.pickerTrigger) this.$refs.pickerTrigger.focus();
+        return;
+      }
+      if (!this.pickerOpen) return;
+      if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
+      const items = [...this.$refs.picker
+        .querySelectorAll('.alba-picker-main')];
+      if (!items.length) return;
+      e.preventDefault();
+      const i = items.indexOf(document.activeElement);
+      let next = 0;
+      if (e.key === 'ArrowDown') next = i < 0 ? 0 : Math.min(i + 1, items.length - 1);
+      else if (e.key === 'ArrowUp') next = i <= 0 ? 0 : i - 1;
+      else if (e.key === 'End') next = items.length - 1;
+      items[next].focus();
+      items[next].scrollIntoView({ block: 'nearest' });
+    },
     rawUrl(key) {
       return '/raw/' + String(key).split('/').map(encodeURIComponent).join('/');
     },
@@ -184,6 +342,7 @@ export default {
         this.albums = data.albums || [];
         this.folders = data.folders || [];
         this.foldersTruncated = !!data.foldersTruncated;
+        this.folderCounts = data.folderCounts || {};
       } catch (e) {
         this.error = '加载失败，请重试';
       } finally { this.loading = false; }
@@ -285,6 +444,7 @@ export default {
   --alba-ink3: #5f7a84;
   --alba-glass: rgba(255, 255, 255, 0.62);
   --alba-glass-strong: rgba(255, 255, 255, 0.85);
+  --alba-panel: rgba(248, 251, 251, 0.97);
   --alba-line: rgba(22, 48, 58, 0.14);
   --alba-shadow-sm: 0 8px 24px -12px rgba(28, 78, 88, 0.32);
   color: var(--alba-ink);
@@ -299,6 +459,7 @@ html[data-skin="starship"] .alba {
   --alba-ink3: #8ba6bd;
   --alba-glass: rgba(16, 26, 48, 0.55);
   --alba-glass-strong: rgba(18, 30, 56, 0.82);
+  --alba-panel: rgba(13, 27, 48, 0.97);
   --alba-line: rgba(140, 200, 255, 0.18);
   --alba-shadow-sm: 0 10px 28px -14px rgba(0, 0, 0, 0.8);
 }
@@ -378,5 +539,54 @@ html[data-skin="starship"] .alba {
   .alba-covers { grid-template-columns: repeat(4, 1fr); }
   .alba-seg { width: 100%; }
   .alba-seg button { flex: 1; padding: 8px 6px; }
+}
+
+/* 文件夹选择器：贴主题树形面板，替代原生 select（灰底平铺路径）。
+   选择器带 .admin-page 压过后台通用 button 规则。 */
+.alba-picker { position: relative; }
+.admin-page .alba-picker-trigger { width: 100%; box-sizing: border-box; display: flex; align-items: center; gap: 11px; min-height: 52px; padding: 8px 14px; border-radius: 15px; border: 1px solid var(--alba-line); background: var(--alba-glass-strong); color: var(--alba-ink); cursor: pointer; text-align: left; box-shadow: var(--alba-shadow-sm); transition: border-color 0.2s, box-shadow 0.2s; }
+.admin-page .alba-picker-trigger:hover:not(:disabled) { background: var(--alba-glass-strong); border-color: var(--alba-accent); }
+.alba-picker-trigger:focus-visible { outline: 2px solid var(--alba-accent); outline-offset: 2px; }
+.alba svg.alba-folder-glyph { width: 24px; height: 24px; flex: none; fill: #1a1a1a; stroke: none; }
+html[data-skin="starship"] .alba svg.alba-folder-glyph { fill: #cfe9ff; }
+.alba-picker-trigger-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.alba-picker-trigger-name { font-size: 15.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.alba-picker-trigger-path { font-size: 12px; color: var(--alba-ink3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.alba-picker-badge { flex: none; font-size: 11.5px; font-weight: 600; color: var(--alba-accent); background: var(--alba-accent-soft); border: 1px solid var(--alba-line); padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+html[data-skin="starship"] .alba-picker-badge { color: #7df3ff; }
+.alba-picker-chev { width: 18px; height: 18px; flex: none; color: var(--alba-ink3); transition: transform 0.22s ease; }
+.alba-picker-chev.open { transform: rotate(180deg); }
+.alba-picker-panel { position: absolute; z-index: 40; top: calc(100% + 8px); left: 0; right: 0; border: 1px solid var(--alba-line); border-radius: 18px; background: var(--alba-panel); box-shadow: 0 24px 48px -18px rgba(10, 40, 48, 0.38); backdrop-filter: blur(18px) saturate(1.35); -webkit-backdrop-filter: blur(18px) saturate(1.35); overflow: hidden; animation: alba-picker-in 0.18s ease; }
+@keyframes alba-picker-in { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: none; } }
+.alba-picker-search { display: flex; align-items: center; gap: 9px; padding: 11px 14px; border-bottom: 1px solid var(--alba-line); }
+.alba-picker-search svg { width: 17px; height: 17px; color: var(--alba-ink3); }
+.admin-page .alba-picker .alba-picker-search input[type="text"] { flex: 1; background: transparent; border: 0; border-radius: 0; box-shadow: none; min-height: 0; min-width: 0; border: 0; outline: none; background: transparent; color: var(--alba-ink); font-size: 15px; padding: 2px 0; height: auto; }
+.admin-page .alba-picker-clear { flex: none; width: 28px; height: 28px; min-height: 28px; padding: 0; border-radius: 50%; border: 0; background: var(--alba-accent-soft); color: var(--alba-ink2); font-size: 16px; line-height: 1; cursor: pointer; }
+.alba-picker-tree { max-height: min(46vh, 380px); overflow-y: auto; padding: 7px; }
+.alba-picker-row { display: flex; align-items: center; gap: 2px; border-radius: 11px; }
+.alba-picker-row:hover { background: var(--alba-accent-soft); }
+.alba-picker-row.on { background: var(--alba-accent-soft); box-shadow: inset 0 0 0 1px var(--alba-line); }
+.admin-page .alba-picker-exp { flex: none; width: 30px; height: 38px; min-height: 38px; padding: 0; border: 0; background: transparent; color: var(--alba-ink3); cursor: pointer; display: grid; place-items: center; border-radius: 9px; }
+.admin-page .alba-picker-exp:hover:not(:disabled) { background: transparent; color: var(--alba-accent); }
+.alba-picker-exp svg { width: 15px; height: 15px; transition: transform 0.18s ease; }
+.alba-picker-exp svg.open { transform: rotate(90deg); }
+.alba-picker-exp-spacer { flex: none; width: 30px; }
+.admin-page .alba-picker-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 10px 6px 4px; border: 0; background: transparent; color: var(--alba-ink); cursor: pointer; text-align: left; border-radius: 10px; }
+.admin-page .alba-picker-main:hover:not(:disabled) { background: transparent; }
+.alba-picker-main:focus-visible, .alba-picker-exp:focus-visible { outline: 2px solid var(--alba-accent); outline-offset: -2px; }
+.alba-picker-main svg.alba-folder-glyph { width: 21px; height: 21px; }
+.alba-picker-name-wrap { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.alba-picker-name { font-size: 15px; font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.alba-picker-row.on .alba-picker-name { font-weight: 700; }
+.alba-picker-path { font-size: 11.5px; color: var(--alba-ink3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.alba-picker-counts { flex: none; font-size: 12px; color: var(--alba-ink3); white-space: nowrap; }
+.alba-picker-check { width: 17px; height: 17px; flex: none; color: var(--alba-accent); stroke-width: 2.6; }
+.alba-picker-empty { padding: 26px 12px; text-align: center; color: var(--alba-ink3); font-size: 14px; }
+.alba-picker-foot { padding: 9px 14px; border-top: 1px solid var(--alba-line); font-size: 12px; color: var(--alba-ink3); }
+@media (max-width: 680px) {
+  .alba-picker-counts { font-size: 11px; }
+  .alba-seg button { font-size: 12.5px; padding: 8px 2px; }
+  .alba-picker-badge { font-size: 10.5px; padding: 2px 6px; }
+  .alba-picker-tree { max-height: 52vh; }
 }
 </style>
