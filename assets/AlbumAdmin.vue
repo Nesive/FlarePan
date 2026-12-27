@@ -111,6 +111,23 @@
               <button type="button" :class="{ on: form.sort === 'name' }" @click="form.sort = 'name'">文件名</button>
             </div>
           </div>
+          <div class="alba-field"><span>沉浸放映背景音乐</span>
+            <div v-if="form.musicKey" class="alba-music-now">
+              <span class="alba-music-name">{{ form.musicKey.split('/').pop() }}</span>
+              <audio :src="rawUrl(form.musicKey)" controls preload="none"></audio>
+              <button type="button" class="alba-btn ghost" @click="form.musicKey = ''">清除</button>
+            </div>
+            <p v-else class="alba-hint">未设置，放映时保持安静。可选网盘内任意音频，分享访客放映时同样播放。</p>
+            <input v-model="musicSearch" type="text" placeholder="搜索网盘内音频" aria-label="搜索网盘内音频" />
+            <div v-if="musicOptions.length" class="alba-music-list" role="listbox" aria-label="可选背景音乐">
+              <button v-for="k in musicOptions" :key="k" type="button" role="option"
+                :class="{ on: form.musicKey === k }" :aria-selected="String(form.musicKey === k)"
+                @click="form.musicKey = k">
+                <span>{{ k.split('/').pop() }}</span><small>{{ k }}</small>
+              </button>
+            </div>
+            <p v-else class="alba-hint">网盘里暂无可选音频文件</p>
+          </div>
           <div class="alba-actions">
             <button type="button" class="alba-btn primary" :disabled="busy" @click="save">{{ busy ? '保存中…' : '保存相册设置' }}</button>
             <button v-if="existing" type="button" class="alba-btn ghost" :disabled="busy" @click="removeMark">移除标记（恢复继承/普通列表）</button>
@@ -143,6 +160,7 @@
               <span class="alba-chip">默认 {{ viewLabel(form.defaultView) }}</span>
               <span class="alba-chip">{{ sortLabel }}</span>
               <span class="alba-chip">{{ form.guestDownload ? '访客可下载原图' : '访客仅查看' }}</span>
+              <span v-if="form.musicKey" class="alba-chip">放映音乐 {{ form.musicKey.split('/').pop() }}</span>
             </div>
           </template>
           <div class="alba-actions">
@@ -176,13 +194,22 @@ export default {
       loading: true, error: '', busy: false, msg: '',
       albums: [], folders: [], foldersTruncated: false, selected: '',
       folderCounts: {}, pickerOpen: false, pickerSearch: '',
+      audioFiles: [], musicSearch: '',
       pickerExpanded: {},
       coverCandidates: [], coverThumbUrls: {}, mediaCounts: { photos: 0, videos: 0 },
       form: { enabled: true, title: '', subtitle: '', coverKey: '',
-        defaultView: 'waterfall', sort: 'date-desc', guestDownload: true },
+        musicKey: '', defaultView: 'waterfall', sort: 'date-desc',
+        guestDownload: true },
     };
   },
   computed: {
+    musicOptions() {
+      const q = this.musicSearch.trim().toLowerCase();
+      const list = q
+        ? this.audioFiles.filter((k) => k.toLowerCase().includes(q))
+        : this.audioFiles;
+      return list.slice(0, 50);
+    },
     previewCover() {
       return this.form.coverKey || this.coverCandidates[0] || '';
     },
@@ -343,6 +370,7 @@ export default {
         this.folders = data.folders || [];
         this.foldersTruncated = !!data.foldersTruncated;
         this.folderCounts = data.folderCounts || {};
+        this.audioFiles = data.audio || [];
       } catch (e) {
         this.error = '加载失败，请重试';
       } finally { this.loading = false; }
@@ -353,10 +381,11 @@ export default {
       this.form = a
         ? { enabled: a.enabled, title: a.title || '',
             subtitle: a.subtitle || '', coverKey: a.coverKey || '',
+            musicKey: a.musicKey || '',
             defaultView: a.defaultView, sort: a.sort,
             guestDownload: a.guestDownload }
         : { enabled: true, title: '', subtitle: '', coverKey: '',
-            defaultView: 'waterfall', sort: 'date-desc',
+            musicKey: '', defaultView: 'waterfall', sort: 'date-desc',
             guestDownload: true };
       this.coverCandidates = [];
       this.mediaCounts = { photos: 0, videos: 0 };
@@ -505,6 +534,14 @@ html[data-skin="starship"] .alba {
 .alba-tick { position: absolute; top: 5px; right: 5px; width: 19px; height: 19px; border-radius: 50%; background: var(--alba-accent); color: var(--alba-on-accent); display: none; place-items: center; }
 .alba-tick svg { width: 11px; height: 11px; stroke-width: 3; }
 .alba-covers button.on .alba-tick { display: grid; }
+.alba-music-now { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.alba-music-name { font-size: 14px; font-weight: 600; }
+.alba-music-now audio { height: 36px; max-width: 260px; }
+.alba-music-list { margin-top: 10px; max-height: 220px; overflow-y: auto; border: 1px solid var(--alba-line); border-radius: 13px; background: var(--alba-glass-strong); }
+.alba-music-list button { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; width: 100%; padding: 9px 14px; background: none; border: 0; border-bottom: 1px solid var(--alba-line); cursor: pointer; text-align: left; color: var(--alba-ink); font-size: 13.5px; min-height: 40px; }
+.alba-music-list button:last-child { border-bottom: 0; }
+.alba-music-list button small { color: var(--alba-ink3); font-size: 11.5px; word-break: break-all; }
+.alba-music-list button.on { background: var(--alba-accent-soft); }
 .alba-seg { display: flex; gap: 4px; padding: 4px; border: 1px solid var(--alba-line); border-radius: 999px; background: var(--alba-glass-strong); box-shadow: var(--alba-shadow-sm); width: fit-content; max-width: 100%; }
 .alba-seg button { padding: 7px 15px; border-radius: 999px; font-size: 13.5px; color: var(--alba-ink2); background: none; border: 0; cursor: pointer; white-space: nowrap; min-height: 36px; transition: all 0.22s ease; }
 .alba-seg button.on { background: var(--alba-accent); color: var(--alba-on-accent); }

@@ -1,8 +1,11 @@
 import { notFound, parseBucketPath } from '@/utils/bucket';
 import { resolveAlias } from '@/utils/file-index';
 import { isFolderMarker } from '@/utils/folder-marker';
-import { listAlbumRows, resolveAlbumForFile } from '@/utils/album';
+import {
+  findAlbumMusic, listAlbumRows, resolveAlbumForFile,
+} from '@/utils/album';
 import { parseAlbumThumbPath } from '@/utils/album-thumbs';
+import { resolveFileType } from '@/utils/file-type';
 import {
   isPendingDeleteKey,
   listPendingDeletes,
@@ -114,7 +117,21 @@ async function handle(context) {
     // Share grants are a second, independent read credential (see
     // children); DAV never consults them, so shares are web-only.
     grant = grant0;
+    // Slideshow music exception: a share visitor authorized for an
+    // album may stream that album's configured music even when the
+    // audio file lives outside the shared folder. Playback only in
+    // effect: the guest-download switch and download statistics
+    // below both exempt album music.
+    let albumMusic = false;
+    if (grant && db && !identity
+        && resolveFileType(authPath, '').category === 'audio') {
+      const musicRow = findAlbumMusic(await listAlbumRows(db), authPath);
+      albumMusic = !!(musicRow && shareGrantCovers(grant, musicRow.path));
+    }
+    context.data = context.data || {};
+    context.data.albumMusic = albumMusic;
     if (
+      !albumMusic &&
       !canReadPath(authPath, identity, config.protected, rules) &&
       !shareGrantCovers(grant, authPath)
     ) {
@@ -142,7 +159,8 @@ async function handle(context) {
   // guest download off, but the download itself is refused here, not
   // just hidden in the UI. Logged-in accounts are unaffected.
   if (!isThumbnail && !albumThumb && isDownloadRequest(context.request)
-      && grant && shareGrantCovers(grant, path) && !identity) {
+      && grant && shareGrantCovers(grant, path) && !identity
+      && !(context.data && context.data.albumMusic)) {
     const album = resolveAlbumForFile(await listAlbumRows(db), path);
     if (album && !album.guestDownload) return forbiddenResponse();
   }
@@ -152,7 +170,8 @@ async function handle(context) {
   // per 10 minutes, so Range slices/resumes do not multiply. The
   // event lands on the file's index code, plus the share folder's
   // code when a share grant authorized this download.
-  if (!isThumbnail && !albumThumb && isDownloadRequest(context.request)) {
+  if (!isThumbnail && !albumThumb && isDownloadRequest(context.request)
+      && !(context.data && context.data.albumMusic)) {
     // Statistics never delay the download: even the index-code
     // lookups run in the background now (they used to be awaited
     // before the first byte).
@@ -167,7 +186,7 @@ async function handle(context) {
         const folderCode = await statsCodeForKey(db, grant.prefix, 'folder');
         if (folderCode) {
           await recordStatInBackground(context, folderCode, 'download',
-            { dedupe: true });
+            { dedupe: true, mirror: false });
         }
       }
     })().catch(() => {});

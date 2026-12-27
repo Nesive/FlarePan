@@ -1,9 +1,11 @@
 // Album folder management (cookie-session admin only).
-// GET    /api/admin/albums -> { albums, folders }
+// GET    /api/admin/albums -> { albums, folders, audio }
 //   albums: every marking row (incl. enabled=0 opt-outs);
-//   folders: all folder prefixes (for the picker), capped scan.
+//   folders: all folder prefixes (for the picker), capped scan;
+//   audio: audio file keys (slideshow music picker), capped scan.
 // POST   /api/admin/albums { path, title, subtitle, coverKey,
-//          defaultView, guestDownload, sort, enabled }  (upsert;
+//          musicKey, defaultView, guestDownload, sort, enabled }
+//          (upsert;
 //          enabled=false records an inheritance opt-out)
 // DELETE /api/admin/albums { path }  (remove the marking entirely;
 //          the folder then inherits again / returns to plain list)
@@ -13,7 +15,7 @@ import {
   publicAlbum,
 } from '@/utils/album';
 import { hasFolderMarkerSegment } from '@/utils/folder-marker';
-import { albumMediaKind } from '@/utils/file-type';
+import { albumMediaKind, resolveFileType } from '@/utils/file-type';
 
 function json(body, status) {
   return new Response(JSON.stringify(body), {
@@ -25,6 +27,7 @@ function json(body, status) {
 async function allFolders(bucket) {
   const folders = new Set();
   const counts = {};
+  const audio = [];
   let cursor;
   let scanned = 0;
   let truncated = false;
@@ -43,6 +46,12 @@ async function allFolders(bucket) {
       }
       // Direct-child media counts for the picker rows (same scan,
       // no extra R2 requests). Marker/placeholder objects excluded.
+      if (audio.length < 500
+          && !hasFolderMarkerSegment(obj.key)
+          && !obj.key.startsWith('_$')
+          && resolveFileType(obj.key, '').category === 'audio') {
+        audio.push(obj.key);
+      }
       const parent = parts.slice(0, -1).join('/');
       const kind = parent ? albumMediaKind(obj.key) : null;
       if (kind && !hasFolderMarkerSegment(parent + '/')
@@ -55,7 +64,8 @@ async function allFolders(bucket) {
     truncated = !!page.truncated && scanned >= 5000;
     cursor = page.truncated && scanned < 5000 ? page.cursor : undefined;
   } while (cursor);
-  return { folders: [...folders].sort(), truncated, counts };
+  return { folders: [...folders].sort(), truncated, counts,
+    audio: audio.sort() };
 }
 
 export async function onRequestGet(context) {
@@ -66,7 +76,7 @@ export async function onRequestGet(context) {
   const [rows, scan] = await Promise.all([
     listAlbumRows(db),
     bucket ? allFolders(bucket)
-      : { folders: [], truncated: false, counts: {} },
+      : { folders: [], truncated: false, counts: {}, audio: [] },
   ]);
   return json({
     albums: rows.map((r) => publicAlbum(r, r.path))
@@ -74,6 +84,7 @@ export async function onRequestGet(context) {
     folders: scan.folders,
     foldersTruncated: scan.truncated,
     folderCounts: scan.counts || {},
+    audio: scan.audio || [],
   });
 }
 
@@ -93,6 +104,19 @@ export async function onRequestPost(context) {
   if (coverKey && !coverKey.startsWith(path)) {
     return json({ error: 'cover_outside_album' }, 400);
   }
+  // Slideshow music may live anywhere in the drive; it must be an
+  // existing audio file (share visitors stream it under the album
+  // grant, see functions/raw).
+  const musicKey = String(body.musicKey || '').slice(0, 1024);
+  if (musicKey) {
+    if (resolveFileType(musicKey, '').category !== 'audio'
+        || musicKey.startsWith('_$') || hasFolderMarkerSegment(musicKey)) {
+      return json({ error: 'invalid_music' }, 400);
+    }
+    const bucket = context.env['BUCKET'];
+    const head = bucket ? await bucket.head(musicKey) : null;
+    if (!head) return json({ error: 'music_not_found' }, 400);
+  }
   const view = ALBUM_VIEWS.includes(body.defaultView)
     ? body.defaultView : 'waterfall';
   const sort = ALBUM_SORTS.includes(body.sort) ? body.sort : 'date-desc';
@@ -101,17 +125,19 @@ export async function onRequestPost(context) {
   await ensureAlbumTable(db);
   await db.prepare(
     'INSERT INTO albums (path,title,subtitle,cover_key,default_view,' +
-    'guest_download,sort,enabled,updated_at) VALUES (?,?,?,?,?,?,?,?,?) ' +
+    'guest_download,sort,enabled,updated_at,music_key) ' +
+    'VALUES (?,?,?,?,?,?,?,?,?,?) ' +
     'ON CONFLICT(path) DO UPDATE SET title=excluded.title,' +
     'subtitle=excluded.subtitle,cover_key=excluded.cover_key,' +
     'default_view=excluded.default_view,' +
     'guest_download=excluded.guest_download,sort=excluded.sort,' +
-    'enabled=excluded.enabled,updated_at=excluded.updated_at'
+    'enabled=excluded.enabled,updated_at=excluded.updated_at,' +
+    'music_key=excluded.music_key'
   ).bind(path, title, subtitle, coverKey, view, guest, sort, enabled,
-    Date.now()).run();
+    Date.now(), musicKey).run();
   return json({ ok: true, album: publicAlbum({
     path, title, subtitle, cover_key: coverKey, default_view: view,
-    guest_download: guest, sort, enabled,
+    guest_download: guest, sort, enabled, music_key: musicKey,
   }, path) });
 }
 

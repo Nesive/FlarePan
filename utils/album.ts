@@ -1,7 +1,10 @@
 // Album folders (2026-12-27, test-env first): a folder can be marked
 // as an album in D1 without touching the files themselves. Settings:
-// title, subtitle, cover key, default view, guest-download switch and
-// sort order. Subfolders inherit the nearest marked ancestor; a row
+// title, subtitle, cover key, default view, guest-download switch,
+// sort order and an optional slideshow background-music key (any
+// audio file in the drive; share visitors authorized for the album
+// may stream it even when it lives outside the shared folder, and
+// the guest-download switch never blocks playback). Subfolders inherit the nearest marked ancestor; a row
 // with enabled=0 is an explicit opt-out that stops inheritance for
 // that subtree (the folder falls back to the plain list).
 // The table is created lazily (same pattern as permission_audit) and
@@ -20,8 +23,15 @@ export async function ensureAlbumTable(db) {
     'CREATE TABLE IF NOT EXISTS albums (' +
     'path TEXT PRIMARY KEY, title TEXT, subtitle TEXT, cover_key TEXT, ' +
     'default_view TEXT, guest_download INTEGER NOT NULL DEFAULT 1, ' +
-    'sort TEXT, enabled INTEGER NOT NULL DEFAULT 1, updated_at INTEGER)'
+    'sort TEXT, enabled INTEGER NOT NULL DEFAULT 1, updated_at INTEGER, ' +
+    'music_key TEXT)'
   ).run();
+  // Pre-0016 installs: add the column once (duplicate-column error
+  // on steady state is expected and ignored).
+  try {
+    await db.prepare(
+      'ALTER TABLE albums ADD COLUMN music_key TEXT').run();
+  } catch (e) { /* already present */ }
 }
 
 export async function listAlbumRows(db) {
@@ -49,6 +59,7 @@ export function publicAlbum(row, forPath) {
     title: row.title || '',
     subtitle: row.subtitle || '',
     coverKey: row.cover_key || '',
+    musicKey: row.music_key || '',
     defaultView: ALBUM_VIEWS.includes(row.default_view)
       ? row.default_view : 'waterfall',
     guestDownload: row.guest_download !== 0,
@@ -119,4 +130,17 @@ export async function albumFolderSummary(bucket, rows, folder) {
   } while (cursor);
   return { ...album, photos, videos, covers: covers.slice(0, 4),
     coverSizes, truncated };
+}
+
+// The enabled album row that configured `key` as slideshow music,
+// or null. Raw serving uses this to authorize share-visitor
+// playback of music stored outside the shared folder.
+export function findAlbumMusic(rows, key) {
+  if (!key) return null;
+  for (const row of rows || []) {
+    if (row.enabled !== 0 && row.music_key && row.music_key === key) {
+      return row;
+    }
+  }
+  return null;
 }

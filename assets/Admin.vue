@@ -2,7 +2,7 @@
   <div class="admin-page">
     <!-- 登录页：整页表单，杜绝遮罩冒泡误关 -->
     <div v-if="view === 'login'" class="admin-login">
-      <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261228-03" alt="" />FlarePan 管理后台</a></h1>
+      <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261228-04" alt="" />FlarePan 管理后台</a></h1>
       <form class="admin-form" @submit.prevent="doLogin">
         <label for="admin-login-user">账号
           <input id="admin-login-user" ref="loginUserInput" v-model="loginUser" placeholder="账号" autocomplete="username" autofocus />
@@ -30,7 +30,7 @@
     <!-- 控制台 -->
     <div v-else class="admin-console">
       <div class="admin-bar">
-        <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261228-03" alt="" />FlarePan 管理后台</a></h1>
+        <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261228-04" alt="" />FlarePan 管理后台</a></h1>
         <span v-if="user" class="admin-who">当前账号：{{ user }}</span>
         <button @click="doLogout" class="admin-btn">退出</button>
       </div>
@@ -595,7 +595,7 @@
       <!-- 统计排行页 -->
       <section v-if="tab === 'stats'">
         <h2>统计排行</h2>
-        <details class="admin-help"><summary>统计口径</summary><p>创建分享与打开分享页记在被分享的文件夹上，下载记在文件上（经分享下载的也同时记到该文件夹），分享访客浏览相册记为相册浏览。网页下载与 WebDAV 下载分开统计（OpenList 挂载经 WebDAV 读取计入 WebDAV 下载），转化率只按网页下载计算。预览与流式播放不算下载，同一访客 10 分钟内重复下载同一文件或浏览同一相册只计一次（分片与拖动不重复计）。统计只存索引码、日期与次数，不存提取码、链接、IP 与文件名；文件名在这里按索引码反查显示。分享页不加跟踪脚本；InsightFlare 没有服务端签名事件通道、其机器人策略会拦截服务端上报（2026-12-28 演示盘实测），所以分享访问趋势看下方大盘、明细看排行，InsightFlare 只统计非分享页面，两边不要相加。</p></details>
+        <details class="admin-help"><summary>统计口径</summary><p>创建分享与打开分享页记在被分享的文件夹上，下载记在文件上（经分享下载的也同时记到该文件夹），分享访客浏览相册记为相册浏览。网页下载与 WebDAV 下载分开统计（OpenList 挂载经 WebDAV 读取计入 WebDAV 下载），转化率只按网页下载计算。预览与流式播放不算下载，同一访客 10 分钟内重复下载同一文件或浏览同一相册只计一次（分片与拖动不重复计）。统计只存索引码、日期与次数，不存提取码、链接、IP 与文件名；文件名在这里按索引码反查显示。分享页不加跟踪脚本；分享访问经签名服务端通道匿名上报 InsightFlare（只含事件名、索引码哈希、日期与粗粒度设备，不含提取码、链接、IP 与文件名）：InsightFlare 看趋势、下方大盘与排行看明细，两边是同一批事件、不要相加。</p></details>
         <div class="admin-row stats-range" role="group" aria-label="统计范围">
           <button v-for="r in statsRanges" :key="r.id" class="stats-range-btn"
             :class="{ on: statsRange === r.id }" @click="setStatsRange(r.id)">{{ r.label }}</button>

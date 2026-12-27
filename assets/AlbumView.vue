@@ -21,18 +21,21 @@
         </div>
       </div>
     </div>
-    <div v-if="!shareMode" class="alb-toolbar">
+    <!-- 三视图栏主人与分享访客都显示：此前 v-if="!shareMode"
+         把整栏藏掉，访客（macOS Safari 打开分享链接时）看不到
+         瀑布流/时间线/沉浸放映切换。 -->
+    <div class="alb-toolbar">
       <div class="alb-seg" role="group" aria-label="相册视图">
         <button type="button" :class="{ on: view === 'waterfall' }" @click="setView('waterfall')"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.6"/><rect x="13" y="4" width="7" height="11" rx="1.6"/><rect x="4" y="13" width="7" height="7" rx="1.6"/><rect x="13" y="17" width="7" height="3" rx="1.4"/></svg>瀑布流</button>
         <button type="button" :class="{ on: view === 'timeline' }" @click="setView('timeline')"><svg viewBox="0 0 24 24"><path d="M6 3v18"/><circle cx="6" cy="7" r="2"/><circle cx="6" cy="16.5" r="2"/><path d="M11 7h9M11 16.5h6"/></svg>时间线</button>
         <button type="button" @click="startShow"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="13" rx="2.5"/><path d="m10.5 9 4.5 2.5-4.5 2.5Z"/><path d="M8.5 21h7"/></svg>沉浸放映</button>
       </div>
       <span class="alb-spacer"></span>
-      <span v-if="backfillTotal" class="alb-sort-note">正在生成缩略图 {{ backfillDone }}/{{ backfillTotal }}</span>
+      <span v-if="backfillTotal && !shareMode" class="alb-sort-note">正在生成缩略图 {{ backfillDone }}/{{ backfillTotal }}</span>
       <span class="alb-sort-note"><svg viewBox="0 0 24 24"><path d="M7 4v13m0 0L3.8 13.8M7 17l3.2-3.2M17 20V7m0 0 3.2 3.2M17 7l-3.2 3.2"/></svg>{{ sortLabel }}</span>
     </div>
 
-    <div v-if="shareMode || view === 'waterfall'" class="alb-masonry">
+    <div v-if="view === 'waterfall'" class="alb-masonry">
       <button v-for="(f, i) in visibleMedia" :key="f.key" type="button" class="alb-tile"
         :style="{ '--i': i }" :aria-label="baseName(f.key)" @click="openViewer(f)">
         <img v-if="isPhoto(f) && !isHeic(f)" :src="thumbUrl(f)" :alt="baseName(f.key)" :loading="i < 6 ? 'eager' : 'lazy'" :fetchpriority="i < 2 ? 'high' : 'auto'" decoding="async" :width="tileW(f)" :height="tileH(f)" @load="onTileLoad(f, $event)" />
@@ -187,6 +190,14 @@
           <i v-for="seg in showSegments" :key="seg.key" :class="{ done: seg.i < showIndex, now: seg.i === showIndex, paused: seg.i === showIndex && showPaused }"><b :key="seg.i === showIndex ? showTick : 'x'"></b></i>
         </div>
         <button type="button" class="alb-icon-btn" aria-label="下一张" @click="stepShow(1)"><svg viewBox="0 0 24 24"><path d="m9.5 5.5 6 6.5-6 6.5"/></svg></button>
+        <template v-if="album.musicKey">
+          <button type="button" class="alb-icon-btn" :aria-label="musicOn ? '暂停背景音乐' : '播放背景音乐'" @click="toggleMusic">
+            <svg v-if="musicOn" viewBox="0 0 24 24"><path d="M9 18V6l10-2v11.5"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="15.5" r="2.5"/></svg>
+            <svg v-else viewBox="0 0 24 24"><path d="M9 18V6l10-2v11.5"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="15.5" r="2.5"/><path d="m4 4 16 16"/></svg>
+          </button>
+          <input class="alb-music-vol" type="range" min="0" max="1" step="0.05"
+            :value="musicVolume" aria-label="背景音乐音量" @input="setMusicVolume" />
+        </template>
       </div>
     </div>
     </Teleport>
@@ -237,6 +248,7 @@ export default {
       slideDir: 0, ratios: {}, exifInfo: null,
       thumbOverrides: {}, backfillDone: 0, backfillTotal: 0,
       viewerOriginal: false,
+      musicOn: false, musicVolume: 0.6,
     };
   },
   computed: {
@@ -667,6 +679,7 @@ export default {
             coverKey: f.key,
             defaultView: this.album.defaultView,
             guestDownload: this.album.guestDownload,
+            musicKey: this.album.musicKey || '',
             sort: this.album.sort,
             enabled: true,
           }),
@@ -807,8 +820,42 @@ export default {
       this.preloadShowAhead();
       this.armShowTimer();
     },
+    startMusic() {
+      // Created and played synchronously inside the click handler
+      // that opened the slideshow, so iOS Safari's user-gesture
+      // requirement for audio is satisfied. No music configured (or
+      // playback refused) stays silent, never an error.
+      if (!this.album.musicKey) return;
+      if (!this._showAudio) {
+        const audio = new Audio(this.rawUrl(this.album.musicKey));
+        audio.loop = true;
+        audio.preload = 'auto';
+        audio.addEventListener('play', () => { this.musicOn = true; });
+        audio.addEventListener('pause', () => { this.musicOn = false; });
+        audio.addEventListener('error', () => { this.musicOn = false; });
+        this._showAudio = audio;
+      }
+      this._showAudio.volume = this.musicVolume;
+      const played = this._showAudio.play();
+      if (played && played.catch) played.catch(() => {
+        this.musicOn = false;
+      });
+    },
+    toggleMusic() {
+      if (!this.album.musicKey) return;
+      if (this._showAudio && !this._showAudio.paused) {
+        this._showAudio.pause();
+      } else {
+        this.startMusic();
+      }
+    },
+    setMusicVolume(e) {
+      this.musicVolume = Number(e.target.value);
+      if (this._showAudio) this._showAudio.volume = this.musicVolume;
+    },
     startShow() {
       if (!this.showList.length) return;
+      this.startMusic();
       this.showOn = true;
       document.body.style.overflow = 'hidden';
       this.showIndex = 0;
@@ -872,6 +919,7 @@ export default {
       this.armShowTimer();
     },
     stopShow() {
+      if (this._showAudio) this._showAudio.pause();
       this.showOn = false;
       this._showSeq = (this._showSeq || 0) + 1;
       this.showLoading = false;
@@ -1042,7 +1090,7 @@ html[data-skin="starship"] .alb, html[data-skin="starship"] .alb-viewer, html[da
 .alb-hero-text h1 { font-size: clamp(30px, 5vw, 46px); line-height: 1.2; margin: 0; font-weight: 700; text-shadow: 0 2px 24px rgba(0,0,0,0.35); }
 .alb-hero-sub { color: rgba(255,255,255,0.88); margin: 6px 0 0; font-size: 15px; }
 .alb-hero-meta { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 15px; }
-.alb-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: rgba(255,255,255,0.92); padding: 4px 10px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.28); background: rgba(8,24,29,0.42); backdrop-filter: blur(8px); }
+.alb-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: rgba(255,255,255,0.92); padding: 4px 10px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.28); background: rgba(8,24,29,0.42); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
 .alb-chip svg { width: 13px; height: 13px; color: #fff; }
 .alb-chip b { color: #fff; font-weight: 700; }
 
@@ -1076,10 +1124,10 @@ html[data-skin="starship"] .alb, html[data-skin="starship"] .alb-viewer, html[da
 .alb-tile:hover .alb-cap, .alb-tile:focus-visible .alb-cap { opacity: 1; transform: none; }
 .alb-cap-t { display: block; font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .alb-cap-d { font-size: 12px; color: rgba(255,255,255,0.82); }
-.alb-dur { position: absolute; right: 10px; bottom: 10px; display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; color: #fff; background: rgba(4,16,20,0.62); padding: 3px 9px; border-radius: 999px; backdrop-filter: blur(6px); transition: opacity 0.25s; }
+.alb-dur { position: absolute; right: 10px; bottom: 10px; display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; color: #fff; background: rgba(4,16,20,0.62); padding: 3px 9px; border-radius: 999px; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); transition: opacity 0.25s; }
 .alb-dur svg { width: 11px; height: 11px; fill: #fff; stroke: none; }
 .alb-tile:hover .alb-dur { opacity: 0; }
-.alb-play-orb { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%) scale(0.85); width: 54px; height: 54px; border-radius: 50%; display: grid; place-items: center; background: rgba(6,22,27,0.5); border: 1px solid rgba(255,255,255,0.55); color: #fff; opacity: 0; transition: all 0.3s ease; backdrop-filter: blur(6px); pointer-events: none; }
+.alb-play-orb { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%) scale(0.85); width: 54px; height: 54px; border-radius: 50%; display: grid; place-items: center; background: rgba(6,22,27,0.5); border: 1px solid rgba(255,255,255,0.55); color: #fff; opacity: 0; transition: all 0.3s ease; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); pointer-events: none; }
 .alb-play-orb svg { width: 20px; height: 20px; fill: #fff; stroke: none; margin-left: 3px; }
 .alb-tile:hover .alb-play-orb { opacity: 1; transform: translate(-50%,-50%) scale(1); }
 .alb-cover-flag { position: absolute; top: 10px; left: 10px; z-index: 1; display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 700; color: var(--alb-on-accent); background: var(--alb-accent); padding: 3px 9px; border-radius: 999px; }
@@ -1139,7 +1187,7 @@ html[data-skin="starship"] .alb-badge-solid { background: #00e5ff; color: #03222
 .alb-row-title > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* viewer */
-.alb-viewer, .alb-show { position: fixed; inset: 0; z-index: 1200; background: var(--alb-viewer-bg); color: #fff; display: flex; flex-direction: column; animation: alb-fade 0.32s ease both; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.alb-viewer, .alb-show { position: fixed; inset: 0; z-index: 1200; background: var(--alb-viewer-bg); color: #fff; display: flex; flex-direction: column; animation: alb-fade 0.32s ease both; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
 @keyframes alb-fade { from { opacity: 0; } to { opacity: 1; } }
 .alb-ov-top { display: flex; align-items: center; gap: 12px; padding: 14px clamp(14px, 3vw, 28px); }
 .alb-counter { font-size: 13.5px; color: rgba(255,255,255,0.75); letter-spacing: 0.08em; white-space: nowrap; }
@@ -1180,10 +1228,10 @@ html[data-skin="starship"] .alb-badge-solid { background: #00e5ff; color: #03222
 @keyframes alb-kenburns { from { transform: scale(1.02) translate(0,0); } to { transform: scale(1.14) translate(-1.6%,1.2%); } }
 @keyframes alb-kenburns-alt { from { transform: scale(1.14) translate(1.6%,-1%); } to { transform: scale(1.03) translate(0,0); } }
 .alb-show-shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,0.34), transparent 26%, transparent 62%, rgba(0,0,0,0.62)); pointer-events: none; }
-.alb-show-loading { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); z-index: 4; display: flex; align-items: center; gap: 10px; color: #fff; font-size: 14px; background: rgba(0,0,0,0.45); padding: 10px 18px; border-radius: 999px; backdrop-filter: blur(8px); }
+.alb-show-loading { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); z-index: 4; display: flex; align-items: center; gap: 10px; color: #fff; font-size: 14px; background: rgba(0,0,0,0.45); padding: 10px 18px; border-radius: 999px; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
 .alb-show-loading i { width: 16px; height: 16px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.35); border-top-color: #fff; animation: alb-spin 0.8s linear infinite; }
 @keyframes alb-spin { to { transform: rotate(360deg); } }
-.alb-show-error { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); z-index: 4; text-align: center; color: #fff; background: rgba(0,0,0,0.55); padding: 22px 28px; border-radius: 18px; backdrop-filter: blur(10px); }
+.alb-show-error { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); z-index: 4; text-align: center; color: #fff; background: rgba(0,0,0,0.55); padding: 22px 28px; border-radius: 18px; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
 .alb-show-error p { margin: 0 0 14px; font-size: 15px; }
 .alb-show-error button { margin: 0 5px; padding: 8px 20px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.4); background: rgba(255,255,255,0.14); color: #fff; font-size: 14px; cursor: pointer; }
 .alb-show-error button:hover { background: rgba(255,255,255,0.28); }
@@ -1193,6 +1241,7 @@ html[data-skin="starship"] .alb-badge-solid { background: #00e5ff; color: #03222
 .alb-show-cap-b { font-size: 14px; color: rgba(255,255,255,0.85); margin-top: 4px; }
 .alb-show-bar { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; display: flex; align-items: center; gap: 12px; padding: 16px clamp(16px, 3vw, 30px) calc(16px + env(safe-area-inset-bottom, 0px)); }
 .alb-show-bar .alb-icon-btn svg { fill: currentColor; stroke: none; }
+.alb-music-vol { width: 84px; accent-color: #fff; cursor: pointer; }
 .alb-segments { flex: 1; display: flex; gap: 5px; }
 .alb-segments i { flex: 1; height: 3.5px; border-radius: 99px; background: rgba(255,255,255,0.3); overflow: hidden; position: relative; }
 .alb-segments i b { position: absolute; inset: 0; background: #fff; transform-origin: left; transform: scaleX(0); }

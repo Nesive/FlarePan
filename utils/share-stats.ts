@@ -9,14 +9,14 @@
 // album_view (a share-grant visitor listed an album folder; the
 // owner browsing their own album never counts).
 //
-// InsightFlare note (2026-12-28, verified on the demo site):
-// InsightFlare has no signed server-event channel; its /collect
-// endpoint is the browser tracker protocol and its bot protection
-// diverts Worker subrequests (low bot score), so anonymous
-// server-side mirroring of share access does not land unless bot
-// protection is disabled site-wide. Share pages therefore still
-// load no tracker, and the share trend lives in the admin stats
-// dashboard (daily series from this table) instead.
+// InsightFlare note (2026-12-28): InsightFlare's browser /collect
+// endpoint diverts Worker subrequests as bot traffic, so counted
+// events are mirrored through its signed server-event channel
+// instead (utils/insightflare-mirror.ts): event name + salted
+// index-code hash + day + coarse device class only, never the
+// extraction code, slug, link, raw IP or file name. Share pages
+// still load no tracker. InsightFlare shows the trend, this table
+// (admin dashboard) shows the detail; never add the two together.
 //
 // Privacy contract: the aggregate table stores ONLY the file/folder
 // index code, the event kind, the day (Asia/Shanghai) and a count.
@@ -47,6 +47,7 @@
 // excluded. Known crawler/preview-bot user agents never count.
 
 import { ensureIndexEntry, INDEX_CODE_RE } from '@/utils/file-index';
+import { mirrorStatToInsightFlare } from '@/utils/insightflare-mirror';
 
 export const STAT_EVENTS = [
   'share_create', 'share_open', 'download', 'dav_download',
@@ -172,6 +173,14 @@ export async function recordStat(context, code, event, options) {
       ]);
     }
     await increment(db, code, event, day);
+    // Mirror only counted events (same bot filter and de-duplication
+    // as above). The share-folder attribution row of a download
+    // passes mirror:false so one download mirrors once, like the
+    // dashboard totals. Failure is silent and never blocks callers:
+    // recordStat itself runs under waitUntil on hot paths.
+    if (!options || options.mirror !== false) {
+      await mirrorStatToInsightFlare(context, code, event, day);
+    }
     return true;
   } catch {
     return false;

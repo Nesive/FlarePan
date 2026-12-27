@@ -37,9 +37,9 @@ function loadPdfjs() {
   if (!pdfjsLoadPromise) {
     pdfjsLoadPromise = new Promise((resolve, reject) => {
       const s = document.createElement('script');
-      s.src = '/assets/pdfjs/pdf.js?v=20261228-03';
+      s.src = '/assets/pdfjs/pdf.js?v=20261228-04';
       s.onload = () => {
-        window.pdfjsLib.GlobalWorkerOptions.workerSrc = '/assets/pdfjs/pdf.worker.js?v=20261228-03';
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = '/assets/pdfjs/pdf.worker.js?v=20261228-04';
         resolve(window.pdfjsLib);
       };
       s.onerror = () => {
