@@ -2,6 +2,9 @@
 // POST /api/admin/files/upload, multipart form:
 //   file: the file to store
 //   path: target folder ("" = bucket root)
+//   overwrite: "1" only for explicit overwrite callers; by default an
+//     existing same-path file is refused with 409 already_exists
+//     (duplicate uploads are skipped, never silently overwritten).
 // -> { key, size }
 //
 // The caller needs write access to the destination key (admins always
@@ -24,6 +27,7 @@ import {
   validateUserPath,
 } from '@/utils/read-auth';
 import { ensureIndexEntry } from '@/utils/file-index';
+import { clearPendingFileDeleteForUpload } from '@/utils/pending-delete';
 
 function json(body, status) {
   return new Response(JSON.stringify(body), {
@@ -84,11 +88,19 @@ export async function onRequestPost(context) {
   // Record whether an object already exists at this key before the PUT:
   // rollback and cleanup must never delete a pre-existing file, only
   // residue left by this upload attempt.
+  await clearPendingFileDeleteForUpload(db, bucket, key);
   let existedBefore;
+  let existingSize = null;
   try {
-    existedBefore = (await bucket.head(key)) !== null;
+    const head = await bucket.head(key);
+    existedBefore = head !== null;
+    existingSize = head ? head.size : null;
   } catch {
     return json({ error: 'upload_failed' }, 500);
+  }
+  if (existedBefore && String(form.get('overwrite') || '') !== '1') {
+    return json(
+      { error: 'already_exists', key, existingSize }, 409);
   }
   const data = await file.arrayBuffer();
   const identity = 'admin:' + (gate.user || 'unknown');

@@ -19,6 +19,9 @@ import {
   albumFolderSummary, listAlbumRows, resolveAlbum,
 } from '@/utils/album';
 import {
+  albumThumbsForKeys, albumThumbsForPrefix, publicAlbumThumb,
+} from '@/utils/album-thumbs';
+import {
   isPendingDeleteKey,
   listPendingDeletes,
   sweepPendingDeletesInBackground,
@@ -135,6 +138,9 @@ export async function onRequestGet(context) {
     // R2 list returns at most 1000 keys per call; follow the cursor
     // so a folder with more entries is listed completely instead of
     // silently truncating at the first page.
+    // Thumbnail-tier registry for this folder in parallel with the
+    // R2 listing (one D1 query, no per-file heads).
+    const thumbsPromise = albumThumbsForPrefix(db, prefix || '');
     const allObjects = [];
     const allPrefixes = [];
     let cursor;
@@ -151,6 +157,7 @@ export async function onRequestGet(context) {
       cursor = page.truncated ? page.cursor : undefined;
     } while (cursor);
     const objList = { objects: allObjects, delimitedPrefixes: allPrefixes };
+    const thumbRows = await thumbsPromise;
     const objKeys = objList.objects
       // Folder markers are storage internals, never user files: hide
       // them here (and in every other listing) via the shared helper
@@ -191,7 +198,7 @@ export async function onRequestGet(context) {
         if (customMetadata && customMetadata.webViewLink) {
           slimCustom.webViewLink = customMetadata.webViewLink;
         }
-        return {
+        const entry = {
           key,
           size,
           uploaded,
@@ -200,6 +207,9 @@ export async function onRequestGet(context) {
           },
           customMetadata: slimCustom,
         };
+        const albumThumb = publicAlbumThumb(thumbRows.get(key), size);
+        if (albumThumb) entry.albumThumb = albumThumb;
+        return entry;
       });
 
     let folders = objList.delimitedPrefixes.filter(
@@ -250,6 +260,21 @@ export async function onRequestGet(context) {
       folders.forEach((f, i) => {
         if (summaries[i]) albumFolders[f] = summaries[i];
       });
+      // Cover collages use the 800w tier when generated (parallel
+      // array; covers stay keys for compatibility).
+      const coverKeys = Object.values(albumFolders)
+        .flatMap((a) => a.covers || []);
+      if (coverKeys.length) {
+        const coverRows = await albumThumbsForKeys(db, coverKeys);
+        for (const a of Object.values(albumFolders)) {
+          a.coverThumbs = (a.covers || []).map((k) => {
+            const row = coverRows.get(k);
+            const pub = row ? publicAlbumThumb(row,
+              (a.coverSizes || {})[k]) : null;
+            return pub && pub.t ? pub.t : null;
+          });
+        }
+      }
     }
     const response = await jsonWithEtag(
       context.request,

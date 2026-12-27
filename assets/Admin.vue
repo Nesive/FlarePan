@@ -2,7 +2,7 @@
   <div class="admin-page">
     <!-- 登录页：整页表单，杜绝遮罩冒泡误关 -->
     <div v-if="view === 'login'" class="admin-login">
-      <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261227-05" alt="" />FlarePan 管理后台</a></h1>
+      <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261227-06" alt="" />FlarePan 管理后台</a></h1>
       <form class="admin-form" @submit.prevent="doLogin">
         <label for="admin-login-user">账号
           <input id="admin-login-user" ref="loginUserInput" v-model="loginUser" placeholder="账号" autocomplete="username" autofocus />
@@ -30,7 +30,7 @@
     <!-- 控制台 -->
     <div v-else class="admin-console">
       <div class="admin-bar">
-        <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261227-05" alt="" />FlarePan 管理后台</a></h1>
+        <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261227-06" alt="" />FlarePan 管理后台</a></h1>
         <span v-if="user" class="admin-who">当前账号：{{ user }}</span>
         <button @click="doLogout" class="admin-btn">退出</button>
       </div>
@@ -198,9 +198,11 @@
           <li v-for="file in visibleFiles" :key="file.key" class="admin-file-row" :class="{ 'admin-search-highlight': highlightKey === file.key }" :data-highlight-key="file.key">
             <div class="admin-file-icon">
               <MimeIcon :name="file.key || ''" :content-type="file.httpMetadata ? file.httpMetadata.contentType : ''"
-                :thumbnail="file.customMetadata && file.customMetadata.thumbnail
-                  ? `/raw/_$flaredrive$/thumbnails/${file.customMetadata.thumbnail}.png`
-                  : null" />
+                :thumbnail="file.albumThumb && file.albumThumb.t
+                  ? file.albumThumb.t
+                  : (file.customMetadata && file.customMetadata.thumbnail
+                    ? `/raw/_$flaredrive$/thumbnails/${file.customMetadata.thumbnail}.png`
+                    : null)" />
             </div>
             <div class="admin-file-info">
               <span
@@ -219,7 +221,7 @@
           </li>
         </ul>
         <div v-else-if="!fileSearch.trim() && !filesLoading && !files.length && !folders.length && !filesError" class="admin-empty">没有文件</div>
-        <div class="admin-box">
+        <div class="admin-box" @dragover.prevent @drop.prevent="onDropFiles">
           <h3>上传到当前目录</h3>
           <input
             type="file"
@@ -228,8 +230,16 @@
             @change="onPickFiles"
             :disabled="uploading"
             style="display: none" />
+          <input
+            type="file"
+            ref="uploadFolderInput"
+            webkitdirectory
+            @change="onPickFolder"
+            :disabled="uploading"
+            style="display: none" />
           <div class="admin-row">
             <button @click="pickFiles" :disabled="uploading">选择文件</button>
+            <button @click="pickFolder" :disabled="uploading">选择文件夹</button>
             <button
               @click="startUploadBatch"
               :disabled="uploading || !uploadQueue.length"
@@ -251,9 +261,9 @@
                 <span v-if="row.note" class="admin-upload-note">{{ row.note }}</span>
                 <span class="admin-upload-actions">
                   <button
-                    v-if="row.status === 'done'"
-                    @click="retryRow(row)"
-                    :disabled="uploading">重新上传</button>
+                    v-if="row.status === 'skipped'"
+                    @click="removeRow(row)"
+                    :disabled="uploading">知道了</button>
                   <button
                     v-if="row.status === 'failed' || row.status === 'cleaned'"
                     @click="retryRow(row)"
@@ -263,7 +273,7 @@
                     @click="cleanAndRetryRow(row)"
                     :disabled="uploading">清理并重试</button>
                   <button
-                    v-if="row.status !== 'uploading'"
+                    v-if="row.status !== 'uploading' && row.status !== 'skipped'"
                     @click="removeRow(row)"
                     :disabled="uploading">移除</button>
                 </span>
@@ -1312,10 +1322,13 @@ const AlbumAdmin = defineAsyncComponent(() => import('./AlbumAdmin.vue'));
 import { resolveFileType } from '/assets/file-type.mjs';
 import {
   beginClipboardCopy,
+  checkExistingKeys,
   copyTextToClipboard,
+  filesFromDataTransfer,
   multipartUpload,
   showPanToast,
   showPanToastPending,
+  uploadAlbumThumbs,
 } from '/assets/main.mjs';
 
 // 文件夹图标统一走 MimeIcon 的 folder 形态（与文件类型同一徽章组件）。
@@ -1660,7 +1673,8 @@ export default {
     },
 
     hasDoneRows() {
-      return this.uploadQueue.some((row) => row.status === 'done');
+      return this.uploadQueue.some((row) => row.status === 'done'
+        || row.status === 'skipped');
     },
 
     totalPercent() {
@@ -2581,6 +2595,7 @@ export default {
       if (row.status === 'queued') return '排队';
       if (row.status === 'uploading') return '上传中';
       if (row.status === 'done') return '成功';
+      if (row.status === 'skipped') return '已存在，已跳过';
       if (row.status === 'cleaned') return '已清理';
       return '失败';
     },
@@ -2603,25 +2618,60 @@ export default {
       if (input) input.click();
     },
 
+    pickFolder() {
+      const input = this.$refs.uploadFolderInput;
+      if (input) input.click();
+    },
+
     onPickFiles() {
       const input = this.$refs.uploadInput;
       if (!input || !input.files) return;
+      const items = Array.from(input.files)
+        .map((file) => ({ file, relPath: file.name }));
+      input.value = '';
+      this.enqueueUploads(items);
+    },
+
+    onPickFolder() {
+      const input = this.$refs.uploadFolderInput;
+      if (!input || !input.files) return;
+      const items = Array.from(input.files).map((file) => ({
+        file,
+        relPath: file.webkitRelativePath || file.name,
+      }));
+      input.value = '';
+      this.enqueueUploads(items);
+    },
+
+    async onDropFiles(e) {
+      if (this.uploading) return;
+      const items = await filesFromDataTransfer(e.dataTransfer);
+      if (items.length) this.enqueueUploads(items);
+    },
+
+    // Duplicate-skip (2026-12-27): same target path already on the
+    // server, or repeated within this batch, is marked skipped and
+    // never uploaded (no overwrite, no rename). Size differences are
+    // noted on the row. Precheck runs at enqueue for instant queue
+    // feedback and again at batch start; the server also refuses.
+    enqueueUploads(items) {
       this.uploadSummary = '';
       this.uploadError = '';
-      let dup = 0;
-      for (const file of Array.from(input.files)) {
-        const exists = this.uploadQueue.some((row) => row.name === file.name
-          && row.size === file.size
-          && (row.status === 'queued' || row.status === 'uploading'));
-        if (exists) {
-          dup += 1;
-          continue;
-        }
+      const cwd = this.cwd;
+      const seen = new Set(this.uploadQueue
+        .filter((row) => row.status === 'queued'
+          || row.status === 'uploading' || row.status === 'done')
+        .map((row) => row.key));
+      const fresh = [];
+      for (const { file, relPath } of items) {
+        const cleanRel = String(relPath || file.name)
+          .replace(/^\/+/, '');
+        const key = cwd + cleanRel;
         this.uploadQueueSeq += 1;
-        this.uploadQueue.push({
+        const row = {
           id: this.uploadQueueSeq,
           file,
-          name: file.name,
+          name: cleanRel,
           size: file.size,
           status: 'queued',
           loaded: 0,
@@ -2630,14 +2680,49 @@ export default {
           note: '',
           cleaned: false,
           existedBefore: null,
-          key: '',
-        });
+          key,
+        };
+        if (seen.has(key)) {
+          row.status = 'skipped';
+          row.note = '同批重复，只上传一次';
+          row.percent = 100;
+        } else {
+          seen.add(key);
+          fresh.push(row);
+        }
+        this.uploadQueue.push(row);
       }
-      input.value = '';
-      if (dup) {
-        this.uploadSummary = '';
-        this.uploadError = `已跳过 ${dup} 个重复文件（同名同大小已在队列中）`;
+      if (fresh.length) this.precheckUploadRows(fresh);
+    },
+
+    async precheckUploadRows(rows) {
+      const existing = await checkExistingKeys(
+        rows.map((row) => row.key));
+      for (const row of rows) {
+        // Mutate through the reactive queue entry: rows captured at
+        // enqueue time are raw objects, and writing to them directly
+        // bypasses Vue reactivity (queue would not repaint).
+        const live = this.uploadQueue.find((r) => r.id === row.id)
+          || row;
+        if (!['queued', 'failed', 'cleaned'].includes(live.status)) {
+          continue;
+        }
+        if (existing.has(live.key)) {
+          this.markRowSkipped(live, existing.get(live.key));
+        }
       }
+    },
+
+    markRowSkipped(row, existingSize) {
+      row.status = 'skipped';
+      row.loaded = 0;
+      row.percent = 100;
+      row.error = '';
+      row.note = existingSize !== null && existingSize !== undefined
+        && existingSize !== row.size
+        ? '服务器已有同名文件（' + this.formatSize(existingSize)
+          + '），与所选文件大小不同，未覆盖'
+        : '服务器已有同名文件，未覆盖';
     },
 
     removeRow(row) {
@@ -2646,7 +2731,7 @@ export default {
 
     clearDoneRows() {
       this.uploadQueue = this.uploadQueue.filter(
-        (row) => row.status !== 'done');
+        (row) => row.status !== 'done' && row.status !== 'skipped');
     },
 
     updateBatchProgress() {
@@ -2667,7 +2752,7 @@ export default {
     // enforces the configured per-file/daily/total caps at create and
     // at complete time, so quota behavior is unchanged.
     async uploadOneFile(row) {
-      const key = this.cwd + row.file.name;
+      const key = row.key || (this.cwd + row.file.name);
       try {
         await multipartUpload(key, row.file, {
           chunkSize: 50 * 1000 * 1000,
@@ -2686,22 +2771,31 @@ export default {
         row.note = '';
         row.key = key;
         this.updateBatchProgress();
-        return true;
+        // Album tiers in the background; never blocks the queue.
+        uploadAlbumThumbs(key, row.size, row.file, row.file.name);
+        return 'done';
       } catch (err) {
-        const status = err && err.response ? err.response.status : 0;
-        const code = err && err.response && err.response.data
-          ? err.response.data.error
-          : '';
+        const status = err && (err.status
+          || (err.response && err.response.status)) || 0;
+        const code = err && err.data ? err.data.error
+          : (err && err.response && err.response.data
+            ? err.response.data.error : '');
+        if (status === 409 || code === 'already_exists') {
+          const existingSize = err && err.data
+            ? err.data.existingSize : null;
+          this.markRowSkipped(row, existingSize);
+          return 'skipped';
+        }
         if (status === 401) {
           this.uploadLoginExpired = true;
           this.goLogin('登录已失效，请重新登录');
           row.status = 'failed';
           row.error = '登录失效';
-          return false;
+          return 'failed';
         }
         row.status = 'failed';
         row.error = this.uploadErrorText(status, code);
-        return false;
+        return 'failed';
       }
     },
 
@@ -2754,14 +2848,20 @@ export default {
       this.uploadError = '';
       this.uploadSummary = '';
       this.uploadLoginExpired = false;
-      this.uploadBatchIds = rows.map((row) => row.id);
-      this.uploadBatchTotal = rows.reduce((sum, row) => sum + row.size, 0);
-      this.uploadBatchCount = rows.length;
+      // Batch precheck first: existing targets are skipped without
+      // sending a byte; only the rest enter the transfer totals.
+      await this.precheckUploadRows(rows);
+      const todo = rows.filter((row) => row.status === 'queued'
+        || row.status === 'failed' || row.status === 'cleaned');
+      let skipped = rows.length - todo.length;
+      this.uploadBatchIds = todo.map((row) => row.id);
+      this.uploadBatchTotal = todo.reduce((sum, row) => sum + row.size, 0);
+      this.uploadBatchCount = todo.length;
       this.uploadBatchIndex = 0;
       this.uploadBatchLoaded = 0;
       let ok = 0;
       let fail = 0;
-      for (const row of rows) {
+      for (const row of todo) {
         if (this.uploadLoginExpired) break;
         this.uploadBatchIndex += 1;
         row.status = 'uploading';
@@ -2770,10 +2870,12 @@ export default {
         row.error = '';
         row.note = '';
         row.cleaned = false;
-        const done = await this.uploadOneFile(row);
+        const result = await this.uploadOneFile(row);
         if (this.uploadLoginExpired) break;
-        if (done) {
+        if (result === 'done') {
           ok += 1;
+        } else if (result === 'skipped') {
+          skipped += 1;
         } else {
           fail += 1;
           await this.autoCleanupRow(row);
@@ -2783,18 +2885,21 @@ export default {
       this.uploading = false;
       if (!this.uploadLoginExpired) {
         this.uploadError = '';
-        this.uploadSummary = `${ok} 个成功，${fail} 个失败`;
+        this.uploadSummary = ok + ' 个成功，' + skipped
+          + ' 个已存在跳过，' + fail + ' 个失败';
         if (ok) {
           this.fetchFilesAdmin();
           this.refreshOverview();
         }
       }
-      return { ok, fail };
+      return { ok, skipped, fail };
     },
 
     async startUploadBatch() {
+      // Skipped rows ride along so the batch summary counts them.
       const rows = this.uploadQueue.filter((row) => row.status === 'queued'
-        || row.status === 'failed' || row.status === 'cleaned');
+        || row.status === 'failed' || row.status === 'cleaned'
+        || row.status === 'skipped');
       if (!rows.length) {
         this.uploadSummary = '';
         this.uploadError = '没有可上传的文件，请先选择文件';
@@ -6105,6 +6210,10 @@ export default {
 .admin-upload-pill-failed {
   color: #c00;
   background: rgba(204, 0, 0, 0.07);
+}
+.admin-upload-pill-skipped {
+  color: #92600a;
+  background: rgba(217, 164, 65, 0.16);
 }
 .admin-upload-pill-cleaned {
   color: #5b21b6;

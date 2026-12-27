@@ -97,7 +97,13 @@ function xhrRequest(method, url, body, headers, onUploadProgress) {
       let data = xhr.responseText;
       try { data = JSON.parse(data); } catch (e) { /* keep text */ }
       if (xhr.status >= 400) {
-        reject(new Error('http_' + xhr.status));
+        // Carry status + parsed body so callers can branch on the
+        // server error code (e.g. already_exists duplicate-skip).
+        const err = new Error('http_' + xhr.status);
+        err.status = xhr.status;
+        err.data = data;
+        err.response = { status: xhr.status, data };
+        reject(err);
       } else {
         resolve({ status: xhr.status, headers: responseHeaders, data });
       }
@@ -529,4 +535,279 @@ export function showPanToastPending(text, sub) {
       if (panToastEl) { panToastEl.remove(); panToastEl = null; }
     },
   };
+}
+
+// ---- Album thumbnail tiers (2026-12-27 performance pass) ----
+// Browser-generated 800w (grid) + 1920w (viewer/hero) WebP tiers,
+// uploaded once and served immutably; originals stay untouched.
+// Generation is best-effort: any failure leaves the original as the
+// fallback, never blocks the upload itself.
+export const ALBUM_THUMB_WIDTH = 800;
+export const ALBUM_MED_WIDTH = 1920;
+const ALBUM_IMAGE_EXT = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'avif',
+  'bmp'];
+const ALBUM_VIDEO_EXT = ['mp4', 'webm', 'mov', 'm4v'];
+
+export function albumThumbKind(name) {
+  const ext = String(name || '').split('.').pop().toLowerCase();
+  if (ALBUM_IMAGE_EXT.includes(ext)) return 'photo';
+  if (ALBUM_VIDEO_EXT.includes(ext)) return 'video';
+  return null;
+}
+
+async function decodeImageSource(blob) {
+  if (typeof createImageBitmap === 'function') {
+    try {
+      return await createImageBitmap(blob,
+        { imageOrientation: 'from-image' });
+    } catch (e) { /* fall through to <img> */ }
+  }
+  const url = URL.createObjectURL(blob);
+  try {
+    const img = new Image();
+    img.decoding = 'async';
+    await new Promise((resolve, reject) => {
+      img.onload = resolve;
+      img.onerror = reject;
+      img.src = url;
+    });
+    return img;
+  } finally {
+    // Revoke after decode; the bitmap/pixels are already realized.
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+  }
+}
+
+async function resizeToBlob(source, srcW, srcH, maxW, quality) {
+  const scale = Math.min(1, maxW / srcW);
+  const w = Math.max(1, Math.round(srcW * scale));
+  const h = Math.max(1, Math.round(srcH * scale));
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(source, 0, 0, w, h);
+  const blob = await new Promise((resolve) =>
+    canvas.toBlob(resolve, 'image/webp', quality));
+  if (blob && blob.type === 'image/webp') return blob;
+  // Safari < 14 / no WebP encode: JPEG tier instead.
+  return new Promise((resolve) =>
+    canvas.toBlob(resolve, 'image/jpeg', quality));
+}
+
+// Minimal JPEG EXIF capture-date parser (DateTimeOriginal), reading
+// only the file head. Returns epoch ms or 0. Full EXIF display
+// parsing stays in AlbumView; this is for timeline grouping without
+// a per-photo range request on first paint.
+export async function jpegExifDate(blob) {
+  try {
+    if (!blob || blob.size < 4) return 0;
+    const buf = await blob.slice(0, 262144).arrayBuffer();
+    const v = new DataView(buf);
+    if (v.getUint16(0) !== 0xffd8) return 0;
+    let off = 2;
+    while (off + 4 <= buf.byteLength) {
+      const marker = v.getUint16(off);
+      const len = v.getUint16(off + 2);
+      if (marker === 0xffe1 && len > 8
+          && v.getUint32(off + 4) === 0x45786966) {
+        return exifDateFromTiff(v, off + 10);
+      }
+      if ((marker & 0xff00) !== 0xff00 || len < 2) break;
+      off += 2 + len;
+    }
+  } catch (e) { /* no EXIF */ }
+  return 0;
+}
+
+function exifDateFromTiff(v, base) {
+  const little = v.getUint16(base) === 0x4949;
+  const u16 = (o) => v.getUint16(base + o, little);
+  const u32 = (o) => v.getUint32(base + o, little);
+  const readAscii = (entry) => {
+    const count = u32(entry + 4);
+    const at = count <= 4 ? base + entry + 8 : base + u32(entry + 8);
+    let s = '';
+    for (let i = 0; i < count - 1 && at + i < v.byteLength; i++) {
+      s += String.fromCharCode(v.getUint8(at + i));
+    }
+    return s.trim();
+  };
+  const parseDate = (s) => {
+    const m = String(s || '').match(
+      /(\d{4}):(\d{2}):(\d{2})[ ](\d{2}):(\d{2}):(\d{2})/);
+    if (!m) return 0;
+    const d = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]);
+    return isNaN(d) ? 0 : d.getTime();
+  };
+  const scan = (ifdOff, wantExif) => {
+    if (!ifdOff || base + ifdOff + 2 > v.byteLength) return 0;
+    const n = u16(ifdOff);
+    let exifPtr = 0;
+    let date = 0;
+    for (let i = 0; i < n; i++) {
+      const entry = ifdOff + 2 + i * 12;
+      if (base + entry + 12 > v.byteLength) break;
+      const tag = u16(entry);
+      if (tag === 0x8769) exifPtr = u32(entry + 8);
+      else if (tag === 0x9003 || tag === 0x9004) {
+        date = parseDate(readAscii(entry)) || date;
+      } else if (tag === 0x0132 && !wantExif) {
+        date = date || parseDate(readAscii(entry));
+      }
+    }
+    if (!date && exifPtr) date = scan(exifPtr, true);
+    return date;
+  };
+  return scan(u32(4), false);
+}
+
+// Generates tiers for a photo File/Blob. Returns
+// { thumb, med, width, height, exifDate } or null when unsupported.
+export async function generateAlbumThumbs(blob, name) {
+  const kind = albumThumbKind(name);
+  if (!kind || !blob || blob.size === 0) return null;
+  if (kind === 'video') return generateVideoPoster(blob);
+  let source;
+  try {
+    source = await decodeImageSource(blob);
+  } catch (e) {
+    return null;
+  }
+  const width = source.width || source.naturalWidth || 0;
+  const height = source.height || source.naturalHeight || 0;
+  if (!width || !height) return null;
+  try {
+    const thumb = width > ALBUM_THUMB_WIDTH
+      ? await resizeToBlob(source, width, height,
+          ALBUM_THUMB_WIDTH, 0.78)
+      : null;
+    const med = width > ALBUM_MED_WIDTH
+      ? await resizeToBlob(source, width, height,
+          ALBUM_MED_WIDTH, 0.82)
+      : null;
+    // Small originals need no tier: the original IS the small tier.
+    if (!thumb && !med) {
+      return { thumb: null, med: null, width, height,
+        exifDate: await jpegExifDate(blob), small: true };
+    }
+    return { thumb, med, width, height,
+      exifDate: await jpegExifDate(blob) };
+  } finally {
+    if (source && typeof source.close === 'function') source.close();
+  }
+}
+
+async function generateVideoPoster(blob) {
+  const url = URL.createObjectURL(blob);
+  try {
+    const video = document.createElement('video');
+    video.muted = true;
+    video.playsInline = true;
+    video.preload = 'metadata';
+    video.src = url;
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(
+        () => reject(new Error('video_timeout')), 8000);
+      video.onloadedmetadata = () => { clearTimeout(timer); resolve(); };
+      video.onerror = () => { clearTimeout(timer); reject(new Error('video')); };
+    });
+    const width = video.videoWidth || 0;
+    const height = video.videoHeight || 0;
+    if (!width || !height) return null;
+    await new Promise((resolve) => {
+      const timer = setTimeout(resolve, 3000);
+      video.onseeked = () => { clearTimeout(timer); resolve(); };
+      try { video.currentTime = Math.min(0.1, (video.duration || 1) / 2); }
+      catch (e) { clearTimeout(timer); resolve(); }
+    });
+    const thumb = await resizeToBlob(video, width, height,
+      ALBUM_THUMB_WIDTH, 0.78);
+    return { thumb, med: null, width, height, exifDate: 0 };
+  } catch (e) {
+    return null;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+// Generates + uploads tiers for an already-stored original.
+// Best-effort: resolves the server response or null, never throws.
+export async function uploadAlbumThumbs(key, size, blob, name) {
+  try {
+    const tiers = await generateAlbumThumbs(blob, name || key);
+    if (!tiers || (!tiers.thumb && !tiers.med)) return null;
+    const form = new FormData();
+    form.append('key', key);
+    form.append('size', String(size));
+    if (tiers.width) form.append('width', String(tiers.width));
+    if (tiers.height) form.append('height', String(tiers.height));
+    if (tiers.exifDate) form.append('exifDate', String(tiers.exifDate));
+    if (tiers.thumb) form.append('thumb', tiers.thumb, 'thumb');
+    if (tiers.med) form.append('med', tiers.med, 'med');
+    const res = await fetch('/api/admin/files/thumbnail', {
+      method: 'POST', body: form,
+    });
+    if (!res.ok) return null;
+    return await res.json().catch(() => null);
+  } catch (e) {
+    return null;
+  }
+}
+
+// Batch duplicate precheck shared by admin + front upload queues.
+// Returns Map key -> existingSize. Failures resolve empty: the
+// upload endpoints still refuse overwrites server-side.
+export async function checkExistingKeys(keys) {
+  const out = new Map();
+  const uniq = [...new Set(keys || [])];
+  for (let i = 0; i < uniq.length; i += 500) {
+    try {
+      const res = await fetch('/api/admin/files/check-exists', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ keys: uniq.slice(i, i + 500) }),
+      });
+      if (!res.ok) continue;
+      const data = await res.json().catch(() => ({}));
+      for (const [k, v] of Object.entries(data.existing || {})) {
+        out.set(k, v);
+      }
+    } catch (e) { /* server gate remains */ }
+  }
+  return out;
+}
+
+// Expands dropped items (files + folders via webkitGetAsEntry) into
+// [{ file, relPath }] preserving folder structure. Falls back to the
+// flat FileList when entries are unavailable.
+export async function filesFromDataTransfer(dt) {
+  const items = dt && dt.items ? Array.from(dt.items) : [];
+  const entries = items
+    .map((it) => (it.webkitGetAsEntry ? it.webkitGetAsEntry() : null))
+    .filter(Boolean);
+  if (!entries.length) {
+    return Array.from((dt && dt.files) || [])
+      .map((file) => ({ file, relPath: file.name }));
+  }
+  const out = [];
+  const walk = async (entry, prefix) => {
+    if (entry.isFile) {
+      const file = await new Promise((resolve) =>
+        entry.file(resolve, () => resolve(null)));
+      if (file) out.push({ file, relPath: prefix + file.name });
+    } else if (entry.isDirectory) {
+      const reader = entry.createReader();
+      for (;;) {
+        const batch = await new Promise((resolve) =>
+          reader.readEntries(resolve, () => resolve([])));
+        if (!batch.length) break;
+        for (const child of batch) {
+          await walk(child, prefix + entry.name + '/');
+        }
+      }
+    }
+  };
+  for (const entry of entries) await walk(entry, '');
+  return out;
 }

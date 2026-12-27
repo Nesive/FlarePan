@@ -19,7 +19,7 @@
     <!-- 相册页（原型 album 视图）：封面横幅 -->
     <template v-else>
       <div class="alb-hero">
-        <img v-if="bannerKey" class="alb-hero-img" :src="rawUrl(bannerKey)" alt="" />
+        <img v-if="bannerKey" class="alb-hero-img" :src="bannerUrl" alt="" fetchpriority="high" decoding="async" />
         <div class="alb-hero-text">
           <h1>{{ album.title || folderName }}</h1>
           <p v-if="album.subtitle" class="alb-hero-sub">{{ album.subtitle }}</p>
@@ -39,6 +39,7 @@
           <button type="button" @click="startShow"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="13" rx="2.5"/><path d="m10.5 9 4.5 2.5-4.5 2.5Z"/><path d="M8.5 21h7"/></svg>沉浸放映</button>
         </div>
         <span class="alb-spacer"></span>
+        <span v-if="backfillTotal" class="alb-sort-note">正在生成缩略图 {{ backfillDone }}/{{ backfillTotal }}</span>
         <span class="alb-sort-note"><svg viewBox="0 0 24 24"><path d="M7 4v13m0 0L3.8 13.8M7 17l3.2-3.2M17 20V7m0 0 3.2 3.2M17 7l-3.2 3.2"/></svg>{{ sortLabel }}</span>
       </div>
     </template>
@@ -46,7 +47,8 @@
     <div v-if="shareMode || view === 'waterfall'" class="alb-masonry">
       <button v-for="(f, i) in visibleMedia" :key="f.key" type="button" class="alb-tile"
         :style="{ '--i': i }" :aria-label="baseName(f.key)" @click="openViewer(f)">
-        <img v-if="isPhoto(f) && !isHeic(f)" :src="thumbUrl(f)" :alt="baseName(f.key)" loading="lazy" decoding="async" @load="onTileLoad(f, $event)" />
+        <img v-if="isPhoto(f) && !isHeic(f)" :src="thumbUrl(f)" :alt="baseName(f.key)" :loading="i < 8 ? 'eager' : 'lazy'" :fetchpriority="i < 4 ? 'high' : 'auto'" decoding="async" :width="tileW(f)" :height="tileH(f)" @load="onTileLoad(f, $event)" />
+        <img v-else-if="isVideo(f) && posterUrl(f)" :src="posterUrl(f)" :alt="baseName(f.key)" loading="lazy" decoding="async" />
         <video v-else-if="isVideo(f)" :src="rawUrl(f.key) + '#t=0.1'" preload="metadata" muted playsinline @loadedmetadata="onVideoMeta(f, $event)"></video>
         <span v-else class="alb-placeholder"><span>{{ extOf(f.key).toUpperCase() }}</span><small>此格式浏览器不支持预览，可下载原图</small></span>
         <span v-if="album.coverKey && f.key === album.coverKey" class="alb-cover-flag"><svg viewBox="0 0 24 24"><path d="m12 4 2.3 4.8 5.2.7-3.8 3.6.9 5.2L12 15.8l-4.6 2.5.9-5.2L4.5 9.5l5.2-.7Z"/></svg>封面</span>
@@ -56,7 +58,7 @@
         <span class="alb-cap"><span class="alb-cap-t">{{ baseName(f.key) }}</span><span class="alb-cap-d">{{ capDate(f) }}</span></span>
       </button>
       <div v-if="!media.length" class="alb-empty">这个相册里还没有照片或视频</div>
-      <div v-if="hasMore" class="alb-more">
+      <div v-if="hasMore" class="alb-more" ref="moreSentinel">
         <button type="button" @click="showMore">显示更多（已显示 {{ visibleMedia.length }} / {{ media.length }}）</button>
       </div>
     </div>
@@ -71,8 +73,9 @@
           <button v-for="(f, i) in g.items" :key="f.key" type="button" class="alb-tile alb-tile-tl"
             :class="{ wide: ratios[f.key] > 1.45 }" :style="{ '--i': i }"
             :aria-label="baseName(f.key)" @click="openViewer(f)">
-            <img v-if="isPhoto(f) && !isHeic(f)" :src="thumbUrl(f)" :alt="baseName(f.key)" loading="lazy" decoding="async" @load="onTileLoad(f, $event)" />
-            <video v-else-if="isVideo(f)" :src="rawUrl(f.key) + '#t=0.1'" preload="metadata" muted playsinline @loadedmetadata="onVideoMeta(f, $event)"></video>
+            <img v-if="isPhoto(f) && !isHeic(f)" :src="thumbUrl(f)" :alt="baseName(f.key)" :loading="i < 8 ? 'eager' : 'lazy'" :fetchpriority="i < 4 ? 'high' : 'auto'" decoding="async" :width="tileW(f)" :height="tileH(f)" @load="onTileLoad(f, $event)" />
+            <img v-else-if="isVideo(f) && posterUrl(f)" :src="posterUrl(f)" :alt="baseName(f.key)" loading="lazy" decoding="async" />
+        <video v-else-if="isVideo(f)" :src="rawUrl(f.key) + '#t=0.1'" preload="metadata" muted playsinline @loadedmetadata="onVideoMeta(f, $event)"></video>
             <span v-else class="alb-placeholder"><span>{{ extOf(f.key).toUpperCase() }}</span></span>
             <span v-if="album.coverKey && f.key === album.coverKey" class="alb-cover-flag"><svg viewBox="0 0 24 24"><path d="m12 4 2.3 4.8 5.2.7-3.8 3.6.9 5.2L12 15.8l-4.6 2.5.9-5.2L4.5 9.5l5.2-.7Z"/></svg>封面</span>
             <span v-if="isVideo(f)" class="alb-play-orb"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5Z"/></svg></span>
@@ -83,7 +86,7 @@
         </div>
       </section>
       <div v-if="!media.length" class="alb-empty">这个相册里还没有照片或视频</div>
-      <div v-if="hasMore" class="alb-more">
+      <div v-if="hasMore" class="alb-more" ref="moreSentinel">
         <button type="button" @click="showMore">显示更多（已显示 {{ visibleMedia.length }} / {{ media.length }}）</button>
       </div>
     </div>
@@ -93,7 +96,7 @@
       <div v-if="folders.length" class="alb-subfolders">
         <button v-for="folder in folders" :key="folder" type="button" class="alb-subfolder" @click="$emit('open-folder', folder)">
           <span v-if="albumFolders[folder] && albumFolders[folder].covers && albumFolders[folder].covers.length" class="file-icon tile-album alb-card-collage" aria-hidden="true">
-            <img v-for="c in albumFolders[folder].covers" :key="c" :src="rawUrl(c)" alt="" loading="lazy" />
+            <img v-for="(c, ci) in albumFolders[folder].covers" :key="c" :src="(albumFolders[folder].coverThumbs && albumFolders[folder].coverThumbs[ci]) || rawUrl(c)" alt="" loading="lazy" decoding="async" />
             <span class="alb-card-corner"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="15" rx="2.5"/><circle cx="8.6" cy="10" r="1.7"/><path d="m5 18 4.6-4.6 3 3L16 13l3 3.4"/></svg></span>
           </span>
           <span v-else class="file-icon tile-folder" aria-hidden="true"><svg viewBox="0 0 576 512" width="36" height="36"><path d="M384 480l48 0c11.4 0 21.9-6 27.6-15.9l112-192c5.8-9.9 5.8-22.1 .1-32.1S555.5 224 544 224l-400 0c-11.4 0-21.9 6-27.6 15.9L48 357.1 48 96c0-8.8 7.2-16 16-16l117.5 0c4.2 0 8.3 1.7 11.3 4.7l26.5 26.5c21 21 49.5 32.8 79.2 32.8L416 144c8.8 0 16 7.2 16 16l0 32 48 0 0-32c0-35.3-28.7-64-64-64L298.5 96c-17 0-33.3-6.7-45.3-18.7L226.7 50.7c-12-12-28.3-18.7-45.3-18.7L64 32C28.7 32 0 60.7 0 96L0 416c0 35.3 28.7 64 64 64l23.7 0L384 480z"/></svg></span>
@@ -129,7 +132,7 @@
       <div class="alb-stage" @wheel.prevent="onWheel">
         <button type="button" class="alb-icon-btn alb-nav alb-prev" aria-label="上一张" @click="step(-1)"><svg viewBox="0 0 24 24"><path d="m14.5 5.5-6 6.5 6 6.5"/></svg></button>
         <div class="alb-frame">
-          <img v-if="isPhoto(current) && !isHeic(current)" :key="current.key" class="alb-main" :class="slideClass" :src="rawUrl(current.key)" :alt="baseName(current.key)"
+          <img v-if="isPhoto(current) && !isHeic(current)" :key="current.key" class="alb-main" :class="slideClass" :src="viewerUrl" :alt="baseName(current.key)" fetchpriority="high" decoding="async"
             :style="{ transform: 'scale(' + zoom + ') translate(' + panX + 'px,' + panY + 'px)' }"
             @dblclick="zoom = zoom > 1 ? 1 : 2"
             @pointerdown="onPanStart" @pointermove="onPanMove" @pointerup="onPanEnd" draggable="false" />
@@ -163,7 +166,7 @@
         <div v-for="layer in [0, 1]" :key="layer" class="alb-show-layer" :class="{ on: showLayer === layer, alt: layer === 1 }">
           <template v-if="showLayers[layer]">
             <video v-if="isVideo(showLayers[layer])" :key="showLayers[layer].key" :src="rawUrl(showLayers[layer].key)" autoplay muted loop playsinline></video>
-            <img v-else :key="showLayers[layer].key" :src="rawUrl(showLayers[layer].key)" :alt="baseName(showLayers[layer].key)" />
+            <img v-else :key="showLayers[layer].key" :src="medUrl(showLayers[layer])" :alt="baseName(showLayers[layer].key)" decoding="async" />
           </template>
         </div>
       </div>
@@ -201,10 +204,11 @@
 // 设为封面；视频内播放可拖动），普通文件收进「其他文件」区。
 // HEIC 等浏览器不支持的格式只占位、可下载，不假装能预览。
 import { albumMediaKind, fileExtension } from '/assets/file-type.mjs';
+import { uploadAlbumThumbs } from '/assets/main.mjs';
 
 // Render cap per batch: huge albums page in instead of building
 // thousands of tiles (and image requests) at once.
-const PAGE_SIZE = 120;
+const PAGE_SIZE = 48;
 // EXIF date scan cap: beyond this, captions/timeline fall back to
 // file time instead of fetching a 256 KB header per photo forever.
 const EXIF_SCAN_CAP = 300;
@@ -233,6 +237,8 @@ export default {
       showOn: false, showIndex: 0, showPaused: false, showTimer: null,
       showLayer: 0, showLayers: [null, null], showTick: 0,
       slideDir: 0, ratios: {}, exifInfo: null,
+      thumbOverrides: {}, backfillDone: 0, backfillTotal: 0,
+      viewerOriginal: false,
     };
   },
   computed: {
@@ -275,6 +281,17 @@ export default {
       const p = this.photos.find((f) => !this.isHeic(f));
       return p ? p.key : '';
     },
+    bannerUrl() {
+      const f = this.media.find((m) => m.key === this.bannerKey);
+      return f ? this.medUrl(f) : this.rawUrl(this.bannerKey);
+    },
+    viewerUrl() {
+      if (!this.current) return '';
+      if (this.viewerOriginal || this.zoom > 1.2) {
+        return this.rawUrl(this.current.key);
+      }
+      return this.medUrl(this.current);
+    },
     current() {
       return this.viewerIndex >= 0 ? this.media[this.viewerIndex] : null;
     },
@@ -288,7 +305,7 @@ export default {
         || '拍摄时间 · 新到旧';
     },
     dateRange() {
-      const ds = this.media.map((f) => this.exifDates[f.key]
+      const ds = this.media.map((f) => this.exifDateOf(f)
         || (f.uploaded ? new Date(f.uploaded) : null)).filter(Boolean)
         .sort((a, b) => a - b);
       if (!ds.length) return '';
@@ -321,7 +338,7 @@ export default {
     timelineGroups() {
       const groups = {};
       for (const f of this.visibleMedia) {
-        const d = this.exifDates[f.key]
+        const d = this.exifDateOf(f)
           || (f.uploaded ? new Date(f.uploaded) : null);
         const label = d
           ? d.getFullYear() + '年' + (d.getMonth() + 1) + '月'
@@ -361,14 +378,16 @@ export default {
       this.viewerIndex = -1;
       this.visibleCount = PAGE_SIZE;
       this.stopShow();
-      this.loadExifDates();
       this.maybeAutoShow();
+      this.scheduleBackfill();
+      this.$nextTick(() => this.observeSentinel());
     },
     files() { this.visibleCount = PAGE_SIZE; },
   },
   mounted() {
-    this.loadExifDates();
     this.maybeAutoShow();
+    this.scheduleBackfill();
+    this.$nextTick(() => this.observeSentinel());
     this._onKey = (e) => {
       if (this.showOn) {
         if (e.key === 'Escape') this.stopShow();
@@ -387,6 +406,8 @@ export default {
   beforeUnmount() {
     window.removeEventListener('keydown', this._onKey);
     this.stopShow();
+    this._backfillStop = true;
+    if (this._sentinelObserver) this._sentinelObserver.disconnect();
   },
   methods: {
     extOf(key) { return fileExtension(key); },
@@ -398,13 +419,90 @@ export default {
     rawUrl(key) {
       return '/raw/' + String(key).split('/').map(encodeURIComponent).join('/');
     },
+    thumbInfo(f) {
+      return this.thumbOverrides[f.key]
+        || (f && f.albumThumb) || null;
+    },
     thumbUrl(f) {
-      // 有现成缩略图就用缩略图（小图档），否则原图懒加载。
+      const info = this.thumbInfo(f);
+      if (info && info.t) return info.t;
       if (f.customMetadata && f.customMetadata.thumbnail) {
         return '/raw/_$flaredrive$/thumbnails/'
           + f.customMetadata.thumbnail + '.png';
       }
       return this.rawUrl(f.key);
+    },
+    medUrl(f) {
+      const info = this.thumbInfo(f);
+      if (info && info.m) return info.m;
+      if (info && info.t) return info.t;
+      return this.rawUrl(f.key);
+    },
+    posterUrl(f) {
+      const info = this.thumbInfo(f);
+      return info && info.t ? info.t : '';
+    },
+    exifDateOf(f) {
+      if (this.exifDates[f.key]) return this.exifDates[f.key];
+      const info = this.thumbInfo(f);
+      return info && info.exif ? new Date(info.exif) : null;
+    },
+    tileW(f) {
+      const info = this.thumbInfo(f);
+      return info && info.w ? info.w : undefined;
+    },
+    tileH(f) {
+      const info = this.thumbInfo(f);
+      return info && info.h ? info.h : undefined;
+    },
+    scheduleBackfill() {
+      if (!this.canManage || this.shareMode || this._backfillRunning) {
+        return;
+      }
+      const missing = this.media.filter((f) => !this.isHeic(f)
+        && !(f.albumThumb && (f.albumThumb.t || f.albumThumb.m))
+        && !this.thumbOverrides[f.key]
+        && (f.size || 0) <= 60 * 1024 * 1024);
+      if (!missing.length) return;
+      const run = () => this.runBackfill(missing);
+      if (typeof requestIdleCallback === 'function') {
+        requestIdleCallback(run, { timeout: 5000 });
+      } else {
+        setTimeout(run, 2000);
+      }
+    },
+    async runBackfill(missing) {
+      if (this._backfillRunning) return;
+      this._backfillRunning = true;
+      this._backfillStop = false;
+      this.backfillTotal = missing.length;
+      this.backfillDone = 0;
+      let i = 0;
+      const worker = async () => {
+        while (i < missing.length && !this._backfillStop) {
+          const f = missing[i++];
+          try {
+            const res = await fetch(this.rawUrl(f.key));
+            if (res.ok) {
+              const blob = await res.blob();
+              const out = await uploadAlbumThumbs(
+                f.key, f.size, blob, this.baseName(f.key));
+              if (out && (out.thumb || out.med)) {
+                this.thumbOverrides[f.key] = {
+                  t: out.thumb, m: out.med,
+                };
+              }
+            }
+          } catch (e) { /* next visit retries */ }
+          this.backfillDone += 1;
+        }
+      };
+      try {
+        await Promise.all([worker(), worker()]);
+      } finally {
+        this._backfillRunning = false;
+        setTimeout(() => { this.backfillTotal = 0; }, 4000);
+      }
     },
     formatSize(n) {
       if (!n) return '0 B';
@@ -419,7 +517,7 @@ export default {
       return isNaN(d) ? '' : d.toLocaleString('zh-CN', { hour12: false });
     },
     capDate(f) {
-      const d = this.exifDates[f.key]
+      const d = this.exifDateOf(f)
         || (f.uploaded ? new Date(f.uploaded) : null);
       if (!d || isNaN(d)) return '';
       return d.getFullYear() + '年' + (d.getMonth() + 1) + '月'
@@ -459,11 +557,33 @@ export default {
     },
     setView(v) {
       this.view = v;
-      if (v === 'timeline') this.loadExifDates();
+      if (v === 'timeline') this.scheduleExifScan();
+      this.$nextTick(() => this.observeSentinel());
+    },
+    scheduleExifScan() {
+      const run = () => this.loadExifDates();
+      if (typeof requestIdleCallback === 'function') {
+        requestIdleCallback(run, { timeout: 3000 });
+      } else {
+        setTimeout(run, 800);
+      }
+    },
+    observeSentinel() {
+      if (this._sentinelObserver) this._sentinelObserver.disconnect();
+      const el = this.$refs.moreSentinel;
+      if (!el || typeof IntersectionObserver !== 'function') return;
+      this._sentinelObserver = new IntersectionObserver((entries) => {
+        if (entries.some((e) => e.isIntersecting) && this.hasMore) {
+          this.showMore();
+          this.$nextTick(() => this.observeSentinel());
+        }
+      }, { rootMargin: '1200px' });
+      this._sentinelObserver.observe(el);
     },
     openViewer(f) {
       this.viewerIndex = this.media.findIndex((m) => m.key === f.key);
       this.zoom = 1; this.panX = 0; this.panY = 0;
+      this.viewerOriginal = false;
       this.slideDir = 0; this.coverMsg = '';
       document.body.style.overflow = 'hidden';
       this.loadExif(this.current);
@@ -477,7 +597,7 @@ export default {
         if (n && this.isPhoto(n) && !this.isHeic(n)
             && !this._preloaded.has(n.key)) {
           this._preloaded.add(n.key);
-          const im = new Image(); im.src = this.rawUrl(n.key);
+          const im = new Image(); im.src = this.medUrl(n);
         }
       });
     },
@@ -487,6 +607,7 @@ export default {
       this.viewerIndex = (this.viewerIndex + d + this.media.length)
         % this.media.length;
       this.zoom = 1; this.panX = 0; this.panY = 0;
+      this.viewerOriginal = false;
       this.slideDir = d;
       this.coverMsg = '';
       this.loadExif(this.current);
@@ -564,7 +685,7 @@ export default {
       // album change used to race and refetch the same headers).
       if (this._exifScanning) return;
       const queue = this.photos
-        .filter((f) => !this.exifDates[f.key] && !this.isHeic(f))
+        .filter((f) => !this.exifDateOf(f) && !this.isHeic(f))
         .slice(0, EXIF_SCAN_CAP);
       if (!queue.length) return;
       this._exifScanning = true;
@@ -579,7 +700,7 @@ export default {
         }
       };
       try {
-        await Promise.all([worker(), worker(), worker(), worker()]);
+        await Promise.all([worker(), worker()]);
       } finally {
         this._exifScanning = false;
       }
@@ -626,13 +747,15 @@ export default {
       this.showLayers = layers;
       this.showLayer = next;
       this.showTick++;
-      const upcoming = this.showList[
-        (this.showIndex + 1) % this.showList.length];
       if (!this._preloaded) this._preloaded = new Set();
-      if (upcoming && this.isPhoto(upcoming) && !this.isHeic(upcoming)
-          && !this._preloaded.has(upcoming.key)) {
-        this._preloaded.add(upcoming.key);
-        const im = new Image(); im.src = this.rawUrl(upcoming.key);
+      for (const ahead of [1, 2]) {
+        const upcoming = this.showList[
+          (this.showIndex + ahead) % this.showList.length];
+        if (upcoming && this.isPhoto(upcoming) && !this.isHeic(upcoming)
+            && !this._preloaded.has(upcoming.key)) {
+          this._preloaded.add(upcoming.key);
+          const im = new Image(); im.src = this.medUrl(upcoming);
+        }
       }
       this.armShowTimer();
     },

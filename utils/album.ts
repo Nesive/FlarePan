@@ -91,6 +91,7 @@ export async function albumFolderSummary(bucket, rows, folder) {
   let photos = 0;
   let videos = 0;
   const covers = [];
+  const coverSizes = {};
   if (album.coverKey) covers.push(album.coverKey);
   let cursor;
   let scanned = 0;
@@ -103,15 +104,19 @@ export async function albumFolderSummary(bucket, rows, folder) {
     for (const obj of page.objects || []) {
       scanned++;
       const kind = mediaKind(obj.key);
+      if (covers.includes(obj.key)) coverSizes[obj.key] = obj.size;
       if (kind === 'photo') {
         photos++;
         if (covers.length < 4 && !covers.includes(obj.key)
-            && !/\.(heic|heif)$/i.test(obj.key)) covers.push(obj.key);
+            && !/\.(heic|heif)$/i.test(obj.key)) {
+          covers.push(obj.key);
+          coverSizes[obj.key] = obj.size;
+        }
       } else if (kind === 'video') videos++;
     }
     truncated = !!page.truncated && scanned >= 2000;
     cursor = page.truncated && scanned < 2000 ? page.cursor : undefined;
   } while (cursor);
   return { ...album, photos, videos, covers: covers.slice(0, 4),
-    truncated };
+    coverSizes, truncated };
 }

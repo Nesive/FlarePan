@@ -110,7 +110,7 @@
         aria-label="回到网盘首页"
         @click.prevent="goHome">
         <img
-          src="/assets/homescreen.png?v=20261227-05"
+          src="/assets/homescreen.png?v=20261227-06"
           alt="FlarePan"
           style="height: 24px" />
         <h1 class="app-title" style="font-size: 20px;margin: 0 25px 0 8px; user-select: none;">FlarePan</h1>
@@ -274,6 +274,10 @@
               <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m0 0L7 9m5-5l5 5" /><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" /></svg>
               <span class="mi-text"><span class="mi-label">上传文件</span><span class="hint">传到当前文件夹</span></span>
             </button>
+            <button v-if="canManageMain && !activeMount" role="menuitem" @click="pickCreate('upload-folder')">
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m0 0L7 9m5-5l5 5" /><path d="M3 20h18" /></svg>
+              <span class="mi-text"><span class="mi-label">上传文件夹</span><span class="hint">保留目录结构，同名跳过</span></span>
+            </button>
             <button role="menuitem" @click="pickCreate('mkdir')">
               <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z" /><path d="M12 11v6M9 14h6" /></svg>
               <span class="mi-text"><span class="mi-label">新建文件夹</span><span class="hint">在当前文件夹内创建</span></span>
@@ -288,6 +292,7 @@
             </a>
           </div>
           <input ref="mountFileInput" type="file" multiple style="display:none" @change="onMountFilePicked" />
+          <input ref="mountFolderInput" type="file" webkitdirectory style="display:none" @change="onMountFolderPicked" />
         </div>
       </div>
       <div v-if="dragOver && (activeMount || canManageMain) && !shareMode" class="mount-drop-mask">
@@ -315,7 +320,7 @@
               @keydown.space.prevent="openGlobalSearchResult(r)">
               <MimeIcon v-if="r.kind === 'folder'" folder aria-hidden="true" />
               <MimeIcon v-else :name="r.key || r.name || ''" :content-type="r.httpMetadata ? r.httpMetadata.contentType : ''"
-                :thumbnail="r.customMetadata && r.customMetadata.thumbnail ? `/raw/_$flaredrive$/thumbnails/${r.customMetadata.thumbnail}.png` : null" />
+                :thumbnail="r.albumThumb && r.albumThumb.t ? r.albumThumb.t : (r.customMetadata && r.customMetadata.thumbnail ? `/raw/_$flaredrive$/thumbnails/${r.customMetadata.thumbnail}.png` : null)" />
               <div class="file-info-container">
                 <div class="file-name" :title="r.name" v-text="r.name"></div>
                 <div class="file-attr global-search-path" :title="r.parent || '我的网盘根目录'">
@@ -982,13 +987,16 @@
 import {
   beginClipboardCopy,
   blobDigest,
+  checkExistingKeys,
   copyTextToClipboard,
   downloadUrl,
+  filesFromDataTransfer,
   showPanToast,
   showPanToastPending,
   generateThumbnail,
   multipartUpload,
   SIZE_LIMIT,
+  uploadAlbumThumbs,
 } from '/assets/main.mjs';
 import { defineAsyncComponent } from 'vue';
 import Dialog from './Dialog.vue';
@@ -1267,7 +1275,7 @@ const PTR_MAX_PULL = 80;
 
 // 版本戳：与 assets/version.json、index/admin.html __PAN_VERSION
 // 同步 bump；不一致时前台挂载即循环 reload（2026-11-04 教训）。
-const APP_VERSION = '20261227-05';
+const APP_VERSION = '20261227-06';
 
 // 后台组件懒加载：前台访客不下载 Admin（预编译 .mjs + admin.css
 // 只在 /admin 入口加载），进后台才拉取。
@@ -1434,10 +1442,10 @@ export default {
     // 900/44KB）；URL 与 index.html 预加载完全一致，避免重复下载。
     backgroundImageUrl: (typeof window !== 'undefined'
         && window.innerWidth <= 768)
-      ? '/assets/bg-light-900.webp?v=20261227-05'
+      ? '/assets/bg-light-900.webp?v=20261227-06'
       : (typeof window !== 'undefined' && window.innerWidth <= 1280)
-        ? '/assets/bg-light-1280.webp?v=20261227-05'
-        : '/assets/bg-light-1600.webp?v=20261227-05',
+        ? '/assets/bg-light-1280.webp?v=20261227-06'
+        : '/assets/bg-light-1600.webp?v=20261227-06',
     // 转码用源文件 key（VideoPlayer 播错时凭它请求 /transcode/）。
     videoKey: '',
     // 站内 PDF 预览：浮层，不走新标签页，不碰播放器。
@@ -1890,6 +1898,7 @@ export default {
     mountUploadSummary() {
       const total = this.mountUploads.length;
       const done = this.mountUploads.filter((u) => u.status === 'done').length;
+      const skipped = this.mountUploads.filter((u) => u.status === 'skipped').length;
       const failed = this.mountUploads.filter((u) => u.status === 'failed').length;
       const active = this.mountUploads.find((u) => u.status === 'uploading');
       const loaded = this.mountUploads.reduce((s, u) => s + (u.loaded || 0), 0);
@@ -1897,6 +1906,7 @@ export default {
       const pct = all > 0 ? Math.round((loaded / all) * 100) : 0;
       let s = '正在上传 ' + done + '/' + total + ' · ' + pct + '% · ' +
         this.formatSize(loaded) + '/' + this.formatSize(all);
+      if (skipped) s += ' · ' + skipped + ' 个已存在跳过';
       if (failed) s += ' · ' + failed + ' 个失败';
       if (active) s += ' · ' + active.name;
       return s;
@@ -3711,6 +3721,7 @@ export default {
     pickCreate(kind) {
       this.showCreateMenu = false;
       if (kind === 'upload') this.triggerMountUpload();
+      else if (kind === 'upload-folder') this.triggerFolderUpload();
       else if (kind === 'mkdir') this.openMkdirDialog();
       else if (kind === 'share') this.openShareCreate(this.cwd);
     },
@@ -3805,33 +3816,103 @@ export default {
       }
     },
 
+    triggerFolderUpload() {
+      if (!this.canManageMain || this.activeMount || this.shareMode) return;
+      const el = this.$refs.mountFolderInput;
+      if (el) {
+        el.value = '';
+        el.click();
+      }
+    },
+
     onMountFilePicked(e) {
       const files = e && e.target && e.target.files
         ? Array.from(e.target.files)
         : [];
-      if (files.length) this.enqueueMountUploads(files);
+      if (files.length) {
+        this.enqueueMountUploads(
+          files.map((file) => ({ file, relPath: file.name })));
+      }
     },
 
-    enqueueMountUploads(fileList) {
+    onMountFolderPicked(e) {
+      const files = e && e.target && e.target.files
+        ? Array.from(e.target.files)
+        : [];
+      if (files.length) {
+        this.enqueueMountUploads(files.map((file) => ({
+          file,
+          relPath: file.webkitRelativePath || file.name,
+        })));
+      }
+    },
+
+    // Items: [{ file, relPath }]. Main-drive uploads skip duplicates
+    // (server-existing or same-batch) with a visible skipped row;
+    // mounts keep their conflict dialog.
+    enqueueMountUploads(items) {
       if ((!this.activeMount && !this.canManageMain) || this.shareMode) return;
       const cwd = normalizeCwd(this.cwd);
       const kind = this.activeMount ? 'mount' : 'main';
-      for (const file of fileList) {
-        this.mountUploads.push({
+      const seen = new Set(this.mountUploads
+        .filter((u) => u.kind === 'main'
+          && ['queued', 'uploading', 'done'].includes(u.status))
+        .map((u) => u.relPath));
+      const fresh = [];
+      for (const { file, relPath } of items) {
+        const cleanRel = kind === 'main'
+          ? String(relPath || file.name).replace(/^\/+/, '')
+          : file.name;
+        const fullRel = cwd ? cwd + '/' + cleanRel : cleanRel;
+        const item = {
           id: 'u-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8),
           kind,
           targetCwd: cwd,
-          name: file.name,
+          name: cleanRel,
           file,
-          relPath: cwd ? cwd + '/' + file.name : file.name,
+          relPath: fullRel,
           status: 'queued',
           loaded: 0,
           total: file.size || 0,
           error: '',
           controller: null,
-        });
+        };
+        if (kind === 'main' && seen.has(fullRel)) {
+          item.status = 'skipped';
+          item.error = '同批重复，只上传一次';
+          item.loaded = item.total;
+        } else {
+          if (kind === 'main') seen.add(fullRel);
+          fresh.push(item);
+        }
+        this.mountUploads.push(item);
+      }
+      if (kind === 'main' && fresh.length) {
+        this.precheckMainUploads(fresh);
       }
       if (!this.uploadQueueRunning) this.processUploadQueue();
+    },
+
+    async precheckMainUploads(items) {
+      const existing = await checkExistingKeys(
+        items.map((u) => u.relPath));
+      for (const item of items) {
+        const live = this.mountUploads.find((u) => u.id === item.id)
+          || item;
+        if (live.status === 'queued' && existing.has(live.relPath)) {
+          this.markUploadSkipped(live, existing.get(live.relPath));
+        }
+      }
+    },
+
+    markUploadSkipped(item, existingSize) {
+      item.status = 'skipped';
+      item.loaded = item.total;
+      item.error = existingSize !== null && existingSize !== undefined
+        && existingSize !== item.total
+        ? '已存在，已跳过（服务器 ' + this.formatSize(existingSize)
+          + '，大小不同，未覆盖）'
+        : '已存在，已跳过（未覆盖）';
     },
 
     // 顺序上传，一次一个；整批结束才刷新一次列表（不逐文件刷，防闪烁）。
@@ -3848,62 +3929,48 @@ export default {
       } finally {
         this.uploadQueueRunning = false;
         const done = this.mountUploads.filter((u) => u.status === 'done').length;
+        const skipped = this.mountUploads
+          .filter((u) => u.status === 'skipped').length;
+        const failed = this.mountUploads
+          .filter((u) => u.status === 'failed').length;
+        if (done || skipped) {
+          this.showToast(done + ' 个成功，' + skipped
+            + ' 个已存在跳过，' + failed + ' 个失败');
+        }
         if (done) {
           this.invalidateFolderCache();
           this.fetchFiles();
-          this.showToast('已上传 ' + done + ' 个文件');
         }
       }
     },
 
     // 主盘直传：POST /api/admin/files/upload（multipart file+path），
-    // XHR 做进度；同名先走与挂载相同的冲突弹窗。
+    // XHR 做进度。同名文件直接跳过（预检 + 服务端 409 双保险），
+    // 不弹冲突框、不覆盖、不改名。
     async uploadOneMainFile(item) {
-      const existing = new Set([
-        ...this.files.map((f) => this.fileDisplayName(f)),
-        ...this.folders.map((f) => this.folderDisplayName(f)),
-        ...this.mountUploads
-          .filter((u) => u !== item && u.kind === 'main'
-            && u.targetCwd === item.targetCwd && u.status === 'done')
-          .map((u) => u.name),
-      ]);
-      if (existing.has(item.name)) {
-        let choice = this.uploadBatchChoice;
-        if (!choice) choice = await this.waitUploadConflict(item);
-        if (choice === 'cancel') {
-          item.status = 'cancelled';
-          return;
-        }
-        if (choice === 'rename') {
-          const dot = item.name.lastIndexOf('.');
-          const stem = dot > 0 ? item.name.slice(0, dot) : item.name;
-          const ext = dot > 0 ? item.name.slice(dot) : '';
-          let renamed = '';
-          for (let i = 1; i <= 100; i++) {
-            const candidate = stem + ' (' + i + ')' + ext;
-            if (!existing.has(candidate)) { renamed = candidate; break; }
-          }
-          if (!renamed) {
-            item.status = 'failed';
-            item.error = '找不到不重名的文件名';
-            return;
-          }
-          item.name = renamed;
-        }
+      // Re-precheck at transfer time (covers retries and races).
+      const existing = await checkExistingKeys([item.relPath]);
+      if (existing.has(item.relPath)) {
+        this.markUploadSkipped(item, existing.get(item.relPath));
+        return;
       }
       item.status = 'uploading';
       item.loaded = 0;
       item.error = '';
-      const renamedFile = item.file.name === item.name
+      const slash = item.relPath.lastIndexOf('/');
+      const folder = slash >= 0 ? item.relPath.slice(0, slash) : '';
+      const baseName = slash >= 0
+        ? item.relPath.slice(slash + 1) : item.relPath;
+      const uploadFile = item.file.name === baseName
         ? item.file
-        : new File([item.file], item.name, { type: item.file.type });
+        : new File([item.file], baseName, { type: item.file.type });
       const form = new FormData();
-      form.append('file', renamedFile);
-      form.append('path', item.targetCwd || '');
+      form.append('file', uploadFile);
+      form.append('path', folder);
       const controller = new AbortController();
       item.controller = controller;
       try {
-        const status = await new Promise((resolve, reject) => {
+        const result = await new Promise((resolve, reject) => {
           const xhr = new XMLHttpRequest();
           xhr.open('POST', '/api/admin/files/upload');
           xhr.upload.onprogress = (e) => {
@@ -3912,7 +3979,11 @@ export default {
               item.total = e.total;
             }
           };
-          xhr.onload = () => resolve(xhr.status);
+          xhr.onload = () => {
+            let data = null;
+            try { data = JSON.parse(xhr.responseText); } catch (e) {}
+            resolve({ status: xhr.status, data });
+          };
           xhr.onerror = () => reject(new Error('network'));
           xhr.onabort = () => reject(
             Object.assign(new Error('aborted'), { name: 'AbortError' }));
@@ -3920,9 +3991,16 @@ export default {
           controller.signal.addEventListener('abort', onAbort);
           xhr.send(form);
         });
+        const { status, data } = result;
         if (status >= 200 && status < 300) {
           item.status = 'done';
           item.loaded = item.total;
+          uploadAlbumThumbs(item.relPath, item.file.size,
+            item.file, baseName);
+        } else if (status === 409
+            || (data && data.error === 'already_exists')) {
+          this.markUploadSkipped(item,
+            data ? data.existingSize : null);
         } else if (status === 401 || status === 403) {
           item.status = 'failed';
           item.error = '登录已失效或无权上传到这里';
@@ -4065,6 +4143,7 @@ export default {
 
     uploadStateText(u) {
       if (u.status === 'done') return '已完成';
+      if (u.status === 'skipped') return u.error || '已存在，已跳过';
       if (u.status === 'failed') return '失败：' + (u.error || '上传失败');
       if (u.status === 'cancelled') return '已取消';
       if (u.status === 'uploading') return this.uploadPercent(u) + '%';
@@ -4099,18 +4178,16 @@ export default {
       }
     },
 
-    onMountDrop(e) {
+    async onMountDrop(e) {
       if ((!this.activeMount && !this.canManageMain) || this.shareMode) return;
       e.preventDefault();
       this.dragDepth = 0;
       this.dragOver = false;
       this.dragFileCount = 0;
-      const files = e.dataTransfer && e.dataTransfer.files
-        ? Array.from(e.dataTransfer.files)
-        : [];
-      // 第一期只取其中的文件平铺上传到当前目录（目录结构不保留；
-      // 目录递归上传列为后续优化）。
-      if (files.length) this.enqueueMountUploads(files);
+      // Folder drops keep their structure on the main drive
+      // (webkitGetAsEntry recursion); mounts stay flat.
+      const items = await filesFromDataTransfer(e.dataTransfer);
+      if (items.length) this.enqueueMountUploads(items);
     },
 
     // ---------------- 新建文件夹 ----------------

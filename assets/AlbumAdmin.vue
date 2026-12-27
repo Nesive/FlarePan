@@ -91,7 +91,7 @@
               <button v-for="c in coverCandidates" :key="c" type="button"
                 :class="{ on: form.coverKey === c }" :aria-pressed="String(form.coverKey === c)"
                 :aria-label="'设 ' + c.split('/').pop() + ' 为封面'" @click="form.coverKey = c">
-                <img :src="rawUrl(c)" alt="" loading="lazy" />
+                <img :src="coverThumbUrls[c] || rawUrl(c)" alt="" loading="lazy" decoding="async" />
                 <span class="alba-tick"><svg viewBox="0 0 24 24"><path d="m4.5 12.5 5 5 10-11"/></svg></span>
               </button>
             </div>
@@ -128,14 +128,14 @@
           </div>
           <template v-else>
             <div class="alba-mini-hero">
-              <img v-if="previewCover" :src="rawUrl(previewCover)" alt="" />
+              <img v-if="previewCover" :src="coverThumbUrls[previewCover] || rawUrl(previewCover)" alt="" decoding="async" />
               <div class="alba-mini-hero-t">
                 <div class="alba-mini-hero-a">{{ form.title || selected.replace(/\/$/, '').split('/').pop() }}</div>
                 <div v-if="form.subtitle" class="alba-mini-hero-b">{{ form.subtitle }}</div>
               </div>
             </div>
             <div v-if="previewThumbs.length" class="alba-mini-grid">
-              <img v-for="c in previewThumbs" :key="c" :src="rawUrl(c)" alt="" loading="lazy" />
+              <img v-for="c in previewThumbs" :key="c" :src="coverThumbUrls[c] || rawUrl(c)" alt="" loading="lazy" decoding="async" />
             </div>
             <div class="alba-preview-meta">
               <span class="alba-chip"><b>{{ mediaCounts.photos }}</b> 照片</span>
@@ -177,7 +177,7 @@ export default {
       albums: [], folders: [], foldersTruncated: false, selected: '',
       folderCounts: {}, pickerOpen: false, pickerSearch: '',
       pickerExpanded: {},
-      coverCandidates: [], mediaCounts: { photos: 0, videos: 0 },
+      coverCandidates: [], coverThumbUrls: {}, mediaCounts: { photos: 0, videos: 0 },
       form: { enabled: true, title: '', subtitle: '', coverKey: '',
         defaultView: 'waterfall', sort: 'date-desc', guestDownload: true },
     };
@@ -370,10 +370,14 @@ export default {
         if (seq !== this._selectSeq) return;
         const counts = { photos: 0, videos: 0 };
         const covers = [];
+        const thumbUrls = {};
         for (const f of data.value || []) {
           const kind = albumMediaKind(f.key);
           if (kind === 'photo') {
             counts.photos++;
+            if (f.albumThumb && (f.albumThumb.m || f.albumThumb.t)) {
+              thumbUrls[f.key] = f.albumThumb.m || f.albumThumb.t;
+            }
             if (covers.length < 12
                 && ALBUM_COVER_EXT.has(fileExtension(f.key))) {
               covers.push(f.key);
@@ -382,6 +386,7 @@ export default {
         }
         this.mediaCounts = counts;
         this.coverCandidates = covers;
+        this.coverThumbUrls = thumbUrls;
         if (this.form.coverKey
             && !this.coverCandidates.includes(this.form.coverKey)) {
           this.coverCandidates.unshift(this.form.coverKey);

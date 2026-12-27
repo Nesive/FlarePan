@@ -333,3 +333,23 @@ export function sweepPendingDeletesInBackground(context) {
     context.waitUntil(job);
   }
 }
+
+// Upload-to-a-just-deleted-key (2026-12-27 duplicate-skip): the old
+// object is hidden pending deletion, so existence checks must not
+// report it as a duplicate to skip. The user's delete intent stands:
+// execute that one file's deletion now (object + pending row) so the
+// upload lands as a fresh file and the queue cannot delete it later.
+// Folder-pending targets are left alone (cancelling would resurrect
+// siblings); callers keep treating those as existing.
+export async function clearPendingFileDeleteForUpload(db, bucket, key) {
+  if (!db || !bucket) return false;
+  const pending = await listPendingDeletes(db);
+  const entry = pending.find(
+    (e) => e.kind === 'file' && e.key === key);
+  if (!entry) return false;
+  await cancelPendingDeletes(db, [entry.id]);
+  try { await bucket.delete(key); } catch { /* upload gate rechecks */ }
+  try { await removeLedgerRow(db, key); } catch { /* best effort */ }
+  try { await removeIndexEntry(db, key); } catch { /* best effort */ }
+  return true;
+}

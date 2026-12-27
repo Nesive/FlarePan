@@ -2,6 +2,7 @@ import { notFound, parseBucketPath } from '@/utils/bucket';
 import { resolveAlias } from '@/utils/file-index';
 import { isFolderMarker } from '@/utils/folder-marker';
 import { listAlbumRows, resolveAlbumForFile } from '@/utils/album';
+import { parseAlbumThumbPath } from '@/utils/album-thumbs';
 import {
   isPendingDeleteKey,
   listPendingDeletes,
@@ -52,6 +53,12 @@ async function handle(context) {
   }
 
   const isThumbnail = path.startsWith('_$flaredrive$/thumbnails/');
+  // Album thumbnail tiers embed their original key: they authorize
+  // exactly like the original (protected album thumbs are NOT
+  // public, unlike the legacy 144px thumbnails above), and count as
+  // preview, never as a download.
+  const albumThumb = parseAlbumThumbPath(path);
+  const authPath = albumThumb ? albumThumb.originalKey : path;
   // Pending-delete targets are already gone from the user's point of
   // view: direct links 404 during the undo window too.
   if (!isThumbnail && db) {
@@ -74,7 +81,7 @@ async function handle(context) {
         verifyShareGrant(context, db),
         db ? listPendingDeletes(db) : [],
       ]);
-  if (!isThumbnail && isPendingDeleteKey(pending, path)) {
+  if (!isThumbnail && isPendingDeleteKey(pending, authPath)) {
     return notFound();
   }
   // Index-code alias fallback: a pre-index long link (or an old Sink
@@ -82,7 +89,7 @@ async function handle(context) {
   // When the object itself is gone but an alias exists, redirect to
   // the stable /f/<code> link, which resolves the current path.
   // Protection is enforced at the destination, as for any link.
-  if (!isThumbnail && !head) {
+  if (!isThumbnail && !albumThumb && !head) {
     const entry = await resolveAlias(db, path);
     if (entry) {
       const u = new URL(context.request.url);
@@ -104,8 +111,8 @@ async function handle(context) {
     // children); DAV never consults them, so shares are web-only.
     grant = grant0;
     if (
-      !canReadPath(path, identity, config.protected, rules) &&
-      !shareGrantCovers(grant, path)
+      !canReadPath(authPath, identity, config.protected, rules) &&
+      !shareGrantCovers(grant, authPath)
     ) {
       if (!identity && !grant) {
         // Top-level navigation (user opening the file link in a tab):
@@ -130,7 +137,7 @@ async function handle(context) {
   // grant alone, no account) may preview an album whose owner turned
   // guest download off, but the download itself is refused here, not
   // just hidden in the UI. Logged-in accounts are unaffected.
-  if (!isThumbnail && isDownloadRequest(context.request)
+  if (!isThumbnail && !albumThumb && isDownloadRequest(context.request)
       && grant && shareGrantCovers(grant, path) && !identity) {
     const album = resolveAlbumForFile(await listAlbumRows(db), path);
     if (album && !album.guestDownload) return forbiddenResponse();
@@ -141,7 +148,7 @@ async function handle(context) {
   // per 10 minutes, so Range slices/resumes do not multiply. The
   // event lands on the file's index code, plus the share folder's
   // code when a share grant authorized this download.
-  if (!isThumbnail && isDownloadRequest(context.request)) {
+  if (!isThumbnail && !albumThumb && isDownloadRequest(context.request)) {
     // Statistics never delay the download: even the index-code
     // lookups run in the background now (they used to be awaited
     // before the first byte).
@@ -168,6 +175,12 @@ async function handle(context) {
   if (isThumbnail) {
     extraHeaders['Cache-Control'] =
       'public, max-age=31536000, immutable';
+  }
+  if (albumThumb) {
+    // Immutable per size+uploaded path; private because the album
+    // may be protected (shared caches must not hold it).
+    extraHeaders['Cache-Control'] =
+      'private, max-age=31536000, immutable';
   }
   return serveR2Object(context, bucket, path, extraHeaders, head);
 }

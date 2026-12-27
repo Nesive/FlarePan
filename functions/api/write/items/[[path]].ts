@@ -16,6 +16,7 @@ import {
   ensureIndexEntry,
   removeIndexEntry,
 } from '@/utils/file-index';
+import { clearPendingFileDeleteForUpload } from '@/utils/pending-delete';
 
 export async function onRequestPostCreateMultipart(context) {
   const [bucket, path] = parseBucketPath(context);
@@ -46,6 +47,22 @@ export async function onRequestPostCreateMultipart(context) {
         status: denied.status,
         headers: { 'Content-Type': 'application/json' },
       });
+    }
+  }
+
+  // Duplicate-skip gate (2026-12-27): creating a multipart upload
+  // over an existing key would silently overwrite it at complete
+  // time. Refuse unless the caller explicitly opts into overwrite
+  // (fd-overwrite: 1). The admin/front upload queues precheck in
+  // batch and mark these rows skipped; this is the server backstop.
+  if (request.headers.get('fd-overwrite') !== '1') {
+    if (db) await clearPendingFileDeleteForUpload(db, bucket, path);
+    const head = await bucket.head(path);
+    if (head) {
+      return new Response(
+        JSON.stringify(
+          { error: 'already_exists', key: path, existingSize: head.size }),
+        { status: 409, headers: { 'Content-Type': 'application/json' } });
     }
   }
 
@@ -214,6 +231,19 @@ export async function onRequestPut(context) {
         status: denied.status,
         headers: { 'Content-Type': 'application/json' },
       });
+    }
+  }
+
+  // Opt-in duplicate-skip for single PUTs (copy/move/text-save keep
+  // their overwrite semantics; upload callers send fd-no-overwrite).
+  if (request.headers.get('fd-no-overwrite') === '1'
+      && !request.headers.has('x-amz-copy-source')) {
+    const head = await bucket.head(path);
+    if (head) {
+      return new Response(
+        JSON.stringify(
+          { error: 'already_exists', key: path, existingSize: head.size }),
+        { status: 409, headers: { 'Content-Type': 'application/json' } });
     }
   }
 
