@@ -1,48 +1,36 @@
 <template>
   <div class="alb">
-    <!-- 分享访客（原型 share 视图）：标题头 + 只读/下载徽章 + 瀑布流 -->
-    <template v-if="shareMode">
-      <div class="alb-share-head">
-        <div>
-          <div class="alb-crumb">分享相册 · 访客视角</div>
-          <h1 class="alb-share-title">{{ album.title || folderName }}</h1>
-          <p v-if="album.subtitle" class="alb-share-sub">{{ album.subtitle }}</p>
-        </div>
-        <div class="alb-share-badges">
-          <span class="alb-badge-ghost">只读</span>
-          <span class="alb-badge-ghost">{{ canDownload ? '可下载原图' : '仅在线查看' }}</span>
-        </div>
-      </div>
-      <div class="alb-meta-line"><span><b>{{ photos.length }}</b> 照片</span><span><b>{{ videos.length }}</b> 视频</span><span>{{ sortLabel }}</span></div>
-    </template>
-
-    <!-- 相册页（原型 album 视图）：封面横幅 -->
-    <template v-else>
-      <div class="alb-hero">
-        <img v-if="bannerKey" class="alb-hero-img" :src="bannerUrl" alt="" fetchpriority="high" decoding="async" />
-        <div class="alb-hero-text">
-          <h1>{{ album.title || folderName }}</h1>
-          <p v-if="album.subtitle" class="alb-hero-sub">{{ album.subtitle }}</p>
-          <div class="alb-hero-meta">
-            <span class="alb-chip"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="15" rx="2.5"/><circle cx="8.6" cy="10" r="1.7"/><path d="m5 18 4.6-4.6 3 3L16 13l3 3.4"/></svg><b>{{ photos.length }}</b> 照片</span>
-            <span class="alb-chip"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2.5"/><path d="m16 10.5 5-3v9l-5-3"/></svg><b>{{ videos.length }}</b> 视频</span>
-            <span v-if="dateRange" class="alb-chip">{{ dateRange }}</span>
-            <span class="alb-chip">{{ album.path }}</span>
-            <span v-if="album.inherited" class="alb-chip">继承自上级相册</span>
-          </div>
+    <!-- 相册页封面横幅：访客输码进入后与主人同看封面（输码前
+         服务端不下发任何封面数据）；访客多只读/下载徽章。 -->
+    <div class="alb-hero">
+      <img v-if="bannerKey" class="alb-hero-img" :src="bannerSrc" alt="" fetchpriority="high" decoding="async" @error="onBannerError" />
+      <div class="alb-hero-text">
+        <div v-if="shareMode" class="alb-crumb alb-hero-crumb">分享相册 · 访客视角</div>
+        <h1>{{ album.title || folderName }}</h1>
+        <p v-if="album.subtitle" class="alb-hero-sub">{{ album.subtitle }}</p>
+        <div class="alb-hero-meta">
+          <span class="alb-chip"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="15" rx="2.5"/><circle cx="8.6" cy="10" r="1.7"/><path d="m5 18 4.6-4.6 3 3L16 13l3 3.4"/></svg><b>{{ photos.length }}</b> 照片</span>
+          <span class="alb-chip"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2.5"/><path d="m16 10.5 5-3v9l-5-3"/></svg><b>{{ videos.length }}</b> 视频</span>
+          <span v-if="dateRange" class="alb-chip">{{ dateRange }}</span>
+          <span v-if="!shareMode" class="alb-chip">{{ album.path }}</span>
+          <span v-if="album.inherited && !shareMode" class="alb-chip">继承自上级相册</span>
+          <template v-if="shareMode">
+            <span class="alb-chip">只读</span>
+            <span class="alb-chip">{{ canDownload ? '可下载原图' : '仅在线查看' }}</span>
+          </template>
         </div>
       </div>
-      <div class="alb-toolbar">
-        <div class="alb-seg" role="group" aria-label="相册视图">
-          <button type="button" :class="{ on: view === 'waterfall' }" @click="setView('waterfall')"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.6"/><rect x="13" y="4" width="7" height="11" rx="1.6"/><rect x="4" y="13" width="7" height="7" rx="1.6"/><rect x="13" y="17" width="7" height="3" rx="1.4"/></svg>瀑布流</button>
-          <button type="button" :class="{ on: view === 'timeline' }" @click="setView('timeline')"><svg viewBox="0 0 24 24"><path d="M6 3v18"/><circle cx="6" cy="7" r="2"/><circle cx="6" cy="16.5" r="2"/><path d="M11 7h9M11 16.5h6"/></svg>时间线</button>
-          <button type="button" @click="startShow"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="13" rx="2.5"/><path d="m10.5 9 4.5 2.5-4.5 2.5Z"/><path d="M8.5 21h7"/></svg>沉浸放映</button>
-        </div>
-        <span class="alb-spacer"></span>
-        <span v-if="backfillTotal" class="alb-sort-note">正在生成缩略图 {{ backfillDone }}/{{ backfillTotal }}</span>
-        <span class="alb-sort-note"><svg viewBox="0 0 24 24"><path d="M7 4v13m0 0L3.8 13.8M7 17l3.2-3.2M17 20V7m0 0 3.2 3.2M17 7l-3.2 3.2"/></svg>{{ sortLabel }}</span>
+    </div>
+    <div v-if="!shareMode" class="alb-toolbar">
+      <div class="alb-seg" role="group" aria-label="相册视图">
+        <button type="button" :class="{ on: view === 'waterfall' }" @click="setView('waterfall')"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.6"/><rect x="13" y="4" width="7" height="11" rx="1.6"/><rect x="4" y="13" width="7" height="7" rx="1.6"/><rect x="13" y="17" width="7" height="3" rx="1.4"/></svg>瀑布流</button>
+        <button type="button" :class="{ on: view === 'timeline' }" @click="setView('timeline')"><svg viewBox="0 0 24 24"><path d="M6 3v18"/><circle cx="6" cy="7" r="2"/><circle cx="6" cy="16.5" r="2"/><path d="M11 7h9M11 16.5h6"/></svg>时间线</button>
+        <button type="button" @click="startShow"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="13" rx="2.5"/><path d="m10.5 9 4.5 2.5-4.5 2.5Z"/><path d="M8.5 21h7"/></svg>沉浸放映</button>
       </div>
-    </template>
+      <span class="alb-spacer"></span>
+      <span v-if="backfillTotal" class="alb-sort-note">正在生成缩略图 {{ backfillDone }}/{{ backfillTotal }}</span>
+      <span class="alb-sort-note"><svg viewBox="0 0 24 24"><path d="M7 4v13m0 0L3.8 13.8M7 17l3.2-3.2M17 20V7m0 0 3.2 3.2M17 7l-3.2 3.2"/></svg>{{ sortLabel }}</span>
+    </div>
 
     <div v-if="shareMode || view === 'waterfall'" class="alb-masonry">
       <button v-for="(f, i) in visibleMedia" :key="f.key" type="button" class="alb-tile"
@@ -165,12 +153,20 @@
       <div class="alb-show-stage">
         <div v-for="layer in [0, 1]" :key="layer" class="alb-show-layer" :class="{ on: showLayer === layer, alt: layer === 1 }">
           <template v-if="showLayers[layer]">
-            <video v-if="isVideo(showLayers[layer])" :key="showLayers[layer].key" :src="rawUrl(showLayers[layer].key)" autoplay muted loop playsinline></video>
-            <img v-else :key="showLayers[layer].key" :src="medUrl(showLayers[layer])" :alt="baseName(showLayers[layer].key)" decoding="async" />
+            <video v-if="isVideo(showLayers[layer]) && !showSrcs[layer]" :key="showLayers[layer].key" :src="rawUrl(showLayers[layer].key)" :poster="posterUrl(showLayers[layer])" autoplay muted loop playsinline @canplay="onShowReady(layer)" @error="onShowVideoError(layer)"></video>
+            <img v-else :key="showLayers[layer].key" :src="showSrcs[layer] || medUrl(showLayers[layer])" :alt="baseName(showLayers[layer].key)" decoding="async" @error="onShowImgError(layer)" />
           </template>
         </div>
       </div>
       <div class="alb-show-shade"></div>
+      <div v-if="showLoading" class="alb-show-loading" role="status"><i></i><span>正在加载…</span></div>
+      <div v-if="showError" class="alb-show-error" role="alert">
+        <p>这张照片加载失败</p>
+        <div>
+          <button type="button" @click="retryShow">重试</button>
+          <button type="button" @click="stepShow(1)">下一张</button>
+        </div>
+      </div>
       <div class="alb-ov-top alb-show-top">
         <span class="alb-counter">{{ showIndex + 1 }} / {{ showList.length }}</span>
         <span class="alb-ov-fname">{{ album.title || folderName }}</span>
@@ -236,6 +232,8 @@ export default {
       touchX: null,
       showOn: false, showIndex: 0, showPaused: false, showTimer: null,
       showLayer: 0, showLayers: [null, null], showTick: 0,
+      showSrcs: [null, null], showLoading: false, showError: false,
+      bannerFallback: 0,
       slideDir: 0, ratios: {}, exifInfo: null,
       thumbOverrides: {}, backfillDone: 0, backfillTotal: 0,
       viewerOriginal: false,
@@ -281,9 +279,19 @@ export default {
       const p = this.photos.find((f) => !this.isHeic(f));
       return p ? p.key : '';
     },
-    bannerUrl() {
+    bannerChain() {
       const f = this.media.find((m) => m.key === this.bannerKey);
-      return f ? this.medUrl(f) : this.rawUrl(this.bannerKey);
+      if (!f) return this.bannerKey ? [this.rawUrl(this.bannerKey)] : [];
+      const info = this.thumbInfo(f);
+      const urls = [];
+      if (info && info.m) urls.push(info.m);
+      if (info && info.t) urls.push(info.t);
+      urls.push(this.rawUrl(f.key));
+      return [...new Set(urls)];
+    },
+    bannerSrc() {
+      return this.bannerChain[
+        Math.min(this.bannerFallback, this.bannerChain.length - 1)] || '';
     },
     viewerUrl() {
       if (!this.current) return '';
@@ -411,6 +419,11 @@ export default {
   },
   methods: {
     extOf(key) { return fileExtension(key); },
+    onBannerError() {
+      if (this.bannerFallback < this.bannerChain.length - 1) {
+        this.bannerFallback++;
+      }
+    },
     isPhoto(f) { return albumMediaKind(f.key) === 'photo'; },
     isVideo(f) { return albumMediaKind(f.key) === 'video'; },
     showMore() { this.visibleCount += PAGE_SIZE; },
@@ -715,6 +728,85 @@ export default {
       const buf = await res.arrayBuffer();
       return parseExif(buf);
     },
+    // Slideshow loading (2026-12-28 fix): a slide only crossfades
+    // in after its image actually loaded; the 3.6s timer arms after
+    // the flip, never before. Source chain is med -> thumb ->
+    // original with per-source timeout, so a missing/slow 1920w
+    // tier falls back instead of black-screening.
+    showChain(f) {
+      const info = this.thumbInfo(f);
+      const urls = [];
+      if (info && info.m) urls.push(info.m);
+      if (info && info.t) urls.push(info.t);
+      urls.push(this.rawUrl(f.key));
+      return [...new Set(urls)];
+    },
+    loadShowImage(f) {
+      if (!this._showCache) this._showCache = new Map();
+      if (this._showCache.has(f.key)) return this._showCache.get(f.key);
+      const chain = this.showChain(f);
+      const attempt = (i) => new Promise((resolve, reject) => {
+        if (i >= chain.length) { reject(new Error('all_failed')); return; }
+        const im = new Image();
+        const timer = setTimeout(() => {
+          im.src = '';
+          attempt(i + 1).then(resolve, reject);
+        }, i === chain.length - 1 ? 30000 : 9000);
+        im.onload = () => { clearTimeout(timer); resolve(chain[i]); };
+        im.onerror = () => {
+          clearTimeout(timer);
+          attempt(i + 1).then(resolve, reject);
+        };
+        im.src = chain[i];
+      });
+      const promise = attempt(0);
+      this._showCache.set(f.key, promise);
+      promise.catch(() => this._showCache.delete(f.key));
+      return promise;
+    },
+    preloadShowAhead() {
+      for (const ahead of [1, 2]) {
+        const upcoming = this.showList[
+          (this.showIndex + ahead) % this.showList.length];
+        if (upcoming && this.isPhoto(upcoming) && !this.isHeic(upcoming)) {
+          this.loadShowImage(upcoming).catch(() => {});
+        }
+      }
+    },
+    async presentShow(index) {
+      const seq = (this._showSeq = (this._showSeq || 0) + 1);
+      const f = this.showList[index];
+      if (!f) return;
+      this.showLoading = true;
+      this.showError = false;
+      clearTimeout(this.showTimer);
+      let src = null;
+      if (this.isPhoto(f)) {
+        try {
+          src = await this.loadShowImage(f);
+        } catch (e) {
+          if (seq !== this._showSeq || !this.showOn) return;
+          this.showLoading = false;
+          this.showError = true;
+          this.showIndex = index;
+          return;
+        }
+      }
+      if (seq !== this._showSeq || !this.showOn) return;
+      const next = this.showLayers[this.showLayer] ? 1 - this.showLayer : 0;
+      const layers = this.showLayers.slice();
+      const srcs = this.showSrcs.slice();
+      layers[next] = f;
+      srcs[next] = src;
+      this.showLayers = layers;
+      this.showSrcs = srcs;
+      this.showLayer = next;
+      this.showIndex = index;
+      this.showLoading = this.isVideo(f);
+      this.showTick++;
+      this.preloadShowAhead();
+      this.armShowTimer();
+    },
     startShow() {
       if (!this.showList.length) return;
       this.showOn = true;
@@ -722,42 +814,58 @@ export default {
       this.showIndex = 0;
       this.showPaused = false;
       this.showLayer = 0;
-      this.showLayers = [this.showList[0], null];
-      this.showTick++;
+      this.showLayers = [null, null];
+      this.showSrcs = [null, null];
       this.$nextTick(() => {
         const box = this.$refs.showBox;
         if (box && box.requestFullscreen) {
           box.requestFullscreen().catch(() => {});
         }
       });
-      this.armShowTimer();
+      this.presentShow(0);
     },
     armShowTimer() {
       clearTimeout(this.showTimer);
-      if (!this.showOn || this.showPaused) return;
+      if (!this.showOn || this.showPaused || this.showError) return;
       this.showTimer = setTimeout(() => this.stepShow(1), 3600);
     },
     stepShow(d) {
       if (!this.showList.length) return;
-      this.showIndex = (this.showIndex + d + this.showList.length)
+      const index = (this.showIndex + d + this.showList.length)
         % this.showList.length;
-      const next = 1 - this.showLayer;
-      const layers = this.showLayers.slice();
-      layers[next] = this.showList[this.showIndex];
-      this.showLayers = layers;
-      this.showLayer = next;
-      this.showTick++;
-      if (!this._preloaded) this._preloaded = new Set();
-      for (const ahead of [1, 2]) {
-        const upcoming = this.showList[
-          (this.showIndex + ahead) % this.showList.length];
-        if (upcoming && this.isPhoto(upcoming) && !this.isHeic(upcoming)
-            && !this._preloaded.has(upcoming.key)) {
-          this._preloaded.add(upcoming.key);
-          const im = new Image(); im.src = this.medUrl(upcoming);
-        }
+      this.presentShow(index);
+    },
+    retryShow() {
+      const f = this.showList[this.showIndex];
+      if (f && this._showCache) this._showCache.delete(f.key);
+      this.presentShow(this.showIndex);
+    },
+    onShowReady(layer) {
+      if (layer === this.showLayer) this.showLoading = false;
+    },
+    onShowVideoError(layer) {
+      // Video failed: fall back to its poster image, keep showing.
+      const f = this.showLayers[layer];
+      if (!f) return;
+      const srcs = this.showSrcs.slice();
+      srcs[layer] = this.posterUrl(f) || this.rawUrl(f.key);
+      this.showSrcs = srcs;
+      if (layer === this.showLayer) this.showLoading = false;
+    },
+    onShowImgError(layer) {
+      const f = this.showLayers[layer];
+      if (!f) return;
+      const chain = this.showChain(f);
+      const at = chain.indexOf(this.showSrcs[layer]);
+      const srcs = this.showSrcs.slice();
+      if (at >= 0 && at + 1 < chain.length) {
+        srcs[layer] = chain[at + 1];
+        this.showSrcs = srcs;
+      } else if (layer === this.showLayer) {
+        this.showLoading = false;
+        this.showError = true;
+        clearTimeout(this.showTimer);
       }
-      this.armShowTimer();
     },
     toggleShowPause() {
       this.showPaused = !this.showPaused;
@@ -765,8 +873,12 @@ export default {
     },
     stopShow() {
       this.showOn = false;
+      this._showSeq = (this._showSeq || 0) + 1;
+      this.showLoading = false;
+      this.showError = false;
       // Release slide layers so decoded images/videos are freed.
       this.showLayers = [null, null];
+      this.showSrcs = [null, null];
       if (this.viewerIndex < 0) document.body.style.overflow = '';
       clearTimeout(this.showTimer);
       if (document.fullscreenElement) {
@@ -925,6 +1037,7 @@ html[data-skin="starship"] .alb, html[data-skin="starship"] .alb-viewer, html[da
 .alb-hero { position: relative; border-radius: 26px; overflow: hidden; box-shadow: var(--alb-shadow); border: 1px solid var(--alb-line); min-height: 300px; display: flex; align-items: flex-end; background: #123; margin: 4px 0 0; }
 .alb-hero-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .alb-hero::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(4,18,22,0.05) 30%, rgba(4,18,22,0.72) 100%); }
+.alb-hero-crumb { color: rgba(255,255,255,0.85); margin-bottom: 6px; }
 .alb-hero-text { position: relative; z-index: 1; padding: clamp(20px, 4vw, 38px); color: #fff; width: 100%; }
 .alb-hero-text h1 { font-size: clamp(30px, 5vw, 46px); line-height: 1.2; margin: 0; font-weight: 700; text-shadow: 0 2px 24px rgba(0,0,0,0.35); }
 .alb-hero-sub { color: rgba(255,255,255,0.88); margin: 6px 0 0; font-size: 15px; }
@@ -1067,6 +1180,13 @@ html[data-skin="starship"] .alb-badge-solid { background: #00e5ff; color: #03222
 @keyframes alb-kenburns { from { transform: scale(1.02) translate(0,0); } to { transform: scale(1.14) translate(-1.6%,1.2%); } }
 @keyframes alb-kenburns-alt { from { transform: scale(1.14) translate(1.6%,-1%); } to { transform: scale(1.03) translate(0,0); } }
 .alb-show-shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,0.34), transparent 26%, transparent 62%, rgba(0,0,0,0.62)); pointer-events: none; }
+.alb-show-loading { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); z-index: 4; display: flex; align-items: center; gap: 10px; color: #fff; font-size: 14px; background: rgba(0,0,0,0.45); padding: 10px 18px; border-radius: 999px; backdrop-filter: blur(8px); }
+.alb-show-loading i { width: 16px; height: 16px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.35); border-top-color: #fff; animation: alb-spin 0.8s linear infinite; }
+@keyframes alb-spin { to { transform: rotate(360deg); } }
+.alb-show-error { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); z-index: 4; text-align: center; color: #fff; background: rgba(0,0,0,0.55); padding: 22px 28px; border-radius: 18px; backdrop-filter: blur(10px); }
+.alb-show-error p { margin: 0 0 14px; font-size: 15px; }
+.alb-show-error button { margin: 0 5px; padding: 8px 20px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.4); background: rgba(255,255,255,0.14); color: #fff; font-size: 14px; cursor: pointer; }
+.alb-show-error button:hover { background: rgba(255,255,255,0.28); }
 .alb-show-top { position: absolute; top: 0; left: 0; right: 0; z-index: 3; }
 .alb-show-cap { position: absolute; left: clamp(18px, 4vw, 48px); bottom: calc(86px + env(safe-area-inset-bottom, 0px)); z-index: 2; animation: alb-rise 0.7s ease both; color: #fff; }
 .alb-show-cap-a { font-size: clamp(22px, 3.6vw, 34px); font-weight: 700; line-height: 1.25; text-shadow: 0 2px 20px rgba(0,0,0,0.5); }

@@ -4,7 +4,7 @@
 // tiles made first paint download tens of MB. Two derived tiers are
 // pre-generated (browser at upload time, admin-browser / server
 // backfill for stock) and stored in R2 under an internal prefix:
-//   t = 800w  (grid / timeline / list / cover collage)
+//   t = 640w  (grid / timeline / list / cover collage)
 //   m = 1920w (hero / viewer / slideshow)
 // Path: _$flaredrive$/album-thumbs/v1/<tier>/<size>-<uploadedMs>/<key>.<ext>
 // The original key is embedded so /raw/ can authorize a thumbnail
