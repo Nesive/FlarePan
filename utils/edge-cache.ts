@@ -124,3 +124,72 @@ export function withClientCacheControl(response) {
   return new Response(response.body, {
     status: response.status, headers });
 }
+
+// ---- Binary object edge cache (album thumbnail tiers, 2026-12-27) ----
+//
+// Worker responses bypass the zone CDN cache entirely (no
+// cf-cache-status; every request runs the Worker and reads R2), and
+// the album tiers' "private, immutable" header additionally forbids
+// shared caching -- so each tile paid Worker + 5 D1 auth queries +
+// R2 head + R2 get on every cold browser, which is what made the
+// album feel slow despite pre-generated thumbnails. The Cache API
+// is the CDN layer available to a Worker: per-PoP storage in front
+// of R2. Safety contract (fail-closed): the caller MUST complete
+// authorization for THIS request before matching, and must only
+// match after it passes. The stored copy is keyed by object path
+// alone because the bytes are identical for every authorized
+// caller; anonymous, wrong-code and revoked-share requests never
+// reach the match (they 401/403 first, with the share row re-read
+// from D1 on every request), so a cached protected photo can never
+// be served to them. The client copy keeps its private/public
+// immutable header; only the edge copy carries s-maxage (1 day,
+// bounding how long a deleted object's tier can linger at a PoP --
+// the same order as the browser immutable copy already allows).
+
+function objectCacheKey(keyUrl) {
+  return new Request(keyUrl, { method: 'GET' });
+}
+
+// Returns the edge-cached object response with the client-facing
+// Cache-Control restored, or null on miss. HEAD is answered from
+// the cached headers without a body.
+export async function edgeCacheMatchObject(request, keyUrl, clientCC) {
+  const cache = defaultCache();
+  if (!cache) return null;
+  try {
+    const hit = await cache.match(objectCacheKey(keyUrl));
+    if (!hit) return null;
+    const headers = new Headers(hit.headers);
+    headers.set('Cache-Control', clientCC);
+    headers.set('X-Pan-Cache', 'HIT');
+    if (request.method === 'HEAD') {
+      return new Response(null, { status: 200, headers });
+    }
+    const etag = headers.get('ETag');
+    if (etag && ifNoneMatchHits(request, etag)) {
+      return new Response(null, { status: 304, headers });
+    }
+    return new Response(hit.body, { status: 200, headers });
+  } catch {
+    return null;
+  }
+}
+
+// Stores a clone of a 200 object response at the edge via waitUntil.
+// Range (206) and error responses are never stored.
+export function edgeCachePutObject(context, keyUrl, response) {
+  const cache = defaultCache();
+  if (!cache || !response || response.status !== 200) return;
+  try {
+    const headers = new Headers(response.headers);
+    headers.set('Cache-Control', 'public, s-maxage=86400');
+    headers.delete('X-Pan-Cache');
+    const stored = new Response(response.clone().body, {
+      status: 200, headers });
+    const job = cache.put(objectCacheKey(keyUrl), stored)
+      .catch(() => {});
+    if (context && typeof context.waitUntil === 'function') {
+      context.waitUntil(job);
+    }
+  } catch { /* optimization only */ }
+}

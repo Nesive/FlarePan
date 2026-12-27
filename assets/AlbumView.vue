@@ -47,7 +47,7 @@
     <div v-if="shareMode || view === 'waterfall'" class="alb-masonry">
       <button v-for="(f, i) in visibleMedia" :key="f.key" type="button" class="alb-tile"
         :style="{ '--i': i }" :aria-label="baseName(f.key)" @click="openViewer(f)">
-        <img v-if="isPhoto(f) && !isHeic(f)" :src="thumbUrl(f)" :alt="baseName(f.key)" :loading="i < 8 ? 'eager' : 'lazy'" :fetchpriority="i < 4 ? 'high' : 'auto'" decoding="async" :width="tileW(f)" :height="tileH(f)" @load="onTileLoad(f, $event)" />
+        <img v-if="isPhoto(f) && !isHeic(f)" :src="thumbUrl(f)" :alt="baseName(f.key)" :loading="i < 6 ? 'eager' : 'lazy'" :fetchpriority="i < 2 ? 'high' : 'auto'" decoding="async" :width="tileW(f)" :height="tileH(f)" @load="onTileLoad(f, $event)" />
         <img v-else-if="isVideo(f) && posterUrl(f)" :src="posterUrl(f)" :alt="baseName(f.key)" loading="lazy" decoding="async" />
         <video v-else-if="isVideo(f)" :src="rawUrl(f.key) + '#t=0.1'" preload="metadata" muted playsinline @loadedmetadata="onVideoMeta(f, $event)"></video>
         <span v-else class="alb-placeholder"><span>{{ extOf(f.key).toUpperCase() }}</span><small>此格式浏览器不支持预览，可下载原图</small></span>
@@ -73,7 +73,7 @@
           <button v-for="(f, i) in g.items" :key="f.key" type="button" class="alb-tile alb-tile-tl"
             :class="{ wide: ratios[f.key] > 1.45 }" :style="{ '--i': i }"
             :aria-label="baseName(f.key)" @click="openViewer(f)">
-            <img v-if="isPhoto(f) && !isHeic(f)" :src="thumbUrl(f)" :alt="baseName(f.key)" :loading="i < 8 ? 'eager' : 'lazy'" :fetchpriority="i < 4 ? 'high' : 'auto'" decoding="async" :width="tileW(f)" :height="tileH(f)" @load="onTileLoad(f, $event)" />
+            <img v-if="isPhoto(f) && !isHeic(f)" :src="thumbUrl(f)" :alt="baseName(f.key)" :loading="i < 6 ? 'eager' : 'lazy'" :fetchpriority="i < 2 ? 'high' : 'auto'" decoding="async" :width="tileW(f)" :height="tileH(f)" @load="onTileLoad(f, $event)" />
             <img v-else-if="isVideo(f) && posterUrl(f)" :src="posterUrl(f)" :alt="baseName(f.key)" loading="lazy" decoding="async" />
         <video v-else-if="isVideo(f)" :src="rawUrl(f.key) + '#t=0.1'" preload="metadata" muted playsinline @loadedmetadata="onVideoMeta(f, $event)"></video>
             <span v-else class="alb-placeholder"><span>{{ extOf(f.key).toUpperCase() }}</span></span>
@@ -208,7 +208,7 @@ import { uploadAlbumThumbs } from '/assets/main.mjs';
 
 // Render cap per batch: huge albums page in instead of building
 // thousands of tiles (and image requests) at once.
-const PAGE_SIZE = 48;
+const PAGE_SIZE = 24; // first paint: 24 tiles, sentinel续载 (2026-12-27 CDN pass; 48 flooded slow links)
 // EXIF date scan cap: beyond this, captions/timeline fall back to
 // file time instead of fetching a 256 KB header per photo forever.
 const EXIF_SCAN_CAP = 300;

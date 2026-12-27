@@ -10,6 +10,10 @@ import {
 } from '@/utils/pending-delete';
 import { serveR2Object } from '@/utils/r2serve';
 import {
+  edgeCacheMatchObject,
+  edgeCachePutObject,
+} from '@/utils/edge-cache';
+import {
   isDownloadRequest,
   recordStatInBackground,
   statsCodeForKey,
@@ -74,7 +78,7 @@ async function handle(context) {
     isThumbnail
       ? [null, null, null, null, null, []]
       : await Promise.all([
-        bucket.head(path),
+        albumThumb ? null : bucket.head(path),
         getProtectionConfig(db),
         getPermissionsConfig(db),
         getReadIdentity(context, db),
@@ -178,9 +182,43 @@ async function handle(context) {
   }
   if (albumThumb) {
     // Immutable per size+uploaded path; private because the album
-    // may be protected (shared caches must not hold it).
+    // may be protected (shared caches must not hold it). The edge
+    // copy below is only ever matched AFTER this request passed
+    // authorization above (see edge-cache.ts safety contract).
     extraHeaders['Cache-Control'] =
       'private, max-age=31536000, immutable';
+  }
+  if (isThumbnail || albumThumb) {
+    // CDN layer: Cache API in front of R2 (Worker responses bypass
+    // the zone cache, so without this every tile re-read R2).
+    const keyUrl = new URL(context.request.url);
+    keyUrl.search = '';
+    const hit = await edgeCacheMatchObject(
+      context.request, keyUrl.toString(),
+      extraHeaders['Cache-Control']);
+    if (hit) return hit;
+    if (context.request.method === 'GET'
+        && !context.request.headers.get('Range')) {
+      // Single R2 get, no preceding head: the tier path embeds
+      // size+uploaded, and get() returns size/etag/type itself.
+      const obj = await bucket.get(path);
+      if (!obj) return notFound();
+      const headers = new Headers(extraHeaders);
+      headers.set('Content-Type',
+        (obj.httpMetadata && obj.httpMetadata.contentType)
+        || (path.endsWith('.webp') ? 'image/webp'
+          : path.endsWith('.png') ? 'image/png' : 'image/jpeg'));
+      headers.set('Content-Length', String(obj.size));
+      headers.set('Accept-Ranges', 'bytes');
+      if (obj.httpEtag) headers.set('ETag', obj.httpEtag);
+      if (obj.uploaded) {
+        headers.set('Last-Modified', obj.uploaded.toUTCString());
+      }
+      headers.set('X-Pan-Cache', 'MISS');
+      const response = new Response(obj.body, { status: 200, headers });
+      edgeCachePutObject(context, keyUrl.toString(), response);
+      return response;
+    }
   }
   return serveR2Object(context, bucket, path, extraHeaders, head);
 }

@@ -538,11 +538,13 @@ export function showPanToastPending(text, sub) {
 }
 
 // ---- Album thumbnail tiers (2026-12-27 performance pass) ----
-// Browser-generated 800w (grid) + 1920w (viewer/hero) WebP tiers,
+// Browser-generated 640w (grid; tile is ~285 CSS px desktop /
+// ~185 mobile, so 640 covers retina without the 800w bytes) +
+// 1920w (viewer/hero) WebP tiers,
 // uploaded once and served immutably; originals stay untouched.
 // Generation is best-effort: any failure leaves the original as the
 // fallback, never blocks the upload itself.
-export const ALBUM_THUMB_WIDTH = 800;
+export const ALBUM_THUMB_WIDTH = 640;
 export const ALBUM_MED_WIDTH = 1920;
 const ALBUM_IMAGE_EXT = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'avif',
   'bmp'];
@@ -680,7 +682,7 @@ export async function generateAlbumThumbs(blob, name) {
   try {
     const thumb = width > ALBUM_THUMB_WIDTH
       ? await resizeToBlob(source, width, height,
-          ALBUM_THUMB_WIDTH, 0.78)
+          ALBUM_THUMB_WIDTH, 0.74)
       : null;
     const med = width > ALBUM_MED_WIDTH
       ? await resizeToBlob(source, width, height,
@@ -722,7 +724,7 @@ async function generateVideoPoster(blob) {
       catch (e) { clearTimeout(timer); resolve(); }
     });
     const thumb = await resizeToBlob(video, width, height,
-      ALBUM_THUMB_WIDTH, 0.78);
+      ALBUM_THUMB_WIDTH, 0.74);
     return { thumb, med: null, width, height, exifDate: 0 };
   } catch (e) {
     return null;

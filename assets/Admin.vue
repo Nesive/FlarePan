@@ -2,7 +2,7 @@
   <div class="admin-page">
     <!-- 登录页：整页表单，杜绝遮罩冒泡误关 -->
     <div v-if="view === 'login'" class="admin-login">
-      <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261227-06" alt="" />FlarePan 管理后台</a></h1>
+      <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261227-07" alt="" />FlarePan 管理后台</a></h1>
       <form class="admin-form" @submit.prevent="doLogin">
         <label for="admin-login-user">账号
           <input id="admin-login-user" ref="loginUserInput" v-model="loginUser" placeholder="账号" autocomplete="username" autofocus />
@@ -30,7 +30,7 @@
     <!-- 控制台 -->
     <div v-else class="admin-console">
       <div class="admin-bar">
-        <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261227-06" alt="" />FlarePan 管理后台</a></h1>
+        <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261227-07" alt="" />FlarePan 管理后台</a></h1>
         <span v-if="user" class="admin-who">当前账号：{{ user }}</span>
         <button @click="doLogout" class="admin-btn">退出</button>
       </div>
@@ -438,7 +438,7 @@
               :disabled="!shareResultLink || !shareResult.code"
               class="admin-btn-primary">复制链接与提取码</button>
             <button @click="copyShareCodeLink" :disabled="!shareResultLink || !shareResult.code">复制带提取码的链接</button>
-            <button @click="copyShareCodeShortLink" :disabled="!shareResultLink || !shareResult.code">复制带提取码的短链</button>
+            <button @click="copyShareCodeShortLink()" :disabled="!shareResultLink || !shareResult.code">复制带提取码的短链</button>
             <button v-if="shortenEnabled && shareResult.slug" @click="copyShareShortLink(shareResult)">复制短链</button>
           </div>
         </div>
@@ -4512,9 +4512,15 @@ export default {
     // 带提取码的短链：把带码链接交给 /api/shorten，短链跳转后访客仍落
     // 在带码链接上、自动验码一次。结果框与链接管理共用。
     async copyShareCodeShortLink(target) {
-      const slug = target ? target.slug
+      // Only an explicit { slug, code } object counts as a target:
+      // a bare @click binding would pass the MouseEvent here, whose
+      // slug/code are undefined (2026-12-27: result-box button always
+      // reported 分享链接返回异常 despite a valid share).
+      const explicit = target && typeof target.slug === 'string'
+        && typeof target.code === 'string' ? target : null;
+      const slug = explicit ? explicit.slug
         : (this.shareResult && this.shareResult.slug);
-      const code = target ? target.code
+      const code = explicit ? explicit.code
         : (this.shareResult && this.shareResult.code);
       if (!slug || !code) {
         this.shareError = '分享链接返回异常，无法复制';
