@@ -1,0 +1,982 @@
+<template>
+  <div class="alb">
+    <!-- 分享访客（原型 share 视图）：标题头 + 只读/下载徽章 + 瀑布流 -->
+    <template v-if="shareMode">
+      <div class="alb-share-head">
+        <div>
+          <div class="alb-crumb">分享相册 · 访客视角</div>
+          <h1 class="alb-share-title">{{ album.title || folderName }}</h1>
+          <p v-if="album.subtitle" class="alb-share-sub">{{ album.subtitle }}</p>
+        </div>
+        <div class="alb-share-badges">
+          <span class="alb-badge-ghost">只读</span>
+          <span class="alb-badge-ghost">{{ canDownload ? '可下载原图' : '仅在线查看' }}</span>
+        </div>
+      </div>
+      <div class="alb-meta-line"><span><b>{{ photos.length }}</b> 照片</span><span><b>{{ videos.length }}</b> 视频</span><span>{{ sortLabel }}</span></div>
+    </template>
+
+    <!-- 相册页（原型 album 视图）：封面横幅 -->
+    <template v-else>
+      <div class="alb-hero">
+        <img v-if="bannerKey" class="alb-hero-img" :src="rawUrl(bannerKey)" alt="" />
+        <div class="alb-hero-text">
+          <h1>{{ album.title || folderName }}</h1>
+          <p v-if="album.subtitle" class="alb-hero-sub">{{ album.subtitle }}</p>
+          <div class="alb-hero-meta">
+            <span class="alb-chip"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="15" rx="2.5"/><circle cx="8.6" cy="10" r="1.7"/><path d="m5 18 4.6-4.6 3 3L16 13l3 3.4"/></svg><b>{{ photos.length }}</b> 照片</span>
+            <span class="alb-chip"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2.5"/><path d="m16 10.5 5-3v9l-5-3"/></svg><b>{{ videos.length }}</b> 视频</span>
+            <span v-if="dateRange" class="alb-chip">{{ dateRange }}</span>
+            <span class="alb-chip">{{ album.path }}</span>
+            <span v-if="album.inherited" class="alb-chip">继承自上级相册</span>
+          </div>
+        </div>
+      </div>
+      <div class="alb-toolbar">
+        <div class="alb-seg" role="group" aria-label="相册视图">
+          <button type="button" :class="{ on: view === 'waterfall' }" @click="setView('waterfall')"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.6"/><rect x="13" y="4" width="7" height="11" rx="1.6"/><rect x="4" y="13" width="7" height="7" rx="1.6"/><rect x="13" y="17" width="7" height="3" rx="1.4"/></svg>瀑布流</button>
+          <button type="button" :class="{ on: view === 'timeline' }" @click="setView('timeline')"><svg viewBox="0 0 24 24"><path d="M6 3v18"/><circle cx="6" cy="7" r="2"/><circle cx="6" cy="16.5" r="2"/><path d="M11 7h9M11 16.5h6"/></svg>时间线</button>
+          <button type="button" @click="startShow"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="13" rx="2.5"/><path d="m10.5 9 4.5 2.5-4.5 2.5Z"/><path d="M8.5 21h7"/></svg>沉浸放映</button>
+        </div>
+        <span class="alb-spacer"></span>
+        <span class="alb-sort-note"><svg viewBox="0 0 24 24"><path d="M7 4v13m0 0L3.8 13.8M7 17l3.2-3.2M17 20V7m0 0 3.2 3.2M17 7l-3.2 3.2"/></svg>{{ sortLabel }}</span>
+      </div>
+    </template>
+
+    <div v-if="shareMode || view === 'waterfall'" class="alb-masonry">
+      <button v-for="(f, i) in visibleMedia" :key="f.key" type="button" class="alb-tile"
+        :style="{ '--i': i }" :aria-label="baseName(f.key)" @click="openViewer(f)">
+        <img v-if="isPhoto(f) && !isHeic(f)" :src="thumbUrl(f)" :alt="baseName(f.key)" loading="lazy" decoding="async" @load="onTileLoad(f, $event)" />
+        <video v-else-if="isVideo(f)" :src="rawUrl(f.key) + '#t=0.1'" preload="metadata" muted playsinline @loadedmetadata="onVideoMeta(f, $event)"></video>
+        <span v-else class="alb-placeholder"><span>{{ extOf(f.key).toUpperCase() }}</span><small>此格式浏览器不支持预览，可下载原图</small></span>
+        <span v-if="album.coverKey && f.key === album.coverKey" class="alb-cover-flag"><svg viewBox="0 0 24 24"><path d="m12 4 2.3 4.8 5.2.7-3.8 3.6.9 5.2L12 15.8l-4.6 2.5.9-5.2L4.5 9.5l5.2-.7Z"/></svg>封面</span>
+        <span v-if="isVideo(f)" class="alb-play-orb"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5Z"/></svg></span>
+        <span v-if="isVideo(f)" class="alb-dur"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5Z"/></svg>{{ durations[f.key] || '视频' }}</span>
+        <span class="alb-shade"></span>
+        <span class="alb-cap"><span class="alb-cap-t">{{ baseName(f.key) }}</span><span class="alb-cap-d">{{ capDate(f) }}</span></span>
+      </button>
+      <div v-if="!media.length" class="alb-empty">这个相册里还没有照片或视频</div>
+      <div v-if="hasMore" class="alb-more">
+        <button type="button" @click="showMore">显示更多（已显示 {{ visibleMedia.length }} / {{ media.length }}）</button>
+      </div>
+    </div>
+
+    <div v-else-if="view === 'timeline'" class="alb-timeline">
+      <div class="alb-anchors">
+        <button v-for="(g, gi) in timelineGroups" :key="g.label" type="button" @click="scrollToGroup(gi)">{{ g.label }} · {{ g.items.length }}</button>
+      </div>
+      <section v-for="(g, gi) in timelineGroups" :key="g.label" class="alb-tl-group" :id="'alb-tl-' + gi">
+        <div class="alb-tl-head"><h2>{{ g.label }}</h2><span>{{ g.items.length }} 项</span></div>
+        <div class="alb-tl-grid">
+          <button v-for="(f, i) in g.items" :key="f.key" type="button" class="alb-tile alb-tile-tl"
+            :class="{ wide: ratios[f.key] > 1.45 }" :style="{ '--i': i }"
+            :aria-label="baseName(f.key)" @click="openViewer(f)">
+            <img v-if="isPhoto(f) && !isHeic(f)" :src="thumbUrl(f)" :alt="baseName(f.key)" loading="lazy" decoding="async" @load="onTileLoad(f, $event)" />
+            <video v-else-if="isVideo(f)" :src="rawUrl(f.key) + '#t=0.1'" preload="metadata" muted playsinline @loadedmetadata="onVideoMeta(f, $event)"></video>
+            <span v-else class="alb-placeholder"><span>{{ extOf(f.key).toUpperCase() }}</span></span>
+            <span v-if="album.coverKey && f.key === album.coverKey" class="alb-cover-flag"><svg viewBox="0 0 24 24"><path d="m12 4 2.3 4.8 5.2.7-3.8 3.6.9 5.2L12 15.8l-4.6 2.5.9-5.2L4.5 9.5l5.2-.7Z"/></svg>封面</span>
+            <span v-if="isVideo(f)" class="alb-play-orb"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5Z"/></svg></span>
+            <span v-if="isVideo(f)" class="alb-dur"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5Z"/></svg>{{ durations[f.key] || '视频' }}</span>
+            <span class="alb-shade"></span>
+            <span class="alb-cap"><span class="alb-cap-t">{{ baseName(f.key) }}</span><span class="alb-cap-d">{{ capDate(f) }}</span></span>
+          </button>
+        </div>
+      </section>
+      <div v-if="!media.length" class="alb-empty">这个相册里还没有照片或视频</div>
+      <div v-if="hasMore" class="alb-more">
+        <button type="button" @click="showMore">显示更多（已显示 {{ visibleMedia.length }} / {{ media.length }}）</button>
+      </div>
+    </div>
+
+    <div v-if="folders.length || otherFiles.length" class="alb-other">
+      <div class="alb-other-head">其他文件</div>
+      <div v-if="folders.length" class="alb-subfolders">
+        <button v-for="folder in folders" :key="folder" type="button" class="alb-subfolder" @click="$emit('open-folder', folder)">
+          <span v-if="albumFolders[folder] && albumFolders[folder].covers && albumFolders[folder].covers.length" class="file-icon tile-album alb-card-collage" aria-hidden="true">
+            <img v-for="c in albumFolders[folder].covers" :key="c" :src="rawUrl(c)" alt="" loading="lazy" />
+            <span class="alb-card-corner"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="15" rx="2.5"/><circle cx="8.6" cy="10" r="1.7"/><path d="m5 18 4.6-4.6 3 3L16 13l3 3.4"/></svg></span>
+          </span>
+          <span v-else class="file-icon tile-folder" aria-hidden="true"><svg viewBox="0 0 576 512" width="36" height="36"><path d="M384 480l48 0c11.4 0 21.9-6 27.6-15.9l112-192c5.8-9.9 5.8-22.1 .1-32.1S555.5 224 544 224l-400 0c-11.4 0-21.9 6-27.6 15.9L48 357.1 48 96c0-8.8 7.2-16 16-16l117.5 0c4.2 0 8.3 1.7 11.3 4.7l26.5 26.5c21 21 49.5 32.8 79.2 32.8L416 144c8.8 0 16 7.2 16 16l0 32 48 0 0-32c0-35.3-28.7-64-64-64L298.5 96c-17 0-33.3-6.7-45.3-18.7L226.7 50.7c-12-12-28.3-18.7-45.3-18.7L64 32C28.7 32 0 60.7 0 96L0 416c0 35.3 28.7 64 64 64l23.7 0L384 480z"/></svg></span>
+          <span class="alb-subfolder-text">
+            <span class="alb-subfolder-name">{{ albumFolders[folder] && albumFolders[folder].title ? albumFolders[folder].title : baseName(folder.replace(/\/$/, '')) }}<span v-if="albumFolders[folder]" class="alb-badge-solid">相册</span></span>
+            <span v-if="albumFolders[folder]" class="alb-subfolder-sub">{{ albumFolders[folder].photos }} 照片 · {{ albumFolders[folder].videos }} 视频</span>
+          </span>
+        </button>
+      </div>
+      <ul v-if="otherFiles.length" class="alb-other-list">
+        <li v-for="f in otherFiles" :key="f.key">
+          <button type="button" @click="$emit('open-other', f)">{{ baseName(f.key) }}</button>
+          <span>{{ formatSize(f.size) }}</span>
+        </li>
+      </ul>
+    </div>
+
+    <!-- 单张查看器（原型 viewer）：Teleport 到 body，避免玻璃面板
+         backdrop-filter 把 fixed 困在面板内。 -->
+    <Teleport to="body">
+    <div v-if="viewerIndex >= 0 && current" class="alb-viewer" role="dialog" aria-modal="true" aria-label="照片查看器"
+      @touchstart.passive="onTouchStart" @touchend.passive="onTouchEnd">
+      <div class="alb-ov-top">
+        <span class="alb-counter">{{ viewerIndex + 1 }} / {{ media.length }}</span>
+        <span class="alb-ov-fname">{{ baseName(current.key) }}</span>
+        <span class="alb-spacer"></span>
+        <template v-if="isPhoto(current) && !isHeic(current)">
+          <button type="button" class="alb-icon-btn" aria-label="缩小" @click="zoom = Math.max(1, +(zoom - 0.25).toFixed(2))"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+          <button type="button" class="alb-icon-btn" aria-label="放大" @click="zoom = Math.min(4, +(zoom + 0.25).toFixed(2))"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+        </template>
+        <button type="button" class="alb-icon-btn" aria-label="关闭查看器" @click="closeViewer"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </div>
+      <div class="alb-stage" @wheel.prevent="onWheel">
+        <button type="button" class="alb-icon-btn alb-nav alb-prev" aria-label="上一张" @click="step(-1)"><svg viewBox="0 0 24 24"><path d="m14.5 5.5-6 6.5 6 6.5"/></svg></button>
+        <div class="alb-frame">
+          <img v-if="isPhoto(current) && !isHeic(current)" :key="current.key" class="alb-main" :class="slideClass" :src="rawUrl(current.key)" :alt="baseName(current.key)"
+            :style="{ transform: 'scale(' + zoom + ') translate(' + panX + 'px,' + panY + 'px)' }"
+            @dblclick="zoom = zoom > 1 ? 1 : 2"
+            @pointerdown="onPanStart" @pointermove="onPanMove" @pointerup="onPanEnd" draggable="false" />
+          <video v-else-if="isVideo(current)" :key="current.key" class="alb-main-video" :src="rawUrl(current.key)" controls autoplay playsinline @loadedmetadata="onVideoMeta(current, $event)"></video>
+          <div v-else class="alb-placeholder alb-placeholder-lg">
+            <span>{{ extOf(current.key).toUpperCase() }}</span>
+            <small>此格式浏览器不支持预览{{ canDownload ? '，可下载原图查看' : '' }}</small>
+          </div>
+        </div>
+        <button type="button" class="alb-icon-btn alb-nav alb-next" aria-label="下一张" @click="step(1)"><svg viewBox="0 0 24 24"><path d="m9.5 5.5 6 6.5-6 6.5"/></svg></button>
+      </div>
+      <div class="alb-exifbar">
+        <div class="alb-exif-item"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="16" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><span><small>拍摄时间</small>{{ exifDateText }}</span></div>
+        <div class="alb-exif-item"><svg viewBox="0 0 24 24"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2L9 4.5h6L16.5 7h2A1.5 1.5 0 0 1 20 8.5v9A1.5 1.5 0 0 1 18.5 19h-13A1.5 1.5 0 0 1 4 17.5Z"/><circle cx="12" cy="13" r="3.4"/></svg><span><small>设备</small>{{ exifDeviceText }}</span></div>
+        <div v-if="exifPlaceText" class="alb-exif-item"><svg viewBox="0 0 24 24"><path d="M12 21s-6.5-5.4-6.5-10.4A6.5 6.5 0 0 1 12 4a6.5 6.5 0 0 1 6.5 6.6C18.5 15.6 12 21 12 21Z"/><circle cx="12" cy="10.4" r="2.3"/></svg><span><small>地点</small>{{ exifPlaceText }}</span></div>
+        <div class="alb-exif-item"><svg viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6Z"/><path d="M14 3v4h4"/></svg><span><small>文件</small>{{ formatSize(current.size) }}<template v-if="isVideo(current) && durations[current.key]"> · {{ durations[current.key] }}</template></span></div>
+        <div class="alb-exif-actions">
+          <button v-if="canDownload" type="button" class="alb-act primary" @click="$emit('download', current)"><svg viewBox="0 0 24 24"><path d="M12 4v11m0 0 4.5-4.5M12 15 7.5 10.5M4.5 19.5h15"/></svg>下载原图</button>
+          <button type="button" class="alb-act" @click="$emit('copy-link', current)"><svg viewBox="0 0 24 24"><path d="M10.5 13.5a4 4 0 0 0 5.7 0l3-3a4 4 0 1 0-5.7-5.7l-1.5 1.5"/><path d="M13.5 10.5a4 4 0 0 0-5.7 0l-3 3a4 4 0 1 0 5.7 5.7l1.5-1.5"/></svg>复制链接</button>
+          <button v-if="canManage && isPhoto(current)" type="button" class="alb-act" @click="setCover(current)"><svg viewBox="0 0 24 24"><path d="m12 4 2.3 4.8 5.2.7-3.8 3.6.9 5.2L12 15.8l-4.6 2.5.9-5.2L4.5 9.5l5.2-.7Z"/></svg>设为封面</button>
+        </div>
+      </div>
+      <div v-if="coverMsg" class="alb-toast">{{ coverMsg }}</div>
+    </div>
+
+    </Teleport>
+    <!-- 沉浸放映（原型 slideshow）：双层交叉淡入 + Ken Burns + 分段进度 -->
+    <Teleport to="body">
+    <div v-if="showOn && showCurrent" class="alb-show" ref="showBox" role="dialog" aria-modal="true" aria-label="沉浸放映">
+      <div class="alb-show-stage">
+        <div v-for="layer in [0, 1]" :key="layer" class="alb-show-layer" :class="{ on: showLayer === layer, alt: layer === 1 }">
+          <template v-if="showLayers[layer]">
+            <video v-if="isVideo(showLayers[layer])" :key="showLayers[layer].key" :src="rawUrl(showLayers[layer].key)" autoplay muted loop playsinline></video>
+            <img v-else :key="showLayers[layer].key" :src="rawUrl(showLayers[layer].key)" :alt="baseName(showLayers[layer].key)" />
+          </template>
+        </div>
+      </div>
+      <div class="alb-show-shade"></div>
+      <div class="alb-ov-top alb-show-top">
+        <span class="alb-counter">{{ showIndex + 1 }} / {{ showList.length }}</span>
+        <span class="alb-ov-fname">{{ album.title || folderName }}</span>
+        <span class="alb-spacer"></span>
+        <button type="button" class="alb-icon-btn" aria-label="退出放映" @click="stopShow"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </div>
+      <div class="alb-show-cap" :key="showCurrent.key">
+        <div class="alb-show-cap-a">{{ baseName(showCurrent.key) }}</div>
+        <div class="alb-show-cap-b">{{ capDate(showCurrent) }}<template v-if="isVideo(showCurrent)"> · 视频 {{ durations[showCurrent.key] || '' }}</template></div>
+      </div>
+      <div class="alb-show-bar">
+        <button type="button" class="alb-icon-btn" aria-label="上一张" @click="stepShow(-1)"><svg viewBox="0 0 24 24"><path d="m14.5 5.5-6 6.5 6 6.5"/></svg></button>
+        <button type="button" class="alb-icon-btn" :aria-label="showPaused ? '继续放映' : '暂停放映'" @click="toggleShowPause">
+          <svg v-if="showPaused" viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5Z"/></svg>
+          <svg v-else viewBox="0 0 24 24"><path d="M7.5 5.5h3.4v13H7.5ZM13.1 5.5h3.4v13h-3.4Z"/></svg>
+        </button>
+        <div class="alb-segments">
+          <i v-for="seg in showSegments" :key="seg.key" :class="{ done: seg.i < showIndex, now: seg.i === showIndex, paused: seg.i === showIndex && showPaused }"><b :key="seg.i === showIndex ? showTick : 'x'"></b></i>
+        </div>
+        <button type="button" class="alb-icon-btn" aria-label="下一张" @click="stepShow(1)"><svg viewBox="0 0 24 24"><path d="m9.5 5.5 6 6.5-6 6.5"/></svg></button>
+      </div>
+    </div>
+    </Teleport>
+  </div>
+</template>
+<script>
+// 相册页（2026-12-27，原型 flarepan-xiang-ce-wen-jian-jia-yuan-xing）：
+// 封面横幅 + 瀑布流 / 时间线（EXIF 拍摄日期分组，无则文件时间）/
+// 沉浸放映（全屏自动推进、交叉淡入、Ken Burns、可暂停退出），
+// 单张查看器（左右/键盘/滑动、缩放、EXIF、下载原图、复制链接、
+// 设为封面；视频内播放可拖动），普通文件收进「其他文件」区。
+// HEIC 等浏览器不支持的格式只占位、可下载，不假装能预览。
+import { albumMediaKind, fileExtension } from '/assets/file-type.mjs';
+
+// Render cap per batch: huge albums page in instead of building
+// thousands of tiles (and image requests) at once.
+const PAGE_SIZE = 120;
+// EXIF date scan cap: beyond this, captions/timeline fall back to
+// file time instead of fetching a 256 KB header per photo forever.
+const EXIF_SCAN_CAP = 300;
+
+export default {
+  name: 'AlbumView',
+  props: {
+    album: { type: Object, required: true },
+    files: { type: Array, default: () => [] },
+    folders: { type: Array, default: () => [] },
+    albumFolders: { type: Object, default: () => ({}) },
+    shareMode: { type: Boolean, default: false },
+    canManage: { type: Boolean, default: false },
+  },
+  emits: ['open-folder', 'open-other', 'download', 'copy-link', 'refresh'],
+  data() {
+    return {
+      view: this.album.defaultView === 'timeline' ? 'timeline' : 'waterfall',
+      viewerIndex: -1,
+      visibleCount: PAGE_SIZE,
+      zoom: 1, panX: 0, panY: 0, panStart: null,
+      exifCache: {}, exifDates: {},
+      durations: {},
+      coverMsg: '',
+      touchX: null,
+      showOn: false, showIndex: 0, showPaused: false, showTimer: null,
+      showLayer: 0, showLayers: [null, null], showTick: 0,
+      slideDir: 0, ratios: {}, exifInfo: null,
+    };
+  },
+  computed: {
+    folderName() {
+      const p = (this.album.path || '').replace(/\/$/, '');
+      return p.split('/').pop() || '相册';
+    },
+    sorted() {
+      const list = this.files.slice();
+      const sort = this.album.sort || 'date-desc';
+      if (sort === 'name') {
+        list.sort((a, b) => a.key.localeCompare(b.key, 'zh'));
+      } else {
+        list.sort((a, b) => (sort === 'date-asc' ? 1 : -1)
+          * (new Date(a.uploaded) - new Date(b.uploaded)));
+      }
+      return list;
+    },
+    // One pass over the sorted list instead of four filter sweeps
+    // (each re-running extension checks) on every recompute.
+    partitioned() {
+      const media = []; const photos = []; const videos = [];
+      const otherFiles = [];
+      for (const f of this.sorted) {
+        const kind = albumMediaKind(f.key);
+        if (kind === 'photo') { media.push(f); photos.push(f); }
+        else if (kind === 'video') { media.push(f); videos.push(f); }
+        else otherFiles.push(f);
+      }
+      return { media, photos, videos, otherFiles };
+    },
+    media() { return this.partitioned.media; },
+    photos() { return this.partitioned.photos; },
+    videos() { return this.partitioned.videos; },
+    otherFiles() { return this.partitioned.otherFiles; },
+    visibleMedia() { return this.media.slice(0, this.visibleCount); },
+    hasMore() { return this.media.length > this.visibleCount; },
+    bannerKey() {
+      if (this.album.coverKey) return this.album.coverKey;
+      const p = this.photos.find((f) => !this.isHeic(f));
+      return p ? p.key : '';
+    },
+    current() {
+      return this.viewerIndex >= 0 ? this.media[this.viewerIndex] : null;
+    },
+    canDownload() {
+      // 分享访客受「访客下载」开关控制；登录账号不受影响。
+      return !this.shareMode || this.album.guestDownload !== false;
+    },
+    sortLabel() {
+      return { 'date-desc': '拍摄时间 · 新到旧',
+        'date-asc': '拍摄时间 · 旧到新', name: '文件名' }[this.album.sort]
+        || '拍摄时间 · 新到旧';
+    },
+    dateRange() {
+      const ds = this.media.map((f) => this.exifDates[f.key]
+        || (f.uploaded ? new Date(f.uploaded) : null)).filter(Boolean)
+        .sort((a, b) => a - b);
+      if (!ds.length) return '';
+      const fmt = (d) => d.getFullYear() + '年' + (d.getMonth() + 1) + '月';
+      const a = fmt(ds[0]); const b = fmt(ds[ds.length - 1]);
+      return a === b ? a : a + ' — ' + b;
+    },
+    exifDateText() {
+      if (this.exifInfo && this.exifInfo.date) {
+        return this.formatDate(this.exifInfo.date);
+      }
+      return this.current ? this.formatDate(this.current.uploaded) : '';
+    },
+    exifDeviceText() {
+      const i = this.exifInfo;
+      if (i && (i.make || i.model)) {
+        return [i.make, i.model].filter(Boolean).join(' ');
+      }
+      if (i && (i.exposure || i.fnumber || i.iso || i.focal)) {
+        return [i.exposure, i.fnumber ? 'f/' + i.fnumber : '',
+          i.iso ? 'ISO ' + i.iso : '', i.focal ? i.focal + 'mm' : '']
+          .filter(Boolean).join(' · ');
+      }
+      return '—';
+    },
+    exifPlaceText() {
+      const i = this.exifInfo;
+      return i && i.gps ? i.gps : '';
+    },
+    timelineGroups() {
+      const groups = {};
+      for (const f of this.visibleMedia) {
+        const d = this.exifDates[f.key]
+          || (f.uploaded ? new Date(f.uploaded) : null);
+        const label = d
+          ? d.getFullYear() + '年' + (d.getMonth() + 1) + '月'
+          : '未知日期';
+        (groups[label] = groups[label] || []).push(f);
+      }
+      return Object.keys(groups)
+        .sort((a, b) => b.localeCompare(a, 'zh', { numeric: true }))
+        .map((label) => ({ label, items: groups[label] }));
+    },
+    showList() {
+      return this.media.filter((f) => this.isVideo(f) || !this.isHeic(f));
+    },
+    slideClass() {
+      return this.slideDir > 0 ? 'slide-l'
+        : this.slideDir < 0 ? 'slide-r' : '';
+    },
+    showCurrent() {
+      return this.showList[this.showIndex] || null;
+    },
+    // Segment bar window: at most 60 segments around the current
+    // slide, so a thousand-photo show does not build a thousand nodes.
+    showSegments() {
+      const n = this.showList.length;
+      if (n <= 60) {
+        return this.showList.map((f, i) => ({ key: f.key, i }));
+      }
+      const start = Math.min(Math.max(0, this.showIndex - 29), n - 60);
+      return this.showList.slice(start, start + 60)
+        .map((f, k) => ({ key: f.key, i: start + k }));
+    },
+  },
+  watch: {
+    album() {
+      this.view = this.album.defaultView === 'timeline'
+        ? 'timeline' : 'waterfall';
+      this.viewerIndex = -1;
+      this.visibleCount = PAGE_SIZE;
+      this.stopShow();
+      this.loadExifDates();
+      this.maybeAutoShow();
+    },
+    files() { this.visibleCount = PAGE_SIZE; },
+  },
+  mounted() {
+    this.loadExifDates();
+    this.maybeAutoShow();
+    this._onKey = (e) => {
+      if (this.showOn) {
+        if (e.key === 'Escape') this.stopShow();
+        else if (e.key === ' ') { e.preventDefault(); this.toggleShowPause(); }
+        else if (e.key === 'ArrowRight') this.stepShow(1);
+        else if (e.key === 'ArrowLeft') this.stepShow(-1);
+        return;
+      }
+      if (this.viewerIndex < 0) return;
+      if (e.key === 'ArrowLeft') this.step(-1);
+      else if (e.key === 'ArrowRight') this.step(1);
+      else if (e.key === 'Escape') this.closeViewer();
+    };
+    window.addEventListener('keydown', this._onKey);
+  },
+  beforeUnmount() {
+    window.removeEventListener('keydown', this._onKey);
+    this.stopShow();
+  },
+  methods: {
+    extOf(key) { return fileExtension(key); },
+    isPhoto(f) { return albumMediaKind(f.key) === 'photo'; },
+    isVideo(f) { return albumMediaKind(f.key) === 'video'; },
+    showMore() { this.visibleCount += PAGE_SIZE; },
+    isHeic(f) { return ['heic', 'heif', 'tif', 'tiff'].includes(this.extOf(f.key)); },
+    baseName(key) { return String(key || '').split('/').pop(); },
+    rawUrl(key) {
+      return '/raw/' + String(key).split('/').map(encodeURIComponent).join('/');
+    },
+    thumbUrl(f) {
+      // 有现成缩略图就用缩略图（小图档），否则原图懒加载。
+      if (f.customMetadata && f.customMetadata.thumbnail) {
+        return '/raw/_$flaredrive$/thumbnails/'
+          + f.customMetadata.thumbnail + '.png';
+      }
+      return this.rawUrl(f.key);
+    },
+    formatSize(n) {
+      if (!n) return '0 B';
+      const u = ['B', 'KB', 'MB', 'GB'];
+      let i = 0;
+      while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
+      return n.toFixed(i ? 1 : 0) + ' ' + u[i];
+    },
+    formatDate(v) {
+      if (!v) return '';
+      const d = new Date(v);
+      return isNaN(d) ? '' : d.toLocaleString('zh-CN', { hour12: false });
+    },
+    capDate(f) {
+      const d = this.exifDates[f.key]
+        || (f.uploaded ? new Date(f.uploaded) : null);
+      if (!d || isNaN(d)) return '';
+      return d.getFullYear() + '年' + (d.getMonth() + 1) + '月'
+        + d.getDate() + '日';
+    },
+    scrollToGroup(gi) {
+      const el = document.getElementById('alb-tl-' + gi);
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    },
+    onTileLoad(f, e) {
+      const img = e.target;
+      if (img.naturalWidth && img.naturalHeight) {
+        // Direct reactive assignment; spreading the whole map per
+        // image made large albums O(n^2) in copies and re-renders.
+        this.ratios[f.key] = img.naturalWidth / img.naturalHeight;
+      }
+    },
+    onVideoMeta(f, e) {
+      const v = e.target;
+      if (v.videoWidth && v.videoHeight) {
+        this.ratios[f.key] = v.videoWidth / v.videoHeight;
+      }
+      // Duration comes from the tile/viewer element itself; the old
+      // loadDurations() spun up a second metadata request per video.
+      const s = Math.round(v.duration || 0);
+      if (s > 0 && !this.durations[f.key]) {
+        this.durations[f.key] = Math.floor(s / 60) + ':'
+          + String(s % 60).padStart(2, '0');
+      }
+    },
+    maybeAutoShow() {
+      // 原型：默认视图为沉浸放映时，进相册即开始放映（无手势时
+      // 全屏请求会被浏览器拒绝，覆盖层放映照常进行）。
+      if (!this.shareMode && this.album.defaultView === 'slideshow') {
+        this.$nextTick(() => this.startShow());
+      }
+    },
+    setView(v) {
+      this.view = v;
+      if (v === 'timeline') this.loadExifDates();
+    },
+    openViewer(f) {
+      this.viewerIndex = this.media.findIndex((m) => m.key === f.key);
+      this.zoom = 1; this.panX = 0; this.panY = 0;
+      this.slideDir = 0; this.coverMsg = '';
+      document.body.style.overflow = 'hidden';
+      this.loadExif(this.current);
+      this.preloadAdjacent();
+    },
+    preloadAdjacent() {
+      // 预载相邻（原型），去重后每张只预载一次。
+      if (!this._preloaded) this._preloaded = new Set();
+      [this.viewerIndex - 1, this.viewerIndex + 1].forEach((i) => {
+        const n = this.media[(i + this.media.length) % this.media.length];
+        if (n && this.isPhoto(n) && !this.isHeic(n)
+            && !this._preloaded.has(n.key)) {
+          this._preloaded.add(n.key);
+          const im = new Image(); im.src = this.rawUrl(n.key);
+        }
+      });
+    },
+    closeViewer() { this.viewerIndex = -1; document.body.style.overflow = ''; },
+    step(d) {
+      if (!this.media.length) return;
+      this.viewerIndex = (this.viewerIndex + d + this.media.length)
+        % this.media.length;
+      this.zoom = 1; this.panX = 0; this.panY = 0;
+      this.slideDir = d;
+      this.coverMsg = '';
+      this.loadExif(this.current);
+      this.preloadAdjacent();
+    },
+    onTouchStart(e) {
+      this.touchX = e.touches && e.touches[0]
+        ? e.touches[0].clientX : null;
+    },
+    onTouchEnd(e) {
+      if (this.touchX === null || this.zoom > 1) return;
+      const x = e.changedTouches && e.changedTouches[0]
+        ? e.changedTouches[0].clientX : null;
+      if (x === null) return;
+      const dx = x - this.touchX;
+      if (Math.abs(dx) > 52) this.step(dx < 0 ? 1 : -1);
+      this.touchX = null;
+    },
+    onWheel(e) {
+      if (!this.current || !this.isPhoto(this.current)) return;
+      this.zoom = Math.min(4, Math.max(1,
+        +(this.zoom + (e.deltaY < 0 ? 0.15 : -0.15)).toFixed(2)));
+    },
+    onPanStart(e) {
+      if (this.zoom <= 1) return;
+      this.panStart = { x: e.clientX - this.panX, y: e.clientY - this.panY };
+    },
+    onPanMove(e) {
+      if (!this.panStart) return;
+      this.panX = e.clientX - this.panStart.x;
+      this.panY = e.clientY - this.panStart.y;
+    },
+    onPanEnd() { this.panStart = null; },
+    async setCover(f) {
+      this.coverMsg = '正在设为封面…';
+      try {
+        const res = await fetch('/api/admin/albums', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            path: this.album.path,
+            title: this.album.title || '',
+            subtitle: this.album.subtitle || '',
+            coverKey: f.key,
+            defaultView: this.album.defaultView,
+            guestDownload: this.album.guestDownload,
+            sort: this.album.sort,
+            enabled: true,
+          }),
+        });
+        if (!res.ok) throw new Error('http_' + res.status);
+        this.coverMsg = '已设为相册封面';
+        this.$emit('refresh');
+      } catch (e) {
+        this.coverMsg = '设封面失败，请确认已用管理员账号登录';
+      }
+    },
+    async loadExif(f) {
+      if (!f) { this.exifInfo = null; return; }
+      if (f.key in this.exifCache) {
+        this.exifInfo = this.exifCache[f.key];
+        return;
+      }
+      this.exifInfo = null;
+      let info = null;
+      try { info = await this.fetchExif(f); } catch (e) { info = null; }
+      this.exifCache[f.key] = info;
+      if (info && info.date) this.exifDates[f.key] = info.date;
+      if (this.current && this.current.key === f.key) {
+        this.exifInfo = info;
+      }
+    },
+    async loadExifDates() {
+      // Guard against overlapping scans (mount + view switch +
+      // album change used to race and refetch the same headers).
+      if (this._exifScanning) return;
+      const queue = this.photos
+        .filter((f) => !this.exifDates[f.key] && !this.isHeic(f))
+        .slice(0, EXIF_SCAN_CAP);
+      if (!queue.length) return;
+      this._exifScanning = true;
+      let i = 0;
+      const worker = async () => {
+        while (i < queue.length) {
+          const f = queue[i++];
+          try {
+            const info = await this.fetchExif(f);
+            if (info && info.date) this.exifDates[f.key] = info.date;
+          } catch (e) { /* 无 EXIF 就按文件时间分组 */ }
+        }
+      };
+      try {
+        await Promise.all([worker(), worker(), worker(), worker()]);
+      } finally {
+        this._exifScanning = false;
+      }
+    },
+    // 只读文件头 256KB 解析 JPEG EXIF（APP1/TIFF），不下载整图。
+    async fetchExif(f) {
+      if (!/\.jpe?g$/i.test(f.key)) return null;
+      const res = await fetch(this.rawUrl(f.key), {
+        headers: { Range: 'bytes=0-262143' },
+      });
+      if (!res.ok && res.status !== 206) return null;
+      const buf = await res.arrayBuffer();
+      return parseExif(buf);
+    },
+    startShow() {
+      if (!this.showList.length) return;
+      this.showOn = true;
+      document.body.style.overflow = 'hidden';
+      this.showIndex = 0;
+      this.showPaused = false;
+      this.showLayer = 0;
+      this.showLayers = [this.showList[0], null];
+      this.showTick++;
+      this.$nextTick(() => {
+        const box = this.$refs.showBox;
+        if (box && box.requestFullscreen) {
+          box.requestFullscreen().catch(() => {});
+        }
+      });
+      this.armShowTimer();
+    },
+    armShowTimer() {
+      clearTimeout(this.showTimer);
+      if (!this.showOn || this.showPaused) return;
+      this.showTimer = setTimeout(() => this.stepShow(1), 3600);
+    },
+    stepShow(d) {
+      if (!this.showList.length) return;
+      this.showIndex = (this.showIndex + d + this.showList.length)
+        % this.showList.length;
+      const next = 1 - this.showLayer;
+      const layers = this.showLayers.slice();
+      layers[next] = this.showList[this.showIndex];
+      this.showLayers = layers;
+      this.showLayer = next;
+      this.showTick++;
+      const upcoming = this.showList[
+        (this.showIndex + 1) % this.showList.length];
+      if (!this._preloaded) this._preloaded = new Set();
+      if (upcoming && this.isPhoto(upcoming) && !this.isHeic(upcoming)
+          && !this._preloaded.has(upcoming.key)) {
+        this._preloaded.add(upcoming.key);
+        const im = new Image(); im.src = this.rawUrl(upcoming.key);
+      }
+      this.armShowTimer();
+    },
+    toggleShowPause() {
+      this.showPaused = !this.showPaused;
+      this.armShowTimer();
+    },
+    stopShow() {
+      this.showOn = false;
+      // Release slide layers so decoded images/videos are freed.
+      this.showLayers = [null, null];
+      if (this.viewerIndex < 0) document.body.style.overflow = '';
+      clearTimeout(this.showTimer);
+      if (document.fullscreenElement) {
+        document.exitFullscreen().catch(() => {});
+      }
+    },
+  },
+};
+
+function parseExif(buf) {
+  const v = new DataView(buf);
+  if (buf.byteLength < 4 || v.getUint16(0) !== 0xffd8) return null;
+  let off = 2;
+  while (off + 4 <= buf.byteLength) {
+    const marker = v.getUint16(off);
+    const len = v.getUint16(off + 2);
+    if (marker === 0xffe1 && len > 8
+        && v.getUint32(off + 4) === 0x45786966) {
+      return parseTiff(v, off + 10);
+    }
+    if ((marker & 0xff00) !== 0xff00 || len < 2) break;
+    off += 2 + len;
+  }
+  return null;
+}
+
+function parseTiff(v, base) {
+  const little = v.getUint16(base) === 0x4949;
+  const u16 = (o) => v.getUint16(base + o, little);
+  const u32 = (o) => v.getUint32(base + o, little);
+  const out = {};
+  const readValue = (entry) => {
+    const type = u16(entry + 2);
+    const count = u32(entry + 4);
+    const sizes = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 7: 1, 9: 4, 10: 8 };
+    const total = (sizes[type] || 1) * count;
+    const at = total <= 4 ? base + entry + 8 : base + u32(entry + 8);
+    if (type === 2) {
+      let s = '';
+      for (let i = 0; i < count - 1 && at + i < v.byteLength; i++) {
+        s += String.fromCharCode(v.getUint8(at + i));
+      }
+      return s.trim();
+    }
+    if (type === 3) return v.getUint16(at, little);
+    if (type === 4 || type === 9) return v.getUint32(at, little);
+    if (type === 5 || type === 10) {
+      const num = v.getUint32(at, little);
+      const den = v.getUint32(at + 4, little);
+      return den ? num / den : 0;
+    }
+    return null;
+  };
+  const scan = (ifdOff, isExif) => {
+    if (!ifdOff || base + ifdOff + 2 > v.byteLength) return;
+    const n = u16(ifdOff);
+    for (let i = 0; i < n; i++) {
+      const entry = ifdOff + 2 + i * 12;
+      if (base + entry + 12 > v.byteLength) break;
+      const tag = u16(entry);
+      const val = readValue(entry);
+      if (tag === 0x8769 && !isExif) scan(val, true);
+      else if (tag === 0x8825 && !isExif) scanGps(val);
+      else if (tag === 0x010f) out.make = val;
+      else if (tag === 0x0110) out.model = val;
+      else if (tag === 0x9003 || (tag === 0x0132 && !out.date)) {
+        const m = String(val).match(
+          /(\d{4}):(\d{2}):(\d{2})[ ](\d{2}):(\d{2}):(\d{2})/);
+        if (m) {
+          out.date = new Date(+m[1], +m[2] - 1, +m[3],
+            +m[4], +m[5], +m[6]);
+        }
+      } else if (tag === 0x829a && val) {
+        out.exposure = val >= 1 ? val + 's'
+          : '1/' + Math.round(1 / val) + 's';
+      } else if (tag === 0x829d && val) out.fnumber = (+val).toFixed(1);
+      else if (tag === 0x8827) out.iso = val;
+      else if (tag === 0x920a && val) out.focal = Math.round(val);
+      else if (tag === 0xa002) out.width = val;
+      else if (tag === 0xa003) out.height = val;
+    }
+  };
+  const scanGps = (ifdOff) => {
+    if (!ifdOff || base + ifdOff + 2 > v.byteLength) return;
+    const n = u16(ifdOff);
+    const gps = {};
+    for (let i = 0; i < n; i++) {
+      const entry = ifdOff + 2 + i * 12;
+      if (base + entry + 12 > v.byteLength) break;
+      const tag = u16(entry);
+      if (tag === 1 || tag === 3) gps[tag] = readValue(entry);
+      if (tag === 2 || tag === 4) {
+        const at = base + u32(entry + 8);
+        const parts = [0, 1, 2].map((k) => {
+          const num = v.getUint32(at + k * 8, little);
+          const den = v.getUint32(at + k * 8 + 4, little);
+          return den ? num / den : 0;
+        });
+        gps[tag] = parts[0] + parts[1] / 60 + parts[2] / 3600;
+      }
+    }
+    if (gps[2] != null && gps[4] != null) {
+      const lat = (gps[1] === 'S' ? -gps[2] : gps[2]).toFixed(4);
+      const lon = (gps[3] === 'W' ? -gps[4] : gps[4]).toFixed(4);
+      out.gps = lat + ', ' + lon;
+    }
+  };
+  scan(u32(4), false);
+  return out;
+}
+</script>
+<style>
+/* 相册样式按原型 flarepan-xiang-ce-wen-jian-jia-yuan-xing 数值移植
+   （hero 300px/26 圆角、masonry 4 列 14 间距、tile 16 圆角、
+   seg 胶囊、时间线锚点、查看器底栏、放映分段进度），容器宽度
+   服从 FlarePan 面板。双皮肤：原版青绿、星舰深空青紫；白字徽章
+   用深色档保 WCAG AA。 */
+.alb, .alb-viewer, .alb-show {
+  text-align: left;
+  --alb-accent: #26747e;
+  --alb-on-accent: #fff;
+  --alb-accent-soft: rgba(57, 144, 155, 0.13);
+  --alb-ink: #16303a;
+  --alb-ink2: #4c6670;
+  --alb-ink3: #5f7a84;
+  --alb-glass: rgba(255, 255, 255, 0.62);
+  --alb-glass-strong: rgba(255, 255, 255, 0.85);
+  --alb-line: rgba(22, 48, 58, 0.14);
+  --alb-shadow: 0 18px 44px -18px rgba(28, 78, 88, 0.35);
+  --alb-shadow-sm: 0 8px 24px -12px rgba(28, 78, 88, 0.32);
+  --alb-viewer-bg: rgba(10, 26, 31, 0.96);
+  color: var(--alb-ink);
+}
+.alb { animation: alb-view-in 0.45s cubic-bezier(0.22, 0.9, 0.3, 1) both; }
+html[data-skin="starship"] .alb, html[data-skin="starship"] .alb-viewer, html[data-skin="starship"] .alb-show {
+  --alb-accent: #00e5ff;
+  --alb-on-accent: #03222b;
+  --alb-accent-soft: rgba(0, 229, 255, 0.12);
+  --alb-ink: #e8f6ff;
+  --alb-ink2: #a9c3d8;
+  --alb-ink3: #8ba6bd;
+  --alb-glass: rgba(16, 26, 48, 0.55);
+  --alb-glass-strong: rgba(18, 30, 56, 0.82);
+  --alb-line: rgba(140, 200, 255, 0.18);
+  --alb-shadow: 0 18px 48px -16px rgba(0, 0, 0, 0.75), 0 0 42px -18px rgba(124, 58, 237, 0.55);
+  --alb-shadow-sm: 0 10px 28px -14px rgba(0, 0, 0, 0.8), 0 0 26px -14px rgba(0, 229, 255, 0.45);
+  --alb-viewer-bg: rgba(2, 5, 12, 0.97);
+}
+@keyframes alb-view-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes alb-rise { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+.alb svg, .alb-viewer svg, .alb-show svg { width: 18px; height: 18px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.alb-spacer { flex: 1; }
+.alb-viewer, .alb-show { font-family: "ZhuZiAWan", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+
+/* hero */
+.alb-hero { position: relative; border-radius: 26px; overflow: hidden; box-shadow: var(--alb-shadow); border: 1px solid var(--alb-line); min-height: 300px; display: flex; align-items: flex-end; background: #123; margin: 4px 0 0; }
+.alb-hero-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.alb-hero::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(4,18,22,0.05) 30%, rgba(4,18,22,0.72) 100%); }
+.alb-hero-text { position: relative; z-index: 1; padding: clamp(20px, 4vw, 38px); color: #fff; width: 100%; }
+.alb-hero-text h1 { font-size: clamp(30px, 5vw, 46px); line-height: 1.2; margin: 0; font-weight: 700; text-shadow: 0 2px 24px rgba(0,0,0,0.35); }
+.alb-hero-sub { color: rgba(255,255,255,0.88); margin: 6px 0 0; font-size: 15px; }
+.alb-hero-meta { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 15px; }
+.alb-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: rgba(255,255,255,0.92); padding: 4px 10px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.28); background: rgba(8,24,29,0.42); backdrop-filter: blur(8px); }
+.alb-chip svg { width: 13px; height: 13px; color: #fff; }
+.alb-chip b { color: #fff; font-weight: 700; }
+
+/* toolbar seg */
+.alb-toolbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 22px 0 18px; }
+.alb-seg { display: flex; gap: 4px; padding: 4px; border: 1px solid var(--alb-line); border-radius: 999px; background: var(--alb-glass-strong); box-shadow: var(--alb-shadow-sm); }
+.alb-seg button { padding: 7px 15px; border-radius: 999px; font-size: 13.5px; color: var(--alb-ink2); display: inline-flex; align-items: center; gap: 7px; transition: all 0.22s ease; white-space: nowrap; background: none; border: 0; cursor: pointer; min-height: 36px; }
+.alb-seg button svg { width: 15px; height: 15px; }
+.alb-seg button.on { background: var(--alb-accent); color: var(--alb-on-accent); }
+.alb-sort-note { font-size: 13px; color: var(--alb-ink3); display: inline-flex; gap: 7px; align-items: center; }
+.alb-sort-note svg { width: 15px; height: 15px; }
+
+/* share head */
+.alb-share-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-bottom: 20px; }
+.alb-crumb { font-size: 13px; color: var(--alb-ink3); margin-bottom: 4px; }
+.alb-share-title { font-size: clamp(26px, 4vw, 36px); line-height: 1.2; margin: 0; font-weight: 700; }
+.alb-share-sub { color: var(--alb-ink2); margin: 6px 0 0; font-size: 15px; }
+.alb-share-badges { display: flex; gap: 9px; flex-wrap: wrap; align-items: center; }
+.alb-badge-ghost { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; padding: 4px 11px; border-radius: 999px; background: var(--alb-accent-soft); color: var(--alb-accent); box-shadow: inset 0 0 0 1px var(--alb-line); }
+.alb-meta-line { font-size: 13px; color: var(--alb-ink3); display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 18px; }
+.alb-meta-line b { color: var(--alb-ink2); font-weight: 600; }
+
+/* masonry / tiles */
+.alb-masonry { columns: 4; column-gap: 14px; }
+.alb-tile { position: relative; width: 100%; margin: 0 0 14px; border-radius: 16px; overflow: hidden; padding: 0; border: 1px solid var(--alb-line); break-inside: avoid; box-shadow: var(--alb-shadow-sm); background: var(--alb-glass); cursor: pointer; display: block; animation: alb-rise 0.65s cubic-bezier(0.22,0.9,0.3,1) both; animation-delay: calc(var(--i, 0) * 38ms); }
+.alb-tile > img, .alb-tile > video { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 0.7s cubic-bezier(0.22,0.9,0.3,1); }
+.alb-tile:hover > img, .alb-tile:hover > video { transform: scale(1.055); }
+.alb-shade { position: absolute; inset: 0; background: linear-gradient(180deg, transparent 52%, rgba(4,18,22,0.66)); opacity: 0; transition: opacity 0.3s ease; pointer-events: none; }
+.alb-tile:hover .alb-shade, .alb-tile:focus-visible .alb-shade { opacity: 1; }
+.alb-cap { position: absolute; left: 13px; right: 13px; bottom: 11px; color: #fff; text-align: left; opacity: 0; transform: translateY(6px); transition: all 0.3s ease; pointer-events: none; }
+.alb-tile:hover .alb-cap, .alb-tile:focus-visible .alb-cap { opacity: 1; transform: none; }
+.alb-cap-t { display: block; font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.alb-cap-d { font-size: 12px; color: rgba(255,255,255,0.82); }
+.alb-dur { position: absolute; right: 10px; bottom: 10px; display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; color: #fff; background: rgba(4,16,20,0.62); padding: 3px 9px; border-radius: 999px; backdrop-filter: blur(6px); transition: opacity 0.25s; }
+.alb-dur svg { width: 11px; height: 11px; fill: #fff; stroke: none; }
+.alb-tile:hover .alb-dur { opacity: 0; }
+.alb-play-orb { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%) scale(0.85); width: 54px; height: 54px; border-radius: 50%; display: grid; place-items: center; background: rgba(6,22,27,0.5); border: 1px solid rgba(255,255,255,0.55); color: #fff; opacity: 0; transition: all 0.3s ease; backdrop-filter: blur(6px); pointer-events: none; }
+.alb-play-orb svg { width: 20px; height: 20px; fill: #fff; stroke: none; margin-left: 3px; }
+.alb-tile:hover .alb-play-orb { opacity: 1; transform: translate(-50%,-50%) scale(1); }
+.alb-cover-flag { position: absolute; top: 10px; left: 10px; z-index: 1; display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 700; color: var(--alb-on-accent); background: var(--alb-accent); padding: 3px 9px; border-radius: 999px; }
+.alb-cover-flag svg { width: 11px; height: 11px; }
+.alb-placeholder { min-height: 150px; display: flex; flex-direction: column; gap: 6px; align-items: center; justify-content: center; color: var(--alb-ink2); background: repeating-linear-gradient(45deg, var(--alb-accent-soft) 0 14px, transparent 14px 28px); padding: 18px; text-align: center; }
+.alb-placeholder > span { font-size: 22px; font-weight: 700; letter-spacing: 1px; }
+.alb-placeholder small { font-size: 12px; }
+.alb-placeholder-lg { min-height: 240px; min-width: min(70vw, 420px); border-radius: 16px; color: rgba(255,255,255,0.85); }
+.alb-empty { padding: 36px 0; text-align: center; color: var(--alb-ink3); }
+.alb-more { padding: 18px 0 6px; text-align: center; }
+.alb-more button { padding: 9px 22px; border-radius: 999px; border: 1px solid var(--alb-line); background: var(--alb-glass-strong); color: var(--alb-ink2); font-size: 13.5px; cursor: pointer; min-height: 40px; }
+.alb-more button:hover { color: var(--alb-ink); border-color: var(--alb-accent); }
+
+/* timeline */
+.alb-anchors { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 20px; }
+.alb-anchors button { padding: 6px 14px; border-radius: 999px; border: 1px solid var(--alb-line); background: var(--alb-glass-strong); font-size: 13px; color: var(--alb-ink2); cursor: pointer; transition: all 0.2s; min-height: 36px; }
+.alb-anchors button:hover { color: var(--alb-ink); border-color: var(--alb-accent); }
+.alb-tl-group { margin-bottom: 34px; scroll-margin-top: 96px; }
+.alb-tl-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 14px; }
+.alb-tl-head h2 { font-size: 21px; margin: 0; }
+.alb-tl-head span { font-size: 13px; color: var(--alb-ink3); }
+.alb-tl-head::after { content: ""; flex: 1; height: 1px; background: var(--alb-line); }
+.alb-tl-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+.alb-tile-tl { margin: 0; aspect-ratio: 4/3; }
+.alb-tile-tl.wide { grid-column: span 2; }
+
+/* other files / subfolders */
+.alb-other { margin-top: 26px; }
+.alb-other-head { font-size: 16px; font-weight: 700; margin-bottom: 10px; }
+.alb-subfolders { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+.alb-subfolder { display: flex; align-items: center; gap: 12px; border: 1px solid var(--alb-line); background: var(--alb-glass-strong); border-radius: 16px; padding: 10px 16px 10px 10px; cursor: pointer; font-size: 14px; color: var(--alb-ink); box-shadow: var(--alb-shadow-sm); transition: transform 0.28s cubic-bezier(0.22,0.9,0.3,1), box-shadow 0.28s ease; text-align: left; }
+.alb-subfolder:hover { transform: translateY(-2px); box-shadow: var(--alb-shadow); }
+.alb-subfolder .file-icon { margin-right: 0;  width: 46px; height: 46px; padding: 0; border-radius: 12px; overflow: hidden; position: relative; flex: none; display: flex; align-items: center; justify-content: center; }
+.alb-subfolder .tile-folder { background: linear-gradient(135deg, #2aa79b, #1f7a8c); }
+.alb-subfolder .tile-folder svg { fill: #fff; display: block; }
+.alb-subfolder-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.alb-subfolder-name { font-weight: 600; display: inline-flex; align-items: center; gap: 8px; }
+.alb-subfolder-sub { font-size: 12.5px; color: var(--alb-ink3); }
+.alb-other-list { list-style: none; margin: 0; padding: 0; }
+.alb-other-list li { display: flex; justify-content: space-between; padding: 9px 4px; border-bottom: 1px solid var(--alb-line); font-size: 14px; }
+.alb-other-list button { background: none; border: 0; cursor: pointer; font-size: 14px; color: inherit; text-align: left; }
+
+/* album tile in folder rows (same base as .file-icon) */
+.alb-card-collage { padding: 0; }
+.alb-card-collage > img { position: absolute; object-fit: cover; border-radius: 0; }
+.alb-card-collage > img:nth-child(1) { left: 0; top: 0; width: calc(61% - 1px); height: 100%; }
+.alb-card-collage > img:nth-child(2) { right: 0; top: 0; width: calc(39% - 1px); height: calc(33.334% - 1px); }
+.alb-card-collage > img:nth-child(3) { right: 0; top: calc(33.334% + 1px); width: calc(39% - 1px); height: calc(33.333% - 2px); }
+.alb-card-collage > img:nth-child(4) { right: 0; bottom: 0; width: calc(39% - 1px); height: calc(33.333% - 1px); }
+.alb-card-collage > img:only-of-type { width: 100%; height: 100%; }
+.alb-card-corner { position: absolute; right: 3px; bottom: 3px; width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center; background: #26747e; color: #fff; box-shadow: 0 1px 5px rgba(0,0,0,0.4); }
+html[data-skin="starship"] .alb-card-corner { background: #0891b2; }
+.alb-card-corner svg { width: 10px; height: 10px; }
+.alb-badge-solid { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; padding: 2.5px 9px; border-radius: 999px; background: #26747e; color: #fff; flex: none; margin-left: 8px; vertical-align: 2px; }
+html[data-skin="starship"] .alb-badge-solid { background: #00e5ff; color: #03222b; }
+.alb-row-title { display: flex; align-items: center; min-width: 0; }
+.alb-row-title > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* viewer */
+.alb-viewer, .alb-show { position: fixed; inset: 0; z-index: 1200; background: var(--alb-viewer-bg); color: #fff; display: flex; flex-direction: column; animation: alb-fade 0.32s ease both; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+@keyframes alb-fade { from { opacity: 0; } to { opacity: 1; } }
+.alb-ov-top { display: flex; align-items: center; gap: 12px; padding: 14px clamp(14px, 3vw, 28px); }
+.alb-counter { font-size: 13.5px; color: rgba(255,255,255,0.75); letter-spacing: 0.08em; white-space: nowrap; }
+.alb-ov-fname { font-size: 14.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.alb-icon-btn { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); color: #fff; cursor: pointer; transition: all 0.2s; flex: none; }
+.alb-icon-btn:hover { background: rgba(255,255,255,0.22); }
+.alb-icon-btn svg { width: 19px; height: 19px; }
+.alb-stage { position: relative; flex: 1; display: grid; place-items: center; min-height: 0; padding: 0 clamp(8px, 6vw, 92px); overflow: hidden; }
+.alb-frame { position: relative; max-height: 100%; display: grid; place-items: center; }
+.alb-main { max-width: min(1080px, 100%); max-height: calc(100dvh - 238px); width: auto; height: auto; border-radius: 14px; box-shadow: 0 30px 80px -20px rgba(0,0,0,0.8); animation: alb-zoom-in 0.42s cubic-bezier(0.22,0.9,0.3,1) both; cursor: grab; }
+.alb-main.slide-l { animation: alb-slide-l 0.38s cubic-bezier(0.22,0.9,0.3,1) both; }
+.alb-main.slide-r { animation: alb-slide-r 0.38s cubic-bezier(0.22,0.9,0.3,1) both; }
+@keyframes alb-zoom-in { from { opacity: 0; transform: scale(0.965); } to { opacity: 1; transform: none; } }
+@keyframes alb-slide-l { from { opacity: 0.25; transform: translateX(46px); } to { opacity: 1; transform: none; } }
+@keyframes alb-slide-r { from { opacity: 0.25; transform: translateX(-46px); } to { opacity: 1; transform: none; } }
+.alb-main-video { max-width: min(1080px, 100%); max-height: calc(100dvh - 238px); border-radius: 14px; box-shadow: 0 30px 80px -20px rgba(0,0,0,0.8); }
+.alb-nav { position: absolute; top: 50%; transform: translateY(-50%); z-index: 2; }
+.alb-prev { left: clamp(10px, 2.4vw, 30px); }
+.alb-next { right: clamp(10px, 2.4vw, 30px); }
+.alb-exifbar { display: flex; align-items: center; gap: 10px 26px; flex-wrap: wrap; padding: 14px clamp(16px, 3vw, 30px) calc(16px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid rgba(255,255,255,0.13); }
+.alb-exif-item { display: flex; align-items: center; gap: 8px; font-size: 13.5px; color: rgba(255,255,255,0.88); }
+.alb-exif-item svg { width: 16px; height: 16px; color: rgba(255,255,255,0.6); }
+.alb-exif-item small { display: block; font-size: 11px; color: rgba(255,255,255,0.55); line-height: 1.25; }
+.alb-exif-actions { margin-left: auto; display: flex; gap: 9px; flex-wrap: wrap; }
+.alb-act { display: inline-flex; align-items: center; gap: 7px; padding: 9px 16px; border-radius: 999px; font-size: 13.5px; font-weight: 600; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.22); color: #fff; cursor: pointer; transition: all 0.2s; min-height: 40px; }
+.alb-act:hover { background: rgba(255,255,255,0.22); }
+.alb-act.primary { background: var(--alb-accent); color: var(--alb-on-accent); border-color: transparent; }
+.alb-act svg { width: 15px; height: 15px; }
+.alb-toast { position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); background: rgba(10,28,34,0.94); border: 1px solid rgba(255,255,255,0.25); color: #fff; padding: 10px 20px; border-radius: 999px; font-size: 14px; box-shadow: 0 18px 44px -12px rgba(0,0,0,0.55); animation: alb-rise 0.34s cubic-bezier(0.22,0.9,0.3,1) both; white-space: nowrap; }
+
+/* slideshow */
+.alb-show { background: #000; z-index: 1300; }
+.alb-show-stage { position: absolute; inset: 0; overflow: hidden; background: #000; }
+.alb-show-layer { position: absolute; inset: 0; opacity: 0; transition: opacity 1.15s ease; }
+.alb-show-layer.on { opacity: 1; }
+.alb-show-layer img, .alb-show-layer video { width: 100%; height: 100%; object-fit: cover; animation: alb-kenburns 7.5s ease-out both; display: block; }
+.alb-show-layer.alt img, .alb-show-layer.alt video { animation-name: alb-kenburns-alt; }
+@keyframes alb-kenburns { from { transform: scale(1.02) translate(0,0); } to { transform: scale(1.14) translate(-1.6%,1.2%); } }
+@keyframes alb-kenburns-alt { from { transform: scale(1.14) translate(1.6%,-1%); } to { transform: scale(1.03) translate(0,0); } }
+.alb-show-shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,0.34), transparent 26%, transparent 62%, rgba(0,0,0,0.62)); pointer-events: none; }
+.alb-show-top { position: absolute; top: 0; left: 0; right: 0; z-index: 3; }
+.alb-show-cap { position: absolute; left: clamp(18px, 4vw, 48px); bottom: calc(86px + env(safe-area-inset-bottom, 0px)); z-index: 2; animation: alb-rise 0.7s ease both; color: #fff; }
+.alb-show-cap-a { font-size: clamp(22px, 3.6vw, 34px); font-weight: 700; line-height: 1.25; text-shadow: 0 2px 20px rgba(0,0,0,0.5); }
+.alb-show-cap-b { font-size: 14px; color: rgba(255,255,255,0.85); margin-top: 4px; }
+.alb-show-bar { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; display: flex; align-items: center; gap: 12px; padding: 16px clamp(16px, 3vw, 30px) calc(16px + env(safe-area-inset-bottom, 0px)); }
+.alb-show-bar .alb-icon-btn svg { fill: currentColor; stroke: none; }
+.alb-segments { flex: 1; display: flex; gap: 5px; }
+.alb-segments i { flex: 1; height: 3.5px; border-radius: 99px; background: rgba(255,255,255,0.3); overflow: hidden; position: relative; }
+.alb-segments i b { position: absolute; inset: 0; background: #fff; transform-origin: left; transform: scaleX(0); }
+.alb-segments i.done b { transform: scaleX(1); }
+.alb-segments i.now b { animation: alb-seg-fill 3600ms linear both; }
+.alb-segments i.now.paused b { animation-play-state: paused; }
+@keyframes alb-seg-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+@media (max-width: 1020px) {
+  .alb-masonry { columns: 3; }
+  .alb-tl-grid { grid-template-columns: repeat(3, 1fr); }
+}
+@media (max-width: 680px) {
+  .alb-masonry { columns: 2; column-gap: 10px; }
+  .alb-tile { margin-bottom: 10px; border-radius: 13px; }
+  .alb-tl-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .alb-hero { min-height: 240px; }
+  .alb-seg { width: 100%; }
+  .alb-seg button { flex: 1; justify-content: center; padding: 8px 6px; }
+  .alb-stage { padding: 0 6px; }
+  .alb-main, .alb-main-video { max-height: calc(100dvh - 300px); }
+  .alb-nav { width: 38px; height: 38px; }
+  .alb-exifbar { gap: 9px 18px; }
+  .alb-exif-actions { margin-left: 0; width: 100%; }
+  .alb-act { flex: 1; justify-content: center; padding: 10px 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .alb *, .alb *::before, .alb *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+</style>

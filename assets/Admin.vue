@@ -2,7 +2,7 @@
   <div class="admin-page">
     <!-- 登录页：整页表单，杜绝遮罩冒泡误关 -->
     <div v-if="view === 'login'" class="admin-login">
-      <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261226-01" alt="" />FlarePan 管理后台</a></h1>
+      <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261227-04" alt="" />FlarePan 管理后台</a></h1>
       <form class="admin-form" @submit.prevent="doLogin">
         <label for="admin-login-user">账号
           <input id="admin-login-user" ref="loginUserInput" v-model="loginUser" placeholder="账号" autocomplete="username" autofocus />
@@ -30,7 +30,7 @@
     <!-- 控制台 -->
     <div v-else class="admin-console">
       <div class="admin-bar">
-        <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261226-01" alt="" />FlarePan 管理后台</a></h1>
+        <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261227-04" alt="" />FlarePan 管理后台</a></h1>
         <span v-if="user" class="admin-who">当前账号：{{ user }}</span>
         <button @click="doLogout" class="admin-btn">退出</button>
       </div>
@@ -575,6 +575,11 @@
         <div v-if="shareMenuSlug" class="share-menu-backdrop" @click="shareMenuSlug = null"></div>
         <div v-if="!shares.length && !shareError" class="admin-empty">暂无分享<br /><span>先在“受保护文件夹”页勾选文件夹，再回来新建分享。</span></div>
         <div v-else-if="shares.length && !filteredShares.length" class="admin-empty">没有符合条件的分享 <button @click="clearShareFilters">清除筛选</button></div>
+      </section>
+
+      <!-- 相册页 -->
+      <section v-if="tab === 'albums'">
+        <AlbumAdmin />
       </section>
 
       <!-- 统计排行页 -->
@@ -1300,7 +1305,10 @@ pass = &lt;你的密码&gt;</pre>
 </template>
 
 <script>
+import { defineAsyncComponent } from 'vue';
 import MimeIcon from './MimeIcon.vue';
+
+const AlbumAdmin = defineAsyncComponent(() => import('./AlbumAdmin.vue'));
 import { resolveFileType } from '/assets/file-type.mjs';
 import {
   beginClipboardCopy,
@@ -1312,7 +1320,7 @@ import {
 
 // 文件夹图标统一走 MimeIcon 的 folder 形态（与文件类型同一徽章组件）。
 export default {
-  components: { MimeIcon },
+  components: { MimeIcon, AlbumAdmin },
   data: () => ({
     view: 'login',
     tab: 'overview',
@@ -1521,6 +1529,7 @@ export default {
         { id: 'content', label: '内容', items: [
           { id: 'files', label: '文件', badge: o ? o.storage.fileCount : null },
           { id: 'shares', label: '分享', badge: o ? o.shares.count : null },
+          { id: 'albums', label: '相册', badge: null },
           { id: 'stats', label: '统计排行', badge: null },
           { id: 'shorten', label: '短链', badge: null },
         ] },

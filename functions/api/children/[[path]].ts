@@ -16,6 +16,9 @@ import {
 } from '@/utils/read-auth';
 import { resolveAlias } from '@/utils/file-index';
 import {
+  albumFolderSummary, listAlbumRows, resolveAlbum,
+} from '@/utils/album';
+import {
   isPendingDeleteKey,
   listPendingDeletes,
   sweepPendingDeletesInBackground,
@@ -66,13 +69,14 @@ export async function onRequestGet(context) {
     // still-pending targets are filtered out below. Anonymous edge
     // cache hits above may lag this by at most the 30s s-maxage.
     sweepPendingDeletesInBackground(context);
-    const [config, permConfig, identity, grant, pending] =
+    const [config, permConfig, identity, grant, pending, albumRows] =
       await Promise.all([
         getProtectionConfig(db),
         getPermissionsConfig(db),
         getReadIdentity(context, db),
         verifyShareGrant(context, db),
         listPendingDeletes(db),
+        listAlbumRows(db),
       ]);
     if (config.corrupted) return configCorruptResponse();
     const rules = permConfig.corrupted ? [] : permConfig.rules;
@@ -223,9 +227,33 @@ export async function onRequestGet(context) {
       const entry = await resolveAlias(db, prefix);
       if (entry && entry.kind === 'folder') aliasPrefix = entry.key;
     }
+    // Album folders: the current folder's resolved marking (own or
+    // inherited) drives the album page; visible subfolders that are
+    // albums carry a cover collage + photo/video counts for the
+    // folder-list card. Permission filtering above already decided
+    // visibility, so summaries never leak a protected album.
+    const album = resolveAlbum(albumRows, prefix || '');
+    const albumFolders = {};
+    if (albumRows.length && folders.length) {
+      // Bounded concurrency: each album summary scans R2, so a folder
+      // full of sub-albums must not fan out unbounded list calls.
+      const summaries = new Array(folders.length).fill(null);
+      let next = 0;
+      const worker = async () => {
+        while (next < folders.length) {
+          const i = next++;
+          summaries[i] = await albumFolderSummary(
+            bucket, albumRows, folders[i]).catch(() => null);
+        }
+      };
+      await Promise.all([worker(), worker(), worker(), worker()]);
+      folders.forEach((f, i) => {
+        if (summaries[i]) albumFolders[f] = summaries[i];
+      });
+    }
     const response = await jsonWithEtag(
       context.request,
-      { value: objKeys, folders, aliasPrefix },
+      { value: objKeys, folders, aliasPrefix, album, albumFolders },
       anonymous
         ? 'public, max-age=0, s-maxage=30'
         : 'private, no-cache'

@@ -261,3 +261,26 @@ export function resolveFileType(name, storedContentType) {
   return { ext, contentType: '', category: 'other',
     typeLabel: '文件', known: false };
 }
+
+// Album media kinds: the album feature's photo/video extension sets
+// live here (single source, mirrored in utils/file-type.ts) instead
+// of being re-declared in AlbumView/AlbumAdmin/utils/album. This is
+// deliberately narrower than the image/video categories above
+// (no ico/flv/...): album behaviour is unchanged.
+export const ALBUM_PHOTO_EXT = new Set([
+  'jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'avif', 'heic', 'heif',
+  'tif', 'tiff', 'svg',
+]);
+export const ALBUM_VIDEO_EXT = new Set([
+  'mp4', 'mov', 'webm', 'mkv', 'avi', 'm4v', '3gp',
+]);
+export const ALBUM_COVER_EXT = new Set([
+  'jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'avif',
+]);
+
+export function albumMediaKind(name) {
+  const ext = fileExtension(name);
+  if (ALBUM_PHOTO_EXT.has(ext)) return 'photo';
+  if (ALBUM_VIDEO_EXT.has(ext)) return 'video';
+  return null;
+}

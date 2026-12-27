@@ -1,6 +1,7 @@
 import { notFound, parseBucketPath } from '@/utils/bucket';
 import { resolveAlias } from '@/utils/file-index';
 import { isFolderMarker } from '@/utils/folder-marker';
+import { listAlbumRows, resolveAlbumForFile } from '@/utils/album';
 import {
   isPendingDeleteKey,
   listPendingDeletes,
@@ -123,6 +124,16 @@ async function handle(context) {
       }
       return forbiddenResponse();
     }
+  }
+
+  // Album guest-download switch: a share visitor (authorized by the
+  // grant alone, no account) may preview an album whose owner turned
+  // guest download off, but the download itself is refused here, not
+  // just hidden in the UI. Logged-in accounts are unaffected.
+  if (!isThumbnail && isDownloadRequest(context.request)
+      && grant && shareGrantCovers(grant, path) && !identity) {
+    const album = resolveAlbumForFile(await listAlbumRows(db), path);
+    if (album && !album.guestDownload) return forbiddenResponse();
   }
 
   // Aggregate statistics: a real download (never preview/streaming,

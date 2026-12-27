@@ -110,7 +110,7 @@
         aria-label="回到网盘首页"
         @click.prevent="goHome">
         <img
-          src="/assets/homescreen.png?v=20261226-01"
+          src="/assets/homescreen.png?v=20261227-04"
           alt="FlarePan"
           style="height: 24px" />
         <h1 class="app-title" style="font-size: 20px;margin: 0 25px 0 8px; user-select: none;">FlarePan</h1>
@@ -162,17 +162,15 @@
       <span style="font-size: 20px;">分享已过期</span>
     </div>
     <div v-else-if="shareMode && shareState === 'code'" class="share-gate">
-      <svg
-        class="share-gate-icon"
-        viewBox="0 0 24 24"
-        width="56"
-        height="56"
-        fill="none"
-        aria-hidden="true">
-        <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z" :fill="isStarship ? 'rgba(0, 229, 255, 0.15)' : 'rgba(57, 144, 155, 0.15)'" :stroke="isStarship ? '#00e5ff' : 'rgb(57, 144, 155)'" stroke-width="1.5" stroke-linejoin="round" />
-      </svg>
-      <div class="share-gate-title">受保护文件夹分享</div>
-      <div class="share-gate-sub">请输入提取码查看分享内容</div>
+      <div class="share-gate-cover">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h4l2 2.5h9A1.5 1.5 0 0 1 21 10v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18Z"/></svg>
+        <div class="share-gate-cover-t">
+          <div class="share-gate-title">{{ shareTitleName }}</div>
+          <div class="share-gate-sub">{{ shareTitleTypeLabel }} · {{ shareExpiryText }}</div>
+        </div>
+      </div>
+      <div class="share-gate-body">
+      <div class="share-gate-lock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/><circle cx="12" cy="15.2" r="1.4"/></svg>输入提取码查看分享内容</div>
       <div v-if="shareBusy" class="share-gate-wait">
         <span class="share-spinner"></span>
         <span>正在验证提取码…</span>
@@ -190,8 +188,9 @@
           spellcheck="false"
           @keyup.enter="submitShareCode"
           class="share-code-input" />
-        <div><button @click="submitShareCode" class="share-enter-btn">进入</button></div>
-        <div v-if="shareError" class="share-gate-error">{{ shareError }}</div>
+        <div v-if="shareError" class="share-gate-error" role="alert">{{ shareError }}</div>
+        <div><button @click="submitShareCode" class="share-enter-btn">进入分享</button></div>
+      </div>
       </div>
     </div>
     <div
@@ -337,7 +336,18 @@
           <button class="voyager-retry" style="padding:8px 20px" :disabled="globalSearchLoadingMore" @click="loadMoreGlobalSearch">{{ globalSearchLoadingMore ? '正在加载…' : '加载更多结果' }}</button>
         </div>
       </div>
-      <ul v-if="!globalSearchActive" class="file-list">
+      <div v-if="album && cwd && (!shareMode || cwd !== shareRoot)" style="margin:2px 0 10px;text-align:left">
+        <button type="button" class="voyager-retry" style="padding:6px 16px" @click="onUpRowClick">‹ 返回上级目录</button>
+      </div>
+      <AlbumView v-if="album && !globalSearchActive && !activeMount && !activeDriveMount"
+        :album="album" :files="files" :folders="folders"
+        :album-folders="albumFolders" :share-mode="shareMode"
+        :can-manage="canManageMain"
+        @open-folder="onFolderClick" @open-other="openFile"
+        @download="downloadFile"
+        @copy-link="(f) => copyLink('/raw/' + f.key.split('/').map(encodeURIComponent).join('/'), 'file:' + f.key)"
+        @refresh="refreshAlbum" />
+      <ul v-if="!globalSearchActive && !album" class="file-list">
         <li v-if="(cwd !== '' || (activeDriveMount && driveFolderId !== 'root')) && (!shareMode || cwd !== shareRoot)">
           <div
             tabindex="0"
@@ -370,8 +380,12 @@
             @keydown.enter.prevent="onFolderClick(folder)"
             @keydown.space.prevent="onFolderClick(folder)"
             @contextmenu.prevent="onFolderContextMenu(folder)">
+            <!-- 相册文件夹用普通文件夹图标（用户 2026-12-27 定），靠「相册」徽章与计数区分 -->
             <MimeIcon folder />
-            <div class="file-info-container"><span class="file-name" :title="folderDisplayName(folder)" v-text="folderDisplayName(folder)"></span></div>
+            <div class="file-info-container">
+              <div class="file-name alb-row-title" :title="folderDisplayName(folder)"><span v-text="albumFolders[folder] && albumFolders[folder].title ? albumFolders[folder].title : folderDisplayName(folder)"></span><span v-if="albumFolders[folder]" class="alb-badge-solid">相册</span></div>
+              <div v-if="albumFolders[folder]" class="file-attr alb-row-sub"><span v-if="albumFolders[folder].subtitle">{{ albumFolders[folder].subtitle }} · </span><span>{{ albumFolders[folder].photos }} 照片 · {{ albumFolders[folder].videos }} 视频</span><span v-if="albumFolders[folder].title">{{ folderDisplayName(folder) }}/</span></div>
+            </div>
             <button type="button" v-if="!shareMode && !isDriveFolderObj(folder)" style="margin-right: 10px;" class="iconbtn" :aria-label="'更多操作：' + folderDisplayName(folder)" @click.stop="
               showContextMenu = true;
             focusedItem = folder;
@@ -468,7 +482,7 @@
         <button @click="fetchFiles" class="voyager-retry" style="padding: 8px 20px;">重试</button>
       </div>
     </div>
-    <div v-else-if="!globalSearchActive && (!shareMode || shareState === 'ready') && !loading && !filteredFiles.length && !filteredFolders.length" class="voyager-state list-state empty-in-panel">
+    <div v-else-if="!globalSearchActive && (!shareMode || shareState === 'ready') && !loading && !album && !filteredFiles.length && !filteredFolders.length" class="voyager-state list-state empty-in-panel">
       <!-- 空态插画（内联 SVG，自包含不引外部图片）：敞开的文件夹 +
            漂浮的星点 + 虚线轨道，贴合星际主题；颜色走 currentColor，
            原始皮肤青色、星际皮肤荧光绿（见 skin-starship.css）。
@@ -527,6 +541,9 @@
         </li>
         <li v-if="canManageMain">
           <button @click="openShareCreate(focusedItem)"><span>分享此文件夹</span></button>
+        </li>
+        <li v-if="canManageMain">
+          <a href="/admin" style="display:block;padding:10px 16px;color:inherit;text-decoration:none"><span>相册设置（管理后台）</span></a>
         </li>
         <li v-if="activeMount || canManageMain">
           <button @click="openDeleteDialog(focusedItem)" class="dav-danger-text"><span>删除</span></button>
@@ -985,6 +1002,7 @@ const PdfPreview = defineAsyncComponent(() => import('./PdfPreview.vue'));
 const VideoPlayer = defineAsyncComponent(() => import('./VideoPlayer.vue'));
 const TextPreview = defineAsyncComponent(() => import('./TextPreview.vue'));
 const ImagePreview = defineAsyncComponent(() => import('./ImagePreview.vue'));
+const AlbumView = defineAsyncComponent(() => import('./AlbumView.vue'));
 const loadInfoPreview = () => import('./InfoPreview.vue');
 const InfoPreview = defineAsyncComponent(loadInfoPreview);
 // 挂载模块懒加载（2026-12-22 性能批次 A）：dav-mounts / drive-mounts
@@ -1249,7 +1267,7 @@ const PTR_MAX_PULL = 80;
 
 // 版本戳：与 assets/version.json、index/admin.html __PAN_VERSION
 // 同步 bump；不一致时前台挂载即循环 reload（2026-11-04 教训）。
-const APP_VERSION = '20261226-01';
+const APP_VERSION = '20261227-04';
 
 // 后台组件懒加载：前台访客不下载 Admin（预编译 .mjs + admin.css
 // 只在 /admin 入口加载），进后台才拉取。
@@ -1289,6 +1307,8 @@ export default {
     cwd: initialCwd,
     files: [],
     folders: [],
+    album: null,
+    albumFolders: {},
     focusedItem: null,
     // 排序（IA：列表头即排序控件，每位置各自记忆，见 loadPlaceSort）。
     // sortKey: 'name' | 'size' | 'date'；sortDir: 'asc' | 'desc'。
@@ -1414,10 +1434,10 @@ export default {
     // 900/44KB）；URL 与 index.html 预加载完全一致，避免重复下载。
     backgroundImageUrl: (typeof window !== 'undefined'
         && window.innerWidth <= 768)
-      ? '/assets/bg-light-900.webp?v=20261226-01'
+      ? '/assets/bg-light-900.webp?v=20261227-04'
       : (typeof window !== 'undefined' && window.innerWidth <= 1280)
-        ? '/assets/bg-light-1280.webp?v=20261226-01'
-        : '/assets/bg-light-1600.webp?v=20261226-01',
+        ? '/assets/bg-light-1280.webp?v=20261227-04'
+        : '/assets/bg-light-1600.webp?v=20261227-04',
     // 转码用源文件 key（VideoPlayer 播错时凭它请求 /transcode/）。
     videoKey: '',
     // 站内 PDF 预览：浮层，不走新标签页，不碰播放器。
@@ -2268,6 +2288,11 @@ export default {
       });
     },
 
+    refreshAlbum() {
+      delete this.folderCache[normalizeCwd(this.cwd)];
+      this.fetchFiles();
+    },
+
     fetchFiles() {
       if (this.isAdminPage) return;
       // 分享模式未验码前绝不拉列表（首屏 immediate watcher 也一样）。
@@ -2291,6 +2316,8 @@ export default {
         if (hit) {
           this.files = hit.files.slice();
           this.folders = hit.folders.slice();
+          this.album = hit.album || null;
+          this.albumFolders = hit.albumFolders || {};
           // 缓存里存的是上次的排序，切走再回来排序可能已换，重排一次。
           this.sortCurrentFiles();
           this.listOwnerKey = requestKey;
@@ -2364,12 +2391,16 @@ export default {
           this.files = files.value || [];
           this.sortCurrentFiles();
           this.folders = files.folders || [];
+          this.album = files.album || null;
+          this.albumFolders = files.albumFolders || {};
           this.listOwnerKey = requestKey;
           if (!this.shareMode) {
             // 存一份拷贝：排序等原地操作只动当前视图，不动缓存。
             this.folderCache[cwd] = {
               files: this.files.slice(),
               folders: this.folders.slice(),
+              album: this.album,
+              albumFolders: this.albumFolders,
               at: Date.now(),
             };
           }
@@ -2396,10 +2427,14 @@ export default {
           const files = (data.value || []).filter((file) =>
             !file.key.split('/').includes('_$folder$'));
           const folders = data.folders || [];
-          this.folderCache[cwd] = { files, folders, at: Date.now() };
+          this.folderCache[cwd] = { files, folders,
+            album: data.album || null,
+            albumFolders: data.albumFolders || {}, at: Date.now() };
           if (normalizeCwd(this.cwd) === cwd) {
             this.files = files;
             this.folders = folders;
+            this.album = data.album || null;
+            this.albumFolders = data.albumFolders || {};
             this.sortCurrentFiles();
           }
         })
@@ -5758,6 +5793,7 @@ export default {
     TextPreview,
     ImagePreview,
     InfoPreview,
+    AlbumView,
   },
 };
 </script>
@@ -5887,47 +5923,89 @@ export default {
   right: 0;
 }
 
-/* 分享输码区：与文件列表同款半透明面板 + 青色点缀 */
+/* 分享输码区：原型 gate 卡（460 宽、26 圆角、190 封面区 +
+   锁行 + 大码框 + 全宽按钮）。提取码长度可变（≤8 位字母数字），
+   故用单框大字距而非原型 4 格。 */
 .share-gate {
-  margin: 40px auto;
-  padding: 28px 24px;
-  width: 360px;
-  max-width: calc(100% - 32px);
+  max-width: 460px;
+  margin: clamp(10px, 5vh, 54px) auto 0;
+  border-radius: 26px;
+  overflow: hidden;
+  border: 1px solid rgba(22, 48, 58, 0.14);
+  background: rgba(255, 255, 255, 0.62);
+  box-shadow: 0 18px 44px -18px rgba(28, 78, 88, 0.35);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
   text-align: center;
-  background: rgba(255, 255, 255, 0.5);
-  backdrop-filter: blur(10px);
-  border-radius: 12px;
-  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+  animation: alb-rise 0.6s cubic-bezier(0.22, 0.9, 0.3, 1) both;
 }
-
-.share-gate-icon {
-  display: block;
-  margin: 0 auto 4px;
+html[data-skin="starship"] .share-gate {
+  border-color: rgba(140, 200, 255, 0.18);
+  background: rgba(16, 26, 48, 0.55);
+  box-shadow: 0 18px 48px -16px rgba(0, 0, 0, 0.75), 0 0 42px -18px rgba(124, 58, 237, 0.55);
 }
-
-.share-gate-title {
-  font-size: 20px;
-  margin-bottom: 6px;
+.share-gate-cover {
+  position: relative;
+  height: 190px;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(150deg, rgba(57, 144, 155, 0.28), rgba(57, 144, 155, 0.05) 75%);
+  color: #26747e;
 }
-
-.share-gate-sub {
-  font-size: 14px;
-  color: #555;
-  margin-bottom: 20px;
+html[data-skin="starship"] .share-gate-cover {
+  background: linear-gradient(150deg, rgba(0, 229, 255, 0.18), rgba(124, 58, 237, 0.22) 80%);
+  color: #00e5ff;
 }
+.share-gate-cover > svg { width: 74px; height: 74px; }
+.share-gate-cover::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(4,18,22,0.02), rgba(4,18,22,0.45));
+}
+.share-gate-cover-t {
+  position: absolute;
+  z-index: 1;
+  left: 22px;
+  right: 22px;
+  bottom: 16px;
+  color: #fff;
+  text-align: left;
+}
+.share-gate-title { font-size: 23px; font-weight: 700; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.share-gate-sub { font-size: 13px; color: rgba(255,255,255,0.88); }
+.share-gate-body { padding: 24px 24px 26px; }
+.share-gate-lock {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13.5px;
+  color: #4c6670;
+  margin-bottom: 16px;
+}
+html[data-skin="starship"] .share-gate-lock { color: #a9c3d8; }
+.share-gate-lock svg { width: 18px; height: 18px; }
 
 .share-code-input {
-  width: 220px;
-  max-width: 100%;
-  padding: 12px 16px;
-  font-size: 20px;
-  letter-spacing: 0.3em;
-  text-indent: 0.3em;
+  width: 100%;
+  max-width: 320px;
+  height: 64px;
+  padding: 0 16px;
+  font-size: 27px;
+  font-weight: 700;
+  letter-spacing: 0.35em;
+  text-indent: 0.35em;
   text-align: center;
-  border: 1.5px solid rgba(57, 144, 155, 0.4);
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.75);
+  border: 1.5px solid rgba(22, 48, 58, 0.28);
+  border-radius: 15px;
+  background: rgba(255, 255, 255, 0.85);
   outline: none;
+  box-sizing: border-box;
+}
+html[data-skin="starship"] .share-code-input {
+  border-color: rgba(140, 200, 255, 0.35);
+  background: rgba(10, 18, 36, 0.72);
+  color: #e8f6ff;
 }
 
 .share-code-input:focus {
@@ -5936,21 +6014,28 @@ export default {
 }
 
 .share-enter-btn {
-  margin-top: 16px;
-  padding: 10px 48px;
-  font-size: 16px;
+  margin-top: 14px;
+  width: 100%;
+  height: 48px;
+  font-size: 15px;
+  font-weight: 600;
   color: #fff;
-  /* 白字对比度：rgb(57,144,155) 仅 3.73:1 不达 AA，深一档 4.79:1。 */
-  background: #2c7d86;
-  border-radius: 50px;
-  box-shadow: 2px 4px 6px rgba(0, 0, 0, 0.2);
+  /* 白字对比度：#26747e 为 5.41:1，达 AA。 */
+  background: #26747e;
+  border: 0;
+  border-radius: 999px;
+  box-shadow: 0 8px 24px -12px rgba(28, 78, 88, 0.32);
+  cursor: pointer;
 }
+html[data-skin="starship"] .share-enter-btn { background: #00e5ff; color: #03222b; }
 
 .share-gate-error {
-  margin-top: 14px;
-  color: #c00;
-  font-size: 14px;
+  min-height: 21px;
+  margin-top: 8px;
+  color: #b3261e;
+  font-size: 13px;
 }
+html[data-skin="starship"] .share-gate-error { color: #ff8fa3; }
 
 .share-gate-wait {
   display: flex;
@@ -7112,12 +7197,7 @@ html[data-skin="starship"] .ship .dot:not(.dot-bad) {
   font-size: 13px;
   color: #43545a;
 }
-.share-code-label {
-  display: block;
-  font-size: 14px;
-  margin-bottom: 8px;
-  color: #43545a;
-}
+.share-code-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 /* 统一加载/错误/空态（面板内，随皮肤变色见 skin-starship）。 */
 .list-state {
   margin: 12px 0;
