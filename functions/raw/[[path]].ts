@@ -156,13 +156,14 @@ async function handle(context) {
     // Statistics never delay the download: even the index-code
     // lookups run in the background now (they used to be awaited
     // before the first byte).
+    const viaShare = !!(grant && shareGrantCovers(grant, path));
     const statsJob = (async () => {
       const fileCode = await statsCodeForKey(db, path, 'file');
       if (fileCode) {
         await recordStatInBackground(context, fileCode, 'download',
           { dedupe: true });
       }
-      if (grant && shareGrantCovers(grant, path)) {
+      if (viaShare) {
         const folderCode = await statsCodeForKey(db, grant.prefix, 'folder');
         if (folderCode) {
           await recordStatInBackground(context, folderCode, 'download',

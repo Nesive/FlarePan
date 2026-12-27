@@ -2,9 +2,9 @@
 // GET /api/admin/stats?range=today|7d|30d|all&sort=downloads|
 //   davDownloads|opens|shares|conversion ->
 //   { range, sort, since,
-//     totals: { shares, opens, downloads, davDownloads },
+//     totals: { shares, opens, downloads, davDownloads, albumViews },
 //     rows: [{ code, kind, key, name, shares, opens, downloads,
-//              davDownloads, conversion }] }
+//              davDownloads, albumViews, conversion }] }
 // downloads is web (/raw/) only; davDownloads is WebDAV only;
 // conversion uses web downloads only.
 // Names/paths are resolved from file_index at read time; the stats
@@ -23,7 +23,7 @@ function json(body, status) {
 }
 
 const SORTS = ['downloads', 'davDownloads', 'opens', 'shares',
-  'conversion'];
+  'conversion', 'albumViews'];
 
 export async function onRequestGet(context) {
   const db = context.env['DB'] || null;

@@ -27,6 +27,9 @@ import {
   sweepPendingDeletesInBackground,
 } from '@/utils/pending-delete';
 import {
+  recordStatInBackground, statsCodeForKey,
+} from '@/utils/share-stats';
+import {
   edgeCacheMatch,
   edgeCachePut,
   jsonWithEtag,
@@ -243,6 +246,26 @@ export async function onRequestGet(context) {
     // folder-list card. Permission filtering above already decided
     // visibility, so summaries never leak a protected album.
     const album = resolveAlbum(albumRows, prefix || '');
+    // Album view statistics: a share-grant visitor (code verified,
+    // no account) listing an album folder counts one album_view on
+    // the album folder's index code, deduped per visitor for 10
+    // minutes so subfolder navigation does not inflate it. The
+    // owner browsing their own album and anonymous/wrong-code
+    // requests (no grant) never count. Runs in the background.
+    if (album && grant && !identity
+      && shareGrantCovers(grant, prefix || listPath)) {
+      const albumPath = album.path;
+      const statsJob = (async () => {
+        const albumCode = await statsCodeForKey(db, albumPath, 'folder');
+        if (albumCode) {
+          await recordStatInBackground(context, albumCode, 'album_view',
+            { dedupe: true });
+        }
+      })().catch(() => {});
+      if (typeof context.waitUntil === 'function') {
+        context.waitUntil(statsJob);
+      }
+    }
     const albumFolders = {};
     if (albumRows.length && folders.length) {
       // Bounded concurrency: each album summary scans R2, so a folder

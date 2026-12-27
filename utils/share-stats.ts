@@ -1,10 +1,22 @@
 // Server-side aggregate statistics for shares and downloads
-// (2026-12-18; dav_download added 2026-12-26). Four event kinds are
-// counted in D1, aggregated per day: share_create (an admin created
-// a share for a folder), share_open (a visitor loaded a live share
-// page), download (a real file download through /raw/) and
-// dav_download (a real file download through WebDAV GET, including
-// OpenList mounts reading over WebDAV).
+// (2026-12-18; dav_download added 2026-12-26; album_view added
+// 2026-12-28). Five event
+// kinds are counted in D1, aggregated per day: share_create (an
+// admin created a share for a folder), share_open (a visitor
+// loaded a live share page), download (a real file download
+// through /raw/), dav_download (a real file download through
+// WebDAV GET, including OpenList mounts reading over WebDAV) and
+// album_view (a share-grant visitor listed an album folder; the
+// owner browsing their own album never counts).
+//
+// InsightFlare note (2026-12-28, verified on the demo site):
+// InsightFlare has no signed server-event channel; its /collect
+// endpoint is the browser tracker protocol and its bot protection
+// diverts Worker subrequests (low bot score), so anonymous
+// server-side mirroring of share access does not land unless bot
+// protection is disabled site-wide. Share pages therefore still
+// load no tracker, and the share trend lives in the admin stats
+// dashboard (daily series from this table) instead.
 //
 // Privacy contract: the aggregate table stores ONLY the file/folder
 // index code, the event kind, the day (Asia/Shanghai) and a count.
@@ -37,7 +49,8 @@
 import { ensureIndexEntry, INDEX_CODE_RE } from '@/utils/file-index';
 
 export const STAT_EVENTS = [
-  'share_create', 'share_open', 'download', 'dav_download'];
+  'share_create', 'share_open', 'download', 'dav_download',
+  'album_view'];
 export const DOWNLOAD_DEDUPE_SECONDS = 10 * 60;
 
 let statsTablesReady = false;
@@ -119,8 +132,9 @@ async function increment(db, code, event, day) {
 }
 
 // Records one event. Never throws: statistics must not break the
-// share/download path. options.dedupe (downloads) applies the
-// 10-minute per-visitor window. Returns true when counted.
+// share/download path. options.dedupe (downloads, album views)
+// applies the 10-minute per-visitor window. Returns true when
+// counted.
 export async function recordStat(context, code, event, options) {
   try {
     const db = context.env['DB'] || null;
@@ -211,6 +225,7 @@ export async function leaderboard(db, range, sort) {
         opens: 0,
         downloads: 0,
         davDownloads: 0,
+        albumViews: 0,
       };
       byCode.set(row.code, entry);
     }
@@ -219,6 +234,7 @@ export async function leaderboard(db, range, sort) {
     else if (row.event === 'share_open') entry.opens += n;
     else if (row.event === 'download') entry.downloads += n;
     else if (row.event === 'dav_download') entry.davDownloads += n;
+    else if (row.event === 'album_view') entry.albumViews += n;
   }
   const rows = [...byCode.values()].map((r) => ({
     ...r,
@@ -237,6 +253,7 @@ export async function leaderboard(db, range, sort) {
     opens: (r) => r.opens,
     shares: (r) => r.shares,
     conversion: (r) => (r.conversion === null ? -1 : r.conversion),
+    albumViews: (r) => r.albumViews,
   }[sort] || ((r) => r.downloads);
   rows.sort((a, b) => keyOf(b) - keyOf(a)
     || b.downloads - a.downloads || b.davDownloads - a.davDownloads
@@ -244,14 +261,54 @@ export async function leaderboard(db, range, sort) {
     || a.code.localeCompare(b.code));
   // Totals: downloads counted on file rows only (folder rows carry
   // share-attributed downloads of the same events).
-  const totals = { shares: 0, opens: 0, downloads: 0, davDownloads: 0 };
+  const totals = {
+    shares: 0, opens: 0, downloads: 0, davDownloads: 0, albumViews: 0,
+  };
   for (const r of rows) {
     totals.shares += r.shares;
     totals.opens += r.opens;
+    totals.albumViews += r.albumViews;
     if (r.kind !== 'folder') {
       totals.downloads += r.downloads;
       totals.davDownloads += r.davDownloads;
     }
   }
-  return { rows, totals, since: daysBack === null ? null : since };
+  // Daily trend series for the admin dashboard (the share-access
+  // trend view; see the InsightFlare note at the top). 'all' is
+  // capped at the last 90 days so the chart stays readable; the
+  // leaderboard totals above still cover the full range.
+  const seriesDays = daysBack === null ? 89 : daysBack;
+  const seriesSince = statsDay(Date.now() - seriesDays * 24 * 3600 * 1000);
+  // Downloads in the series count file rows only, like the totals
+  // above: share-attributed folder rows are the same events again.
+  const seriesRes = await db.prepare(
+    'SELECT s.day AS day, s.event AS event, SUM(s.count) AS total '
+    + 'FROM share_stats s LEFT JOIN file_index i ON i.code = s.code '
+    + 'WHERE s.day >= ? AND (s.event NOT IN (?, ?) '
+    + "OR COALESCE(i.kind, CASE WHEN s.code LIKE 'd%' "
+    + "THEN 'folder' ELSE 'file' END) != 'folder') "
+    + 'GROUP BY s.day, s.event'
+  ).bind(seriesSince, 'download', 'dav_download').all();
+  const byDay = new Map();
+  for (let i = seriesDays; i >= 0; i--) {
+    const day = statsDay(Date.now() - i * 24 * 3600 * 1000);
+    byDay.set(day, {
+      day, shares: 0, opens: 0, downloads: 0, davDownloads: 0,
+      albumViews: 0,
+    });
+  }
+  for (const row of (seriesRes && seriesRes.results) || []) {
+    const entry = byDay.get(row.day);
+    if (!entry) continue;
+    const n = Number(row.total) || 0;
+    if (row.event === 'share_create') entry.shares += n;
+    else if (row.event === 'share_open') entry.opens += n;
+    else if (row.event === 'download') entry.downloads += n;
+    else if (row.event === 'dav_download') entry.davDownloads += n;
+    else if (row.event === 'album_view') entry.albumViews += n;
+  }
+  return {
+    rows, totals, since: daysBack === null ? null : since,
+    series: [...byDay.values()],
+  };
 }
