@@ -1638,17 +1638,52 @@ html[data-skin="starship"] .stats-kind {
 }
 html[data-skin="starship"] .stats-path { color: #a8b3bd; }
 html[data-skin="starship"] .stats-total-note { color: #8b9bb8; }
-html[data-skin="starship"] .stats-code code { background: rgba(0, 229, 255, 0.10); color: #a5f3fc; }
 html[data-skin="starship"] .stats-file-name { color: #e8f6ff; }
 html[data-skin="starship"] .admin-page .stats-sort.on { color: #00e5ff; }
 html[data-skin="starship"] .admin-page .stats-sort:hover:not(:disabled) {
   background: rgba(0, 229, 255, 0.12);
 }
-html[data-skin="starship"] .stats-none { color: #6b7a8f; }
-html[data-skin="starship"] .stats-conv-bar { background: rgba(255, 255, 255, 0.12); }
-html[data-skin="starship"] .stats-conv-fill {
   background: linear-gradient(90deg, #00e5ff, #a78bfa);
 }
+html[data-skin="starship"] .stats-intro { color: #a8b3bd; }
+html[data-skin="starship"] .stats-secondary,
+html[data-skin="starship"] .stats-rank-legend,
+html[data-skin="starship"] .stats-trend-folded,
+html[data-skin="starship"] .stats-trend-empty { color: #8b9bb8; }
+html[data-skin="starship"] .stats-trend {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+}
+html[data-skin="starship"] .stats-trend-title,
+html[data-skin="starship"] .stats-rank-head { color: #e8f6ff; }
+html[data-skin="starship"] .stats-trend-legend,
+html[data-skin="starship"] .stats-trend-day { color: #8b9bb8; }
+html[data-skin="starship"] .stats-trend-readout { color: #a5f3fc; }
+html[data-skin="starship"] .stats-trend-bars {
+  border-bottom-color: rgba(255, 255, 255, 0.14);
+}
+html[data-skin="starship"] .stats-trend-col:hover,
+html[data-skin="starship"] .stats-trend-col:focus-visible {
+  background: rgba(0, 229, 255, 0.08);
+}
+html[data-skin="starship"] .stats-trend-col.on {
+  background: rgba(0, 229, 255, 0.14);
+}
+html[data-skin="starship"] .stats-trend-col.on .stats-trend-day {
+  color: #00e5ff;
+}
+html[data-skin="starship"] .stats-source.is-share {
+  background: rgba(63, 185, 80, 0.16); color: #3fb950;
+}
+html[data-skin="starship"] .stats-source.is-direct,
+html[data-skin="starship"] .stats-source.is-mixed {
+  background: rgba(245, 158, 11, 0.18); color: #f2cc60;
+}
+html[data-skin="starship"] .stats-source.is-dav {
+  background: rgba(167, 139, 250, 0.18); color: #c4b5fd;
+}
+html[data-skin="starship"] .stats-zero { color: #54637a; }
+html[data-skin="starship"] .stats-dl-split { color: #8b9bb8; }
 
 /* 概览骨架 + 分享卡（星际，2026-12-18）。 */
 html[data-skin="starship"] .admin-skel {

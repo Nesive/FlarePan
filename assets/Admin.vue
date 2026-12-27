@@ -2,7 +2,7 @@
   <div class="admin-page">
     <!-- 登录页：整页表单，杜绝遮罩冒泡误关 -->
     <div v-if="view === 'login'" class="admin-login">
-      <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261228-04" alt="" />FlarePan 管理后台</a></h1>
+      <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261228-05" alt="" />FlarePan 管理后台</a></h1>
       <form class="admin-form" @submit.prevent="doLogin">
         <label for="admin-login-user">账号
           <input id="admin-login-user" ref="loginUserInput" v-model="loginUser" placeholder="账号" autocomplete="username" autofocus />
@@ -30,7 +30,7 @@
     <!-- 控制台 -->
     <div v-else class="admin-console">
       <div class="admin-bar">
-        <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261228-04" alt="" />FlarePan 管理后台</a></h1>
+        <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261228-05" alt="" />FlarePan 管理后台</a></h1>
         <span v-if="user" class="admin-who">当前账号：{{ user }}</span>
         <button @click="doLogout" class="admin-btn">退出</button>
       </div>
@@ -592,21 +592,19 @@
         <AlbumAdmin />
       </section>
 
-      <!-- 统计排行页 -->
+      <!-- 统计排行页：文件与相册分区，下载含网页+WebDAV。 -->
       <section v-if="tab === 'stats'">
         <h2>统计排行</h2>
-        <details class="admin-help"><summary>统计口径</summary><p>创建分享与打开分享页记在被分享的文件夹上，下载记在文件上（经分享下载的也同时记到该文件夹），分享访客浏览相册记为相册浏览。网页下载与 WebDAV 下载分开统计（OpenList 挂载经 WebDAV 读取计入 WebDAV 下载），转化率只按网页下载计算。预览与流式播放不算下载，同一访客 10 分钟内重复下载同一文件或浏览同一相册只计一次（分片与拖动不重复计）。统计只存索引码、日期与次数，不存提取码、链接、IP 与文件名；文件名在这里按索引码反查显示。分享页不加跟踪脚本；分享访问经签名服务端通道匿名上报 InsightFlare（只含事件名、索引码哈希、日期与粗粒度设备，不含提取码、链接、IP 与文件名）：InsightFlare 看趋势、下方大盘与排行看明细，两边是同一批事件、不要相加。</p></details>
+        <p class="stats-intro">访客打开分享页、下载文件都在这里，相册浏览在下方单独看；没经过分享页的下载标「直链下载」。</p>
+        <details class="admin-help"><summary>统计口径</summary><p>打开记在被分享的文件夹上，下载记在文件上（经分享下载的也记到该文件夹）；下载总数含网页下载与 WebDAV 下载（含 OpenList 挂载读取），小字拆分两边各多少。预览和播放不算下载，同一访客 10 分钟内重复下载或浏览只计一次。统计只存内部编号、日期与次数，不存提取码、链接、IP 与文件名；InsightFlare 与这里是同一批事件，不要相加。</p></details>
         <div class="admin-row stats-range" role="group" aria-label="统计范围">
           <button v-for="r in statsRanges" :key="r.id" class="stats-range-btn"
             :class="{ on: statsRange === r.id }" @click="setStatsRange(r.id)">{{ r.label }}</button>
           <label class="stats-sort-select"><span>排序</span>
-            <select v-model="statsSort" aria-label="排序方式" @change="loadStats">
-              <option value="downloads">网页下载</option>
-              <option value="davDownloads">WebDAV 下载</option>
+            <select v-model="statsSort" aria-label="排序方式">
+              <option value="downloads">下载（默认）</option>
               <option value="shares">分享次数</option>
               <option value="opens">打开次数</option>
-              <option value="conversion">转化率</option>
-              <option value="albumViews">相册浏览</option>
             </select>
           </label>
           <button class="stats-refresh" :disabled="statsLoading" @click="loadStats">{{ statsLoading ? '刷新中…' : '刷新' }}</button>
@@ -618,94 +616,172 @@
             <div class="admin-ov-card">
               <div class="admin-ov-num">{{ stats.totals.shares }}</div>
               <div class="admin-ov-label">创建分享</div>
+              <div class="stats-total-note">本期新建的分享</div>
             </div>
             <div class="admin-ov-card">
               <div class="admin-ov-num">{{ stats.totals.opens }}</div>
               <div class="admin-ov-label">打开分享页</div>
+              <div class="stats-total-note">访客打开分享链接</div>
             </div>
             <div class="admin-ov-card">
-              <div class="admin-ov-num">{{ stats.totals.downloads }}</div>
-              <div class="admin-ov-label">网页下载</div>
-              <div class="stats-total-note">不含 WebDAV</div>
-            </div>
-            <div class="admin-ov-card">
-              <div class="admin-ov-num">{{ stats.totals.davDownloads || 0 }}</div>
-              <div class="admin-ov-label">WebDAV 下载</div>
-              <div class="stats-total-note">含 OpenList 挂载读取</div>
-            </div>
-            <div class="admin-ov-card">
-              <div class="admin-ov-num">{{ stats.totals.albumViews || 0 }}</div>
-              <div class="admin-ov-label">相册浏览</div>
-              <div class="stats-total-note">分享访客 · 10 分钟去重</div>
-            </div>
-            <div class="admin-ov-card">
-              <div class="admin-ov-num">{{ statsConversionText }}</div>
-              <div class="admin-ov-label">分享页转化率</div>
-              <div class="stats-total-note">只算网页下载，超过打开时不计转化</div>
+              <div class="admin-ov-num">{{ stats.totals.downloads + (stats.totals.davDownloads || 0) }}</div>
+              <div class="admin-ov-label">下载</div>
+              <div class="stats-total-note">网页 {{ stats.totals.downloads }} · WebDAV {{ stats.totals.davDownloads || 0 }}</div>
             </div>
           </div>
-          <div v-if="stats.series && stats.series.length" class="stats-trend">
-            <div class="stats-trend-head">
-              <span class="stats-trend-title">分享访问趋势</span>
-              <span class="stats-trend-legend"><i class="stats-dot stats-dot-opens"></i>打开<i class="stats-dot stats-dot-downloads"></i>网页下载<i class="stats-dot stats-dot-album"></i>相册浏览</span>
-            </div>
-            <div class="stats-trend-chart" role="img" :aria-label="statsTrendLabel">
-              <div v-for="d in stats.series" :key="d.day" class="stats-trend-col" :title="d.day + ' 打开 ' + d.opens + ' · 下载 ' + d.downloads + ' · 相册 ' + d.albumViews">
-                <div class="stats-trend-bars">
-                  <span class="stats-trend-bar stats-bar-opens" :style="{ height: statsBarHeight(d.opens) }"></span>
-                  <span class="stats-trend-bar stats-bar-downloads" :style="{ height: statsBarHeight(d.downloads) }"></span>
-                  <span class="stats-trend-bar stats-bar-album" :style="{ height: statsBarHeight(d.albumViews) }"></span>
-                </div>
-                <span class="stats-trend-day">{{ statsDayLabel(d.day) }}</span>
+          <p class="stats-secondary">预览和播放不算下载 · 同一访客 10 分钟内重复只计一次 · WebDAV 含 OpenList 挂载读取</p>
+
+          <div v-if="stats.series && stats.series.length" class="stats-trends">
+            <div class="stats-trend stats-trend-file">
+              <div class="stats-trend-head">
+                <span class="stats-trend-title">文件趋势</span>
+                <span class="stats-trend-legend"><i class="stats-dot stats-dot-opens"></i>打开<i class="stats-dot stats-dot-downloads"></i>下载</span>
               </div>
+              <template v-if="statsFileTrendSeries.length">
+                <p class="stats-trend-readout" aria-live="polite">{{ statsFileTrendText }}</p>
+                <div class="stats-trend-chart" role="group" aria-label="文件趋势：打开与下载">
+                  <button v-for="(d, idx) in statsFileTrendSeries" :key="d.day" type="button"
+                    class="stats-trend-col"
+                    :class="{ on: statsFileTrendActive && d.day === statsFileTrendActive.day,
+                      'is-first': idx === 0,
+                      'is-last': idx === statsFileTrendSeries.length - 1 }"
+                    :aria-label="statsDayFull(d.day) + ' 打开 ' + d.opens + '，下载 ' + (d.downloads + (d.davDownloads || 0))"
+                    :title="d.day + ' 打开 ' + d.opens + ' · 下载 ' + (d.downloads + (d.davDownloads || 0)) + '（网页 ' + d.downloads + ' · WebDAV ' + (d.davDownloads || 0) + '）'"
+                    @mouseenter="statsTrendDay = d.day" @focus="statsTrendDay = d.day"
+                    @click="statsTrendDay = d.day">
+                    <span class="stats-trend-bars">
+                      <span class="stats-trend-bar stats-bar-opens" :style="{ height: statsBarHeight(d.opens, statsFileTrendMax) }"></span>
+                      <span class="stats-trend-bar stats-bar-downloads" :style="{ height: statsBarHeight(d.downloads + (d.davDownloads || 0), statsFileTrendMax) }"></span>
+                    </span>
+                    <span class="stats-trend-day">{{ statsDayLabel(d.day, idx, statsFileTrendSeries.length) }}</span>
+                  </button>
+                </div>
+                <p v-if="statsFileTrendFolded" class="stats-trend-folded">只显示有数据的 {{ statsFileTrendSeries.length }} 天，前后共 {{ statsFileTrendFolded }} 天空白已折叠。</p>
+              </template>
+              <p v-else class="stats-trend-empty">这段时间还没有打开或下载。</p>
+            </div>
+            <div class="stats-trend stats-trend-album">
+              <div class="stats-trend-head">
+                <span class="stats-trend-title">相册浏览趋势</span>
+                <span class="stats-trend-legend"><i class="stats-dot stats-dot-album"></i>相册浏览</span>
+              </div>
+              <template v-if="statsAlbumTrendSeries.length">
+                <p class="stats-trend-readout" aria-live="polite">{{ statsAlbumTrendText }}</p>
+                <div class="stats-trend-chart" role="group" aria-label="相册浏览趋势">
+                  <button v-for="(d, idx) in statsAlbumTrendSeries" :key="d.day" type="button"
+                    class="stats-trend-col"
+                    :class="{ on: statsAlbumTrendActive && d.day === statsAlbumTrendActive.day,
+                      'is-first': idx === 0,
+                      'is-last': idx === statsAlbumTrendSeries.length - 1 }"
+                    :aria-label="statsDayFull(d.day) + ' 相册浏览 ' + d.albumViews"
+                    :title="d.day + ' 相册浏览 ' + d.albumViews"
+                    @mouseenter="statsTrendDay = d.day" @focus="statsTrendDay = d.day"
+                    @click="statsTrendDay = d.day">
+                    <span class="stats-trend-bars">
+                      <span class="stats-trend-bar stats-bar-album stats-bar-single" :style="{ height: statsBarHeight(d.albumViews, statsAlbumTrendMax) }"></span>
+                    </span>
+                    <span class="stats-trend-day">{{ statsDayLabel(d.day, idx, statsAlbumTrendSeries.length) }}</span>
+                  </button>
+                </div>
+                <p v-if="statsAlbumTrendFolded" class="stats-trend-folded">只显示有数据的 {{ statsAlbumTrendSeries.length }} 天，前后共 {{ statsAlbumTrendFolded }} 天空白已折叠。</p>
+              </template>
+              <p v-else class="stats-trend-empty">这段时间还没有相册浏览。</p>
             </div>
           </div>
-          <div v-if="stats.rows.length" class="stats-table-wrap">
-            <table class="stats-table">
-              <thead>
-                <tr>
-                  <th class="stats-rank">#</th>
-                  <th>文件 / 文件夹</th>
-                  <th>索引码</th>
-                  <th class="stats-num"><button class="stats-sort" :class="{ on: statsSort === 'shares' }" @click="setStatsSort('shares')">分享次数{{ statsSort === 'shares' ? ' ↓' : '' }}</button></th>
-                  <th class="stats-num"><button class="stats-sort" :class="{ on: statsSort === 'opens' }" @click="setStatsSort('opens')">打开次数{{ statsSort === 'opens' ? ' ↓' : '' }}</button></th>
-                  <th class="stats-num"><button class="stats-sort" :class="{ on: statsSort === 'downloads' }" @click="setStatsSort('downloads')">网页下载{{ statsSort === 'downloads' ? ' ↓' : '' }}</button></th>
-                  <th class="stats-num"><button class="stats-sort" :class="{ on: statsSort === 'davDownloads' }" @click="setStatsSort('davDownloads')">WebDAV{{ statsSort === 'davDownloads' ? ' ↓' : '' }}</button></th>
-                  <th class="stats-num"><button class="stats-sort" :class="{ on: statsSort === 'albumViews' }" @click="setStatsSort('albumViews')">相册浏览{{ statsSort === 'albumViews' ? ' ↓' : '' }}</button></th>
-                  <th class="stats-num"><button class="stats-sort" :class="{ on: statsSort === 'conversion' }" @click="setStatsSort('conversion')">转化率{{ statsSort === 'conversion' ? ' ↓' : '' }}</button></th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="(r, i) in stats.rows" :key="r.code">
-                  <td class="stats-rank" data-label="排名"><span class="stats-rank-badge" :class="'stats-rank-' + (i + 1)">{{ i + 1 }}</span></td>
-                  <td class="stats-name" data-label="文件 / 文件夹">
-                    <span class="stats-kind-icon" aria-hidden="true">
-                      <MimeIcon v-if="r.kind === 'folder'" folder :size="22" />
-                      <MimeIcon v-else :name="r.name || r.key || ''" :content-type="statsContentType(r)" :size="22" />
-                    </span>
-                    <span class="stats-name-text">
-                      <span class="stats-name-line">
-                        <span class="stats-file-name" :title="r.name || r.key || ''">{{ r.name || '（已删除）' }}</span>
-                        <span class="stats-kind">{{ statsTypeLabel(r) }}</span>
+
+          <template v-if="statsFileRows.length">
+            <div class="stats-rank-head">
+              <span>文件排行 · {{ statsSortNote }}</span>
+              <span class="stats-rank-legend">名字旁标签是来源：分享页 / 直链下载</span>
+            </div>
+            <div class="stats-table-wrap">
+              <table class="stats-table stats-file-table">
+                <thead>
+                  <tr>
+                    <th class="stats-rank">#</th>
+                    <th>文件 / 文件夹</th>
+                    <th class="stats-num"><button class="stats-sort" :class="{ on: statsSort === 'shares' }" @click="statsSort = 'shares'">分享次数{{ statsSort === 'shares' ? ' ↓' : '' }}</button></th>
+                    <th class="stats-num"><button class="stats-sort" :class="{ on: statsSort === 'opens' }" @click="statsSort = 'opens'">打开次数{{ statsSort === 'opens' ? ' ↓' : '' }}</button></th>
+                    <th class="stats-num"><button class="stats-sort" :class="{ on: statsSort === 'downloads' }" @click="statsSort = 'downloads'">下载{{ statsSort === 'downloads' ? ' ↓' : '' }}</button></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="(r, i) in statsFileRows" :key="r.code">
+                    <td class="stats-rank" data-label="排名"><span class="stats-rank-badge" :class="'stats-rank-' + (i + 1)">{{ i + 1 }}</span></td>
+                    <td class="stats-name" data-label="文件 / 文件夹">
+                      <span class="stats-kind-icon" aria-hidden="true">
+                        <MimeIcon v-if="r.kind === 'folder'" folder :size="22" />
+                        <MimeIcon v-else :name="r.name || r.key || ''" :content-type="statsContentType(r)" :size="22" />
                       </span>
-                      <span v-if="r.key && r.key !== r.name" class="stats-path" :title="r.key">{{ r.key }}</span>
-                    </span>
-                  </td>
-                  <td class="stats-code" data-label="索引码"><code>{{ r.code }}</code></td>
-                  <td class="stats-num" data-label="分享">{{ r.shares }}</td>
-                  <td class="stats-num" data-label="打开">{{ r.opens }}</td>
-                  <td class="stats-num stats-downloads" data-label="网页下载">{{ r.downloads }}</td>
-                  <td class="stats-num" data-label="WebDAV">{{ r.davDownloads || 0 }}</td>
-                  <td class="stats-num" data-label="相册浏览">{{ r.albumViews || 0 }}</td>
-                  <td class="stats-num" data-label="转化率">
-                    <span v-if="r.conversion === null" class="stats-none">—</span>
-                    <span v-else class="stats-conv"><span class="stats-conv-bar"><span class="stats-conv-fill" :style="{ width: Math.min(100, r.conversion * 100) + '%' }"></span></span>{{ Math.round(r.conversion * 100) }}%</span>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-          <div v-else class="admin-empty">这个范围内还没有统计数据<br /><span>创建分享、访客打开分享页或下载文件后，这里会出现排行。</span></div>
+                      <span class="stats-name-text">
+                        <span class="stats-name-line">
+                          <span class="stats-file-name" :title="r.name || r.key || ''">{{ r.name || '（已删除）' }}</span>
+                          <span class="stats-kind">{{ statsTypeLabel(r) }}</span>
+                          <span v-if="statsSourceLabel(r)" class="stats-source"
+                            :class="statsSourceClass(r)"
+                            :title="statsSourceTitle(r)">{{ statsSourceLabel(r) }}</span>
+                        </span>
+                        <span v-if="r.key && r.key !== r.name" class="stats-path" :title="r.key">{{ r.key }}</span>
+                      </span>
+                    </td>
+                    <td class="stats-num" data-label="分享"><span :class="{ 'stats-zero': !r.shares }">{{ statsNumText(r.shares) }}</span></td>
+                    <td class="stats-num" data-label="打开"><span :class="{ 'stats-zero': !r.opens }">{{ statsNumText(r.opens) }}</span></td>
+                    <td class="stats-num stats-downloads" data-label="下载">
+                      <span :class="{ 'stats-zero': !statsTotalDownloads(r) }">{{ statsNumText(statsTotalDownloads(r)) }}</span>
+                      <span v-if="statsTotalDownloads(r)" class="stats-dl-split">网页 {{ r.downloads }} · WebDAV {{ r.davDownloads || 0 }}</span>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </template>
+
+          <template v-if="statsAlbumRows.length">
+            <div class="stats-rank-head stats-album-head">
+              <span>相册排行 · 按相册浏览从高到低</span>
+              <span class="stats-rank-legend">本期相册浏览共 {{ stats.totals.albumViews || 0 }} 次</span>
+            </div>
+            <div class="stats-table-wrap">
+              <table class="stats-table stats-album-table">
+                <thead>
+                  <tr>
+                    <th class="stats-rank">#</th>
+                    <th>相册文件夹</th>
+                    <th class="stats-num">分享次数</th>
+                    <th class="stats-num">打开次数</th>
+                    <th class="stats-num">下载</th>
+                    <th class="stats-num">相册浏览 ↓</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="(r, i) in statsAlbumRows" :key="r.code">
+                    <td class="stats-rank" data-label="排名"><span class="stats-rank-badge" :class="'stats-rank-' + (i + 1)">{{ i + 1 }}</span></td>
+                    <td class="stats-name" data-label="相册文件夹">
+                      <span class="stats-kind-icon" aria-hidden="true">
+                        <MimeIcon folder :size="22" />
+                      </span>
+                      <span class="stats-name-text">
+                        <span class="stats-name-line">
+                          <span class="stats-file-name" :title="r.name || r.key || ''">{{ r.name || '（已删除）' }}</span>
+                          <span class="stats-kind">相册</span>
+                        </span>
+                        <span v-if="r.key && r.key !== r.name" class="stats-path" :title="r.key">{{ r.key }}</span>
+                      </span>
+                    </td>
+                    <td class="stats-num" data-label="分享"><span :class="{ 'stats-zero': !r.shares }">{{ statsNumText(r.shares) }}</span></td>
+                    <td class="stats-num" data-label="打开"><span :class="{ 'stats-zero': !r.opens }">{{ statsNumText(r.opens) }}</span></td>
+                    <td class="stats-num stats-downloads" data-label="下载">
+                      <span :class="{ 'stats-zero': !statsTotalDownloads(r) }">{{ statsNumText(statsTotalDownloads(r)) }}</span>
+                      <span v-if="statsTotalDownloads(r)" class="stats-dl-split">网页 {{ r.downloads }} · WebDAV {{ r.davDownloads || 0 }}</span>
+                    </td>
+                    <td class="stats-num stats-album-views" data-label="相册浏览">{{ r.albumViews || 0 }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </template>
+
+          <div v-if="!stats.rows.length" class="admin-empty">这个范围内还没有统计数据<br /><span>创建分享、访客打开分享页或下载文件后，这里会出现排行。</span></div>
         </div>
       </section>
 
@@ -1504,6 +1580,7 @@ export default {
     statsError: '',
     statsRange: '30d',
     statsSort: 'downloads',
+    statsTrendDay: '',
     statsRanges: [
       { id: 'today', label: '今天' },
       { id: '7d', label: '7 天' },
@@ -1586,28 +1663,90 @@ export default {
       ];
     },
 
-    statsTrendMax() {
+    // File and album trends are separate panels, each showing
+    // only the span that has its own data: leading/trailing
+    // all-zero days are folded away (the caption says how many).
+    statsFileTrendSeries() {
+      return this.statsTrendSpan((d) => (d.opens || 0)
+        + (d.downloads || 0) + (d.davDownloads || 0) > 0);
+    },
+    statsAlbumTrendSeries() {
+      return this.statsTrendSpan((d) => (d.albumViews || 0) > 0);
+    },
+    statsFileTrendFolded() {
       const series = (this.stats && this.stats.series) || [];
+      return Math.max(0, series.length
+        - this.statsFileTrendSeries.length);
+    },
+    statsAlbumTrendFolded() {
+      const series = (this.stats && this.stats.series) || [];
+      return Math.max(0, series.length
+        - this.statsAlbumTrendSeries.length);
+    },
+    statsFileTrendActive() {
+      return this.statsTrendActiveOf(this.statsFileTrendSeries);
+    },
+    statsAlbumTrendActive() {
+      return this.statsTrendActiveOf(this.statsAlbumTrendSeries);
+    },
+    statsFileTrendText() {
+      const d = this.statsFileTrendActive;
+      if (!d) return '';
+      return this.statsDayFull(d.day) + ' · 打开 ' + (d.opens || 0)
+        + ' · 下载 ' + ((d.downloads || 0) + (d.davDownloads || 0))
+        + '（网页 ' + (d.downloads || 0)
+        + ' · WebDAV ' + (d.davDownloads || 0) + '）';
+    },
+    statsAlbumTrendText() {
+      const d = this.statsAlbumTrendActive;
+      if (!d) return '';
+      return this.statsDayFull(d.day)
+        + ' · 相册浏览 ' + (d.albumViews || 0);
+    },
+    statsFileTrendMax() {
       let max = 0;
-      for (const d of series) {
-        max = Math.max(max, d.opens || 0, d.downloads || 0,
-          d.albumViews || 0);
+      for (const d of this.statsFileTrendSeries) {
+        max = Math.max(max, d.opens || 0,
+          (d.downloads || 0) + (d.davDownloads || 0));
       }
       return max;
     },
-    statsTrendLabel() {
-      const series = (this.stats && this.stats.series) || [];
-      if (!series.length) return '分享访问趋势';
-      const sum = (k) => series.reduce((a, d) => a + (d[k] || 0), 0);
-      return '分享访问趋势：打开 ' + sum('opens') + '，网页下载 '
-        + sum('downloads') + '，相册浏览 ' + sum('albumViews');
+    statsAlbumTrendMax() {
+      let max = 0;
+      for (const d of this.statsAlbumTrendSeries) {
+        max = Math.max(max, d.albumViews || 0);
+      }
+      return max;
     },
-    statsConversionText() {
-      const t = this.stats && this.stats.totals;
-      // 下载含直链下载（不经分享页），下载数超过打开数时
-      // 下载/打开不是转化率，显示 — 不误导（不再出现 1060%）。
-      if (!t || !t.opens || t.downloads > t.opens) return '—';
-      return Math.round(t.downloads / t.opens * 100) + '%';
+    // Album folders (any album views) rank in their own section;
+    // everything else is the file ranking. Sorting is display
+    // only over the rows already returned.
+    statsAlbumRows() {
+      const rows = ((this.stats && this.stats.rows) || [])
+        .filter((r) => (r.albumViews || 0) > 0);
+      return rows.sort((a, b) =>
+        (b.albumViews || 0) - (a.albumViews || 0)
+        || b.opens - a.opens || a.code.localeCompare(b.code));
+    },
+    statsFileRows() {
+      const rows = ((this.stats && this.stats.rows) || [])
+        .filter((r) => !(r.albumViews > 0));
+      const keyOf = {
+        downloads: (r) => this.statsTotalDownloads(r),
+        shares: (r) => r.shares,
+        opens: (r) => r.opens,
+      }[this.statsSort] || ((r) => this.statsTotalDownloads(r));
+      return rows.sort((a, b) => keyOf(b) - keyOf(a)
+        || this.statsTotalDownloads(b) - this.statsTotalDownloads(a)
+        || b.opens - a.opens || a.code.localeCompare(b.code));
+    },
+    statsSortNote() {
+      const names = {
+        downloads: '下载', shares: '分享次数', opens: '打开次数',
+      };
+      const name = names[this.statsSort] || '下载';
+      return (this.statsSort === 'downloads' ? '默认按' : '当前按')
+        + name + '从高到低';
     },
 
     // 存储已用百分比（不限量时为 0）。
@@ -2066,24 +2205,84 @@ export default {
     },
 
     setStatsSort(sort) {
-      if (this.statsSort === sort) return;
       this.statsSort = sort;
-      this.loadStats();
     },
 
-    // 统计排行：范围/排序参数直达服务端聚合接口。
-    statsBarHeight(n) {
-      const max = this.statsTrendMax;
+    statsTrendSpan(has) {
+      const series = (this.stats && this.stats.series) || [];
+      const first = series.findIndex(has);
+      if (first < 0) return [];
+      let last = series.length - 1;
+      while (last > first && !has(series[last])) last--;
+      return series.slice(first, last + 1);
+    },
+    statsTrendActiveOf(series) {
+      if (!series.length) return null;
+      return series.find((d) => d.day === this.statsTrendDay)
+        || series[series.length - 1];
+    },
+    statsTotalDownloads(r) {
+      return (r.downloads || 0) + (r.davDownloads || 0);
+    },
+    // 统计排行：范围走服务端聚合接口，排序为展示层重排。
+    statsBarHeight(n, max) {
       if (!max || !n) return '0%';
       return Math.max(4, Math.round(n / max * 100)) + '%';
     },
-    statsDayLabel(day) {
-      const series = (this.stats && this.stats.series) || [];
-      // Dense ranges label only the ends and every 7th day.
-      const idx = series.findIndex((d) => d.day === day);
-      if (series.length > 14 && idx % 7 !== 0
-        && idx !== series.length - 1) return '';
+    statsDayFull(day) {
+      const parts = String(day || '').split('-');
+      if (parts.length !== 3) return day || '';
+      return Number(parts[1]) + '月' + Number(parts[2]) + '日';
+    },
+    // Thin date labels to about eight, always keeping both ends;
+    // a label too close to the last one is dropped so labels
+    // never collide or clip at the chart edges.
+    statsDayLabel(day, idx, n) {
+      if (n <= 8) return day.slice(5).replace('-', '/');
+      const step = Math.ceil(n / 8);
+      const last = n - 1;
+      if (idx === 0 || idx === last) {
+        return day.slice(5).replace('-', '/');
+      }
+      if (idx % step !== 0 || last - idx < Math.ceil(step / 2)) {
+        return '';
+      }
       return day.slice(5).replace('-', '/');
+    },
+    // Zero reads as a faint dot so real numbers stand out.
+    statsNumText(n) {
+      return n ? String(n) : '·';
+    },
+    // Where this row's traffic came from, derived from the counts
+    // already returned (accounting itself is untouched). Downloads
+    // with no share-page opens never went through a share page.
+    statsSourceLabel(r) {
+      if (r.opens > 0 && r.downloads > r.opens) return '分享页+直链';
+      if (r.opens > 0) return '分享页';
+      if (r.downloads > 0) return '直链下载';
+      if ((r.davDownloads || 0) > 0) return 'WebDAV';
+      if ((r.albumViews || 0) > 0) return '相册分享';
+      if (r.shares > 0) return '已分享·未打开';
+      return '';
+    },
+    statsSourceClass(r) {
+      const label = this.statsSourceLabel(r);
+      if (label === '直链下载') return 'is-direct';
+      if (label === '分享页+直链') return 'is-mixed';
+      if (label === 'WebDAV') return 'is-dav';
+      return 'is-share';
+    },
+    statsSourceTitle(r) {
+      const label = this.statsSourceLabel(r);
+      if (label === '直链下载') {
+        return '没有打开分享页的记录，下载是直链来的';
+      }
+      if (label === '分享页+直链') {
+        return '下载比打开多，含直链下载';
+      }
+      if (label === '分享页') return '访客打开过分享页';
+      if (label === 'WebDAV') return '经 WebDAV 读取（含 OpenList 挂载）';
+      return '';
     },
     async loadStats() {
       if (this.statsLoading) return;
@@ -2107,6 +2306,11 @@ export default {
           return;
         }
         this.stats = data;
+        const series = data.series || [];
+        const active = [...series].reverse().find((d) =>
+          (d.opens || 0) + (d.downloads || 0)
+            + (d.davDownloads || 0) + (d.albumViews || 0) > 0);
+        this.statsTrendDay = active ? active.day : '';
       } catch (e) {
         this.statsError = '加载失败，请重试';
       } finally {
@@ -6722,7 +6926,7 @@ export default {
 .admin-page .stats-range-btn { border-radius: 50px; padding: 8px 18px; cursor: pointer; }
 .admin-page .stats-range-btn.on { background: rgb(44, 125, 134); color: #fff; }
 .admin-page .stats-refresh { margin-left: auto; border-radius: 50px; cursor: pointer; }
-.stats-totals { grid-template-columns: repeat(6, minmax(0, 1fr)); align-items: stretch; }
+.stats-totals { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; }
 .stats-totals .admin-ov-card { min-width: 0; }
 .stats-total-note { margin-top: 4px; font-size: 12px; line-height: 1.45; color: #5f6b72; }
 .stats-trend { margin: 14px 0; padding: 14px 16px 8px; border-radius: 14px; background: rgba(255, 255, 255, 0.75); }
@@ -6759,23 +6963,68 @@ export default {
 .stats-name { min-width: 0; }
 .stats-name { display: flex; align-items: center; gap: 12px; }
 .stats-name-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-.stats-name-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.stats-name-line { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; min-width: 0; }
 .stats-kind { flex: none; font-size: 12px; line-height: 1.5; padding: 1px 8px; border-radius: 50px; background: rgba(57, 144, 155, 0.12); color: rgb(44, 125, 134); white-space: nowrap; }
-.stats-file-name { flex: 0 1 auto; min-width: 0; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.stats-path { display: block; min-width: 0; font-size: 12px; color: #5f6b72; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.stats-code { white-space: nowrap; }
-.stats-code code { font-size: 13px; padding: 3px 8px; border-radius: 7px; background: rgba(57, 144, 155, 0.10); }
+.stats-file-name { flex: 0 1 auto; min-width: 0; font-weight: 650; overflow-wrap: anywhere; line-height: 1.45; }
+.stats-path { display: block; min-width: 0; font-size: 12px; color: #5f6b72; overflow-wrap: anywhere; line-height: 1.45; }
 .stats-num { text-align: right !important; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .stats-downloads { font-weight: bold; }
 .admin-page .stats-sort { display: inline-flex; align-items: center; justify-content: flex-end; width: 100%; background: none; padding: 2px 4px; font-size: 13px; color: inherit; cursor: pointer; border-radius: 6px; white-space: nowrap; }
 .admin-page .stats-sort:hover:not(:disabled) { background: rgba(57, 144, 155, 0.12); }
 .admin-page .stats-sort.on { color: rgb(44, 125, 134); font-weight: bold; }
-.stats-none { color: #8a959c; }
-.stats-conv { display: inline-flex; align-items: center; justify-content: flex-end; gap: 8px; }
-.stats-conv-bar { display: inline-block; width: 48px; height: 6px; border-radius: 50px; background: rgba(0, 0, 0, 0.10); overflow: hidden; }
-.stats-conv-fill { display: block; height: 100%; border-radius: 50px; background: rgb(57, 144, 155); }
+/* 统计排行展示层（2026-12-28）：四卡+次级行、来源标签、趋势
+   读数行、索引码复制、零值淡点。浅色显式字面值。 */
+.stats-intro { margin: 4px 0 2px; font-size: 14px; color: #4d5a61; }
+.stats-secondary { margin: -6px 2px 0; font-size: 13px; color: #5f6b72; }
+.stats-source { flex: none; font-size: 12px; line-height: 1.5; padding: 1px 8px; border-radius: 50px; white-space: nowrap; }
+.stats-source.is-share { background: rgba(34, 197, 94, 0.14); color: #146c2e; }
+.stats-source.is-direct { background: rgba(245, 158, 11, 0.18); color: #8a4b00; font-weight: 700; }
+.stats-source.is-mixed { background: rgba(245, 158, 11, 0.14); color: #8a4b00; }
+.stats-source.is-dav { background: rgba(124, 58, 237, 0.12); color: #5b21b6; }
+.stats-zero { color: #b3bcc2; }
+.stats-rank-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px 16px; flex-wrap: wrap; margin: 16px 2px 8px; font-size: 14px; font-weight: 600; }
+.stats-rank-legend { font-size: 12px; font-weight: 400; color: #5f6b72; }
+.stats-trend-readout { margin: 8px 0 0; font-size: 13px; font-weight: 600; color: #2c3e44; font-variant-numeric: tabular-nums; }
+.stats-trend-folded, .stats-trend-empty { margin: 4px 0 6px; font-size: 12px; color: #5f6b72; }
+.stats-trend-chart { padding: 0 14px; box-sizing: border-box; }
+.admin-page .stats-trend-col { background: none; border: none; padding: 0; margin: 0; font: inherit; color: inherit; cursor: pointer; border-radius: 8px 8px 0 0; min-height: 0; }
+.stats-trend-col:hover, .stats-trend-col:focus-visible { background: rgba(57, 144, 155, 0.08); }
+.stats-trend-col.on { background: rgba(57, 144, 155, 0.13); }
+.stats-trend-col.on .stats-trend-day { color: rgb(44, 125, 134); font-weight: 700; }
+.stats-trend-bars { display: flex; }
+.stats-trend-day { overflow: visible; }
+.stats-trend-col.is-first .stats-trend-day { text-align: left; }
+.stats-trend-col.is-last .stats-trend-day { text-align: right; }
+/* 统计分区（2026-12-28 纠正）：文件/相册趋势双面板、下载拆分
+   小字、排行列宽。 */
+.stats-trends { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 14px; margin: 14px 0; }
+.stats-trends .stats-trend { margin: 0; min-width: 0; }
+.stats-bar-single { width: 46%; max-width: 16px; }
+.stats-dl-split { display: block; margin-top: 2px; font-size: 12px; font-weight: 400; color: #5f6b72; white-space: nowrap; }
+.stats-album-views { font-weight: bold; }
+.stats-album-head { margin-top: 22px; }
+.stats-file-table, .stats-album-table { min-width: 620px; }
+.stats-file-table th:nth-child(3), .stats-file-table th:nth-child(4) { width: 84px; }
+.stats-file-table th:nth-child(5) { width: 150px; }
+.stats-album-table th:nth-child(3), .stats-album-table th:nth-child(4) { width: 84px; }
+.stats-album-table th:nth-child(5) { width: 150px; }
+.stats-album-table th:nth-child(6) { width: 96px; }
+@media (max-width: 900px) {
+  .stats-trends { grid-template-columns: minmax(0, 1fr); }
+}
 @media (max-width: 640px) {
-  .stats-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stats-totals { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .stats-totals .admin-ov-card { padding: 12px 10px; }
+  .stats-totals .admin-ov-num { font-size: 20px; }
+  .stats-file-table, .stats-album-table { min-width: 0; }
+  .stats-table.stats-album-table tbody tr { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .stats-table.stats-album-table td.stats-name { grid-column: 2 / 5; }
+  .stats-dl-split { white-space: normal; }
+}
+
+
+@media (max-width: 640px) {
+  .stats-totals { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .admin-page .stats-refresh { margin-left: 0; }
   /* 窄屏纵向布局下主区须撑满列宽，否则排行表 min-width 会把整页撑宽 */
   .admin-main { width: 100%; box-sizing: border-box; }
@@ -6996,8 +7245,6 @@ export default {
   .stats-table td.stats-rank { grid-column: 1; grid-row: 1; text-align: left !important; padding-top: 5px; }
   .stats-table td.stats-name { grid-column: 2 / 4; grid-row: 1; }
   .stats-table td.stats-name::before, .stats-table td.stats-rank::before,
-  .stats-table td.stats-code::before { content: none; }
-  .stats-table td.stats-code { grid-column: 1 / 4; grid-row: 2; }
   .stats-table td.stats-num {
     display: flex; flex-direction: column; align-items: flex-end; gap: 2px;
     text-align: right !important; font-size: 16px;
@@ -7006,8 +7253,6 @@ export default {
     content: attr(data-label); font-size: 12px; font-weight: 400;
     color: #5f6b72; white-space: nowrap;
   }
-  .stats-conv { flex-direction: row; }
-  .stats-conv-bar { display: none; }
   .stats-totals .admin-ov-label { font-size: 12px; }
 }
 /* 13 手机导航：边缘渐隐提示（滚到头自动消失） */
