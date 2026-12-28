@@ -2,7 +2,7 @@
   <div class="admin-page">
     <!-- 登录页：整页表单，杜绝遮罩冒泡误关 -->
     <div v-if="view === 'login'" class="admin-login">
-      <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261228-08" alt="" />FlarePan 管理后台</a></h1>
+      <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261228-09" alt="" />FlarePan 管理后台</a></h1>
       <form class="admin-form" @submit.prevent="doLogin">
         <label for="admin-login-user">账号
           <input id="admin-login-user" ref="loginUserInput" v-model="loginUser" placeholder="账号" autocomplete="username" autofocus />
@@ -30,7 +30,7 @@
     <!-- 控制台 -->
     <div v-else class="admin-console">
       <div class="admin-bar">
-        <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261228-08" alt="" />FlarePan 管理后台</a></h1>
+        <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261228-09" alt="" />FlarePan 管理后台</a></h1>
         <span v-if="user" class="admin-who">当前账号：{{ user }}</span>
         <button @click="doLogout" class="admin-btn">退出</button>
       </div>
@@ -395,35 +395,61 @@
       <!-- 分享页 -->
       <section v-if="tab === 'shares'">
         <h2>分享</h2>
-        <details class="admin-help"><summary>说明</summary><p>给受保护文件夹生成分享链接与提取码，访客不用登录，输对码就能浏览和下载该文件夹。提取码在每条分享的「链接管理」里随时可见、可编辑、可取消；改码或取消后旧码与旧带码链接立即失效，旧带码短链会自动删除，可一键生成新的。此功能上线前创建的分享，旧码会从带码短链自动找回显示；没有带码短链的，设置新码后即可见可编辑。</p></details>
         <div v-if="shareError" class="admin-error">{{ shareError }}</div>
         <div v-if="shareOk" class="admin-ok">{{ shareOk }}</div>
         <div v-if="shareWarn" class="admin-warn">{{ shareWarn }}</div>
-        <div class="admin-box">
+        <div class="admin-box share-create-box">
           <h3>新建分享</h3>
-          <div class="admin-row">
-            <span>文件夹：{{ shareForm.prefix || "未选择" }}</span>
-            <button @click="openPicker('share')">选择文件夹</button>
-            <label class="admin-sr-only" for="admin-share-code">提取码</label>
-            <input
-              id="admin-share-code"
-              v-model="shareForm.code"
-              autocomplete="off"
-              placeholder="提取码（留空自动生成，4-12 位字母数字）" :disabled="shareForm.noCode" />
-            <label class="admin-sr-only" for="admin-share-expires">有效期</label>
-            <select id="admin-share-expires" v-model="shareForm.expiresIn" aria-label="有效期">
-              <option value="30d">30 天</option>
-              <option value="7d">7 天</option>
-              <option value="permanent">永久</option>
-            </select>
-            <label class="share-nocode-label">
+          <div class="share-create">
+            <div class="share-create-field share-create-folder">
+              <span class="share-create-label" id="admin-share-folder-label">文件夹</span>
+              <button type="button" class="share-folder-field" aria-labelledby="admin-share-folder-label"
+                :title="shareForm.prefix || '未选择文件夹'" @click="openPicker('share')">
+                <span class="admin-perm-folder-icon"><MimeIcon folder :size="18" /></span>
+                <span class="share-folder-field-text">
+                  <span class="share-folder-field-name">{{ shareForm.prefix ? shareFolderName(shareForm.prefix) : '未选择文件夹' }}</span>
+                  <span v-if="shareForm.prefix" class="share-folder-field-path">{{ shareForm.prefix }}</span>
+                </span>
+                <span class="share-folder-field-action">{{ shareForm.prefix ? '更换' : '选择文件夹' }}</span>
+              </button>
+            </div>
+            <div class="share-create-field share-create-code">
+              <label class="share-create-label" for="admin-share-code">提取码</label>
+              <input
+                id="admin-share-code"
+                v-model="shareForm.code"
+                autocomplete="off"
+                placeholder="留空自动生成（4-12 位字母数字）" :disabled="shareForm.noCode" />
+            </div>
+            <div class="share-create-field share-create-expiry">
+              <span class="share-create-label" id="admin-share-expires-label">有效期</span>
+              <div class="admin-select">
+                <button type="button" class="admin-select-btn" aria-haspopup="listbox"
+                  :aria-expanded="openSelect === 'expiry'" aria-labelledby="admin-share-expires-label"
+                  @click="toggleSelect('expiry')" @keydown="onSelectBtnKeydown('expiry', $event)">
+                  <span class="admin-select-btn-label">{{ selectLabel(shareExpiryOptions, shareForm.expiresIn) }}</span>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
+                <div v-if="openSelect === 'expiry'" class="admin-select-menu" role="listbox" aria-label="有效期">
+                  <button v-for="o in shareExpiryOptions" :key="o.value" type="button" role="option"
+                    :aria-selected="shareForm.expiresIn === o.value"
+                    :class="{ on: shareForm.expiresIn === o.value }"
+                    @click="pickSelect('expiry', o.value)"
+                    @keydown="onSelectMenuKeydown($event)">
+                    <span>{{ o.label }}</span>
+                    <svg v-if="shareForm.expiresIn === o.value" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+            <label class="share-nocode-label share-create-nocode">
               <input type="checkbox" v-model="shareForm.noCode" />
               <span>无提取码</span>
             </label>
             <button
               @click="createShare"
               :disabled="shareBusy"
-              class="admin-btn-primary">生成分享</button>
+              class="admin-btn-primary share-create-btn">生成分享</button>
           </div>
         </div>
         <div v-if="shareResult" class="admin-box">
@@ -443,26 +469,90 @@
           </div>
         </div>
         <div v-if="shares.length" class="share-filter" role="toolbar" aria-label="分享筛选">
-          <label class="share-filter-field">
-            <span>文件夹</span>
-            <select v-model="shareFilterPrefix" aria-label="按文件夹筛选">
-              <option value="all">全部文件夹</option>
-              <option v-for="p in shareFilterPrefixes" :key="p" :value="p">{{ p }}</option>
-            </select>
-          </label>
-          <label class="share-filter-field">
-            <span>状态</span>
-            <select v-model="shareFilterStatus" aria-label="按状态筛选">
-              <option value="all">全部状态</option>
-              <option value="active">正常</option>
-              <option value="expired">已过期</option>
-              <option value="locked">已锁定</option>
-              <option value="disabled">已停用</option>
-            </select>
-          </label>
+          <div class="share-filter-field share-filter-folder">
+            <span id="share-filter-folder-label">文件夹</span>
+            <button type="button" ref="shareFilterBtn" class="admin-select-btn share-tree-btn"
+              aria-haspopup="tree" :aria-expanded="shareFilterOpen"
+              aria-labelledby="share-filter-folder-label"
+              :title="shareFilterPrefix === 'all' ? '全部文件夹' : shareFilterPrefix"
+              @click="toggleShareFilterPanel" @keydown="onShareFilterBtnKeydown">
+              <span class="admin-perm-folder-icon"><MimeIcon folder :size="16" /></span>
+              <span class="share-tree-btn-text">
+                <span class="share-tree-btn-name">{{ shareFilterLabel }}</span>
+                <span v-if="shareFilterPrefix !== 'all'" class="share-tree-btn-path">{{ shareFilterPrefix }}</span>
+              </span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <div v-if="shareFilterOpen" class="share-tree-panel">
+              <label class="admin-sr-only" for="share-filter-search">搜索文件夹</label>
+              <input id="share-filter-search" ref="shareFilterSearch" type="text"
+                v-model="shareFilterSearch" placeholder="搜索文件夹" autocomplete="off"
+                @keydown="onShareTreeKeydown" />
+              <ul class="share-tree" role="tree" aria-label="按文件夹筛选">
+                <li role="none">
+                  <button type="button" class="share-tree-main share-tree-all" role="treeitem"
+                    :aria-selected="shareFilterPrefix === 'all'"
+                    :class="{ on: shareFilterPrefix === 'all' }"
+                    @click="pickShareFilter('all')" @keydown="onShareTreeKeydown">
+                    <span class="share-tree-exp-spacer" aria-hidden="true"></span>
+                    <span class="admin-perm-folder-icon"><MimeIcon folder :size="16" /></span>
+                    <span class="share-tree-name">全部文件夹</span>
+                    <span class="share-tree-count">{{ shares.length }}</span>
+                    <svg v-if="shareFilterPrefix === 'all'" class="share-tree-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+                  </button>
+                </li>
+                <li v-for="row in shareFilterTreeRows" :key="row.prefix" role="none">
+                  <div class="share-tree-row" :style="{ paddingLeft: (row.depth * 18) + 'px' }">
+                    <button v-if="row.hasChildren && !shareFilterSearch.trim()" type="button"
+                      class="share-tree-exp" :aria-expanded="shareFilterExpanded[row.prefix] !== false"
+                      :aria-label="(shareFilterExpanded[row.prefix] !== false ? '收起 ' : '展开 ') + row.name"
+                      @click.stop="toggleShareFilterNode(row.prefix)">{{ shareFilterExpanded[row.prefix] !== false ? '▾' : '▸' }}</button>
+                    <span v-else class="share-tree-exp-spacer" aria-hidden="true"></span>
+                    <button type="button" class="share-tree-main" role="treeitem"
+                      :aria-selected="shareFilterPrefix === row.prefix"
+                      :class="{ on: shareFilterPrefix === row.prefix }"
+                      :title="row.prefix"
+                      @click="pickShareFilter(row.prefix)" @keydown="onShareTreeKeydown">
+                      <span class="admin-perm-folder-icon"><MimeIcon folder :size="16" /></span>
+                      <span class="share-tree-text">
+                        <span class="share-tree-name">{{ row.name }}</span>
+                        <span v-if="shareFilterSearch.trim()" class="share-tree-path">{{ row.prefix }}</span>
+                      </span>
+                      <span class="share-tree-count">{{ row.count }}</span>
+                      <svg v-if="shareFilterPrefix === row.prefix" class="share-tree-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+                    </button>
+                  </div>
+                </li>
+              </ul>
+              <div v-if="!shareFilterTreeRows.length" class="share-tree-empty">没有匹配的文件夹</div>
+            </div>
+          </div>
+          <div class="share-filter-field share-filter-status">
+            <span id="share-filter-status-label">状态</span>
+            <div class="admin-select">
+              <button type="button" class="admin-select-btn" aria-haspopup="listbox"
+                :aria-expanded="openSelect === 'status'" aria-labelledby="share-filter-status-label"
+                @click="toggleSelect('status')" @keydown="onSelectBtnKeydown('status', $event)">
+                <span class="admin-select-btn-label">{{ selectLabel(shareStatusOptions, shareFilterStatus) }}</span>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+              </button>
+              <div v-if="openSelect === 'status'" class="admin-select-menu" role="listbox" aria-label="按状态筛选">
+                <button v-for="o in shareStatusOptions" :key="o.value" type="button" role="option"
+                  :aria-selected="shareFilterStatus === o.value"
+                  :class="{ on: shareFilterStatus === o.value }"
+                  @click="pickSelect('status', o.value)"
+                  @keydown="onSelectMenuKeydown($event)">
+                  <span>{{ o.label }}</span>
+                  <svg v-if="shareFilterStatus === o.value" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+                </button>
+              </div>
+            </div>
+          </div>
           <span class="share-filter-count">{{ filteredShares.length }} / {{ shares.length }} 条</span>
           <button class="share-purge-btn" @click="purgeExpiredShares">清理已过期</button>
         </div>
+        <div v-if="shareFilterOpen || openSelect" class="share-pop-backdrop"
+          @click="shareFilterOpen = false; openSelect = ''"></div>
         <ul class="admin-list">
           <li v-for="s in filteredShares" :key="s.slug" class="share-row">
             <div class="share-card-head">
@@ -1555,6 +1645,22 @@ export default {
     shareBusy: false,
     shareFilterPrefix: 'all',
     shareFilterStatus: 'all',
+    shareFilterOpen: false,
+    shareFilterSearch: '',
+    shareFilterExpanded: {},
+    openSelect: '',
+    shareExpiryOptions: [
+      { value: '30d', label: '30 天' },
+      { value: '7d', label: '7 天' },
+      { value: 'permanent', label: '永久' },
+    ],
+    shareStatusOptions: [
+      { value: 'all', label: '全部状态' },
+      { value: 'active', label: '正常' },
+      { value: 'expired', label: '已过期' },
+      { value: 'locked', label: '已锁定' },
+      { value: 'disabled', label: '已停用' },
+    ],
     shareMenuSlug: null,
     // 统计排行（GET /api/admin/stats）：范围 + 排序都走服务端。
     stats: null,
@@ -1811,16 +1917,77 @@ export default {
       });
     },
 
-    shareFilterPrefixes() {
+    // 文件夹筛选数据源：只列真文件夹。分享 prefix 恒以 / 结尾，
+    // 文件分享（如 .mp3/.pdf）也带尾斜杠，绝不能直接当文件夹列出
+    // （旧 shareFilterPrefixes 把全部 prefix 平铺，文件混进筛选）。
+    // 真伪以 shareIsFolder 为准（服务端 kind：扩展名推断 + R2 head
+    // 精修，与 file-type 单一真相源一致）：文件夹分享取其自身及
+    // 全部祖先；文件分享只取其所在目录链（叶子文件本身不入树），
+    // 这样按所在文件夹仍能筛到该文件分享。
+    shareFilterFolders() {
       const seen = {};
-      this.shares.forEach((s) => { seen[s.prefix] = true; });
-      return Object.keys(seen).sort();
+      for (const s of this.shares) {
+        const parts = String(s.prefix || '').replace(/\/+$/, '')
+          .split('/').filter(Boolean);
+        const depth = this.shareIsFolder(s) ? parts.length
+          : parts.length - 1;
+        let acc = '';
+        for (let i = 0; i < depth; i++) {
+          acc += parts[i] + '/';
+          seen[acc] = true;
+        }
+      }
+      return Object.keys(seen).sort((a, b) => a.localeCompare(b, 'zh'));
+    },
+
+    shareFilterTreeRows() {
+      const folders = this.shareFilterFolders;
+      const countOf = (prefix) => this.shares.filter(
+        (s) => String(s.prefix || '').startsWith(prefix)).length;
+      const nameOf = (prefix) => prefix.replace(/\/+$/, '')
+        .split('/').pop() || prefix;
+      const q = this.shareFilterSearch.trim().toLowerCase();
+      if (q) {
+        return folders.filter((f) => f.toLowerCase().includes(q))
+          .map((f) => ({ prefix: f, name: nameOf(f), depth: 0,
+            hasChildren: false, count: countOf(f) }));
+      }
+      const children = {};
+      const roots = [];
+      for (const f of folders) {
+        const parts = f.replace(/\/+$/, '').split('/');
+        const parent = parts.length > 1
+          ? parts.slice(0, -1).join('/') + '/' : '';
+        if (parent && folders.includes(parent)) {
+          (children[parent] = children[parent] || []).push(f);
+        } else roots.push(f);
+      }
+      const rows = [];
+      const walk = (list, depth) => {
+        for (const f of list) {
+          const kids = children[f] || [];
+          rows.push({ prefix: f, name: nameOf(f), depth,
+            hasChildren: kids.length > 0, count: countOf(f) });
+          if (kids.length && this.shareFilterExpanded[f] !== false) {
+            walk(kids, depth + 1);
+          }
+        }
+      };
+      walk(roots, 0);
+      return rows;
+    },
+
+    shareFilterLabel() {
+      if (this.shareFilterPrefix === 'all') return '全部文件夹';
+      return this.shareFolderName(this.shareFilterPrefix);
     },
 
     filteredShares() {
       return this.shares.filter((s) => {
         if (this.shareFilterPrefix !== 'all'
-          && s.prefix !== this.shareFilterPrefix) return false;
+          && !String(s.prefix || '').startsWith(this.shareFilterPrefix)) {
+          return false;
+        }
         if (this.shareFilterStatus !== 'all'
           && this.shareStatus(s) !== this.shareFilterStatus) return false;
         return true;
@@ -4631,6 +4798,129 @@ export default {
     clearShareFilters() {
       this.shareFilterPrefix = 'all';
       this.shareFilterStatus = 'all';
+      this.shareFilterOpen = false;
+      this.openSelect = '';
+    },
+
+    shareFolderName(prefix) {
+      const clean = String(prefix || '').replace(/\/+$/, '');
+      return clean.split('/').pop() || clean || '根目录';
+    },
+
+    toggleShareFilterPanel() {
+      this.openSelect = '';
+      this.shareFilterOpen = !this.shareFilterOpen;
+      if (this.shareFilterOpen) {
+        this.shareFilterSearch = '';
+        this.$nextTick(() => {
+          if (this.$refs.shareFilterSearch) {
+            this.$refs.shareFilterSearch.focus();
+          }
+        });
+      }
+    },
+
+    pickShareFilter(prefix) {
+      this.shareFilterPrefix = prefix;
+      this.shareFilterOpen = false;
+      this.$nextTick(() => {
+        if (this.$refs.shareFilterBtn) this.$refs.shareFilterBtn.focus();
+      });
+    },
+
+    toggleShareFilterNode(prefix) {
+      this.shareFilterExpanded = {
+        ...this.shareFilterExpanded,
+        [prefix]: this.shareFilterExpanded[prefix] === false,
+      };
+    },
+
+    onShareFilterBtnKeydown(e) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (!this.shareFilterOpen) this.toggleShareFilterPanel();
+      }
+    },
+
+    // 树内键盘：上下移动焦点、Esc 关闭并回焦筛选按钮。
+    onShareTreeKeydown(e) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        this.shareFilterOpen = false;
+        this.$nextTick(() => {
+          if (this.$refs.shareFilterBtn) this.$refs.shareFilterBtn.focus();
+        });
+        return;
+      }
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+      const panel = e.target.closest('.share-tree-panel');
+      if (!panel) return;
+      const items = [...panel.querySelectorAll(
+        'input, .share-tree-main')];
+      const idx = items.indexOf(e.target);
+      if (idx < 0) return;
+      e.preventDefault();
+      const next = e.key === 'ArrowDown'
+        ? items[Math.min(idx + 1, items.length - 1)]
+        : items[Math.max(idx - 1, 0)];
+      if (next) next.focus();
+    },
+
+    selectLabel(options, value) {
+      const hit = options.find((o) => o.value === value);
+      return hit ? hit.label : value;
+    },
+
+    toggleSelect(name) {
+      this.shareFilterOpen = false;
+      this.openSelect = this.openSelect === name ? '' : name;
+    },
+
+    pickSelect(name, value) {
+      if (name === 'expiry') this.shareForm.expiresIn = value;
+      else if (name === 'status') this.shareFilterStatus = value;
+      this.openSelect = '';
+    },
+
+    onSelectBtnKeydown(name, e) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (this.openSelect !== name) this.openSelect = name;
+        this.$nextTick(() => {
+          const menu = e.target.closest('.admin-select')
+            .querySelector('.admin-select-menu');
+          const first = menu && (menu.querySelector('button.on')
+            || menu.querySelector('button'));
+          if (first) first.focus();
+        });
+      }
+    },
+
+    onSelectMenuKeydown(e) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        const wrap = e.target.closest('.admin-select');
+        this.openSelect = '';
+        this.$nextTick(() => {
+          const btn = wrap && wrap.querySelector('.admin-select-btn');
+          if (btn) btn.focus();
+        });
+        return;
+      }
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp'
+        && e.key !== 'Home' && e.key !== 'End') return;
+      const menu = e.target.closest('.admin-select-menu');
+      if (!menu) return;
+      const items = [...menu.querySelectorAll('button')];
+      const idx = items.indexOf(e.target);
+      e.preventDefault();
+      let next = null;
+      if (e.key === 'Home') next = items[0];
+      else if (e.key === 'End') next = items[items.length - 1];
+      else if (e.key === 'ArrowDown') {
+        next = items[Math.min(idx + 1, items.length - 1)];
+      } else next = items[Math.max(idx - 1, 0)];
+      if (next) next.focus();
     },
 
     async copyShareLink(s) {
@@ -5330,7 +5620,9 @@ export default {
     });
     this._onAdminKeydown = (e) => {
       if (e.key !== 'Escape') return;
-      if (this.confirmDialog) this.closeConfirmDialog();
+      if (this.shareFilterOpen || this.openSelect) {
+        this.shareFilterOpen = false; this.openSelect = '';
+      } else if (this.confirmDialog) this.closeConfirmDialog();
       else if (this.renameDialog) this.closeRenameDialog();
       else if (this.shareMenuSlug) this.shareMenuSlug = null;
       else if (this.pickerOpen) this.closePicker();
@@ -7622,5 +7914,223 @@ export default {
 }
 @media (prefers-reduced-motion: reduce) {
   .admin-perm-card-body, .admin-perm-chevron { transition: none; }
+}
+
+/* ==== 分享页优化（2026-12-28）：新建分享分行、文件夹树形筛选、
+   自研下拉。浅色一律显式字面值；星际覆盖在 skin-starship.css。 ==== */
+.share-create {
+  display: grid;
+  grid-template-columns: minmax(200px, 1fr) 168px auto auto;
+  grid-template-areas:
+    "folder folder folder folder"
+    "code expiry nocode generate";
+  gap: 12px 14px;
+  align-items: end;
+}
+.share-create-folder { grid-area: folder; }
+.share-create-code { grid-area: code; }
+.share-create-expiry { grid-area: expiry; }
+.share-create-nocode { grid-area: nocode; }
+.share-create-btn { grid-area: generate; }
+.share-create-field {
+  display: flex; flex-direction: column; gap: 5px; min-width: 0;
+}
+.share-create-label {
+  font-size: 12px; color: #4d5a61; line-height: 1.3;
+}
+.share-create-code input {
+  width: 100%; box-sizing: border-box; min-height: 44px;
+  background-color: rgba(255, 255, 255, 0.82);
+  border: 1px solid rgba(22, 48, 58, 0.16); border-radius: 14px;
+  padding: 10px 13px; font-size: 15px; color: #16303a;
+}
+.share-create-code input:disabled { opacity: 0.45; }
+.admin-page .share-folder-field {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  box-sizing: border-box; min-height: 52px; padding: 8px 14px;
+  text-align: left; cursor: pointer;
+  background: rgba(255, 255, 255, 0.82);
+  border: 1px solid rgba(22, 48, 58, 0.16); border-radius: 14px;
+  color: #16303a; box-shadow: 0 6px 18px -12px rgba(28, 78, 88, 0.35);
+}
+.admin-page .share-folder-field:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.95);
+}
+.share-folder-field-text {
+  flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px;
+}
+.share-folder-field-name {
+  font-size: 15px; font-weight: 600; line-height: 1.35;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.share-folder-field-path {
+  font-size: 12px; color: #5c6b70; line-height: 1.35;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.share-folder-field-action {
+  flex: none; font-size: 13px; font-weight: 600; color: #256b73;
+  background: rgba(57, 144, 155, 0.12); border-radius: 999px;
+  padding: 5px 12px; white-space: nowrap;
+}
+.share-nocode-label {
+  display: inline-flex; align-items: center; gap: 7px;
+  min-height: 44px; font-size: 14px; color: #2c454e;
+  cursor: pointer; white-space: nowrap;
+}
+.admin-page .share-create-btn {
+  min-height: 44px; padding: 10px 26px; white-space: nowrap;
+}
+.share-folder-field .admin-perm-folder-icon,
+.share-tree-btn .admin-perm-folder-icon,
+.share-tree-panel .admin-perm-folder-icon {
+  width: 24px; height: 24px; background: transparent; box-shadow: none;
+}
+.share-folder-field .admin-perm-folder-icon svg,
+.share-tree-btn .admin-perm-folder-icon svg,
+.share-tree-panel .admin-perm-folder-icon svg { fill: #20242a; }
+/* 自研下拉（有效期/状态）：按钮 + 浮层菜单，贴主题禁裸原生灰底 */
+.admin-select { position: relative; }
+.admin-page .admin-select-btn {
+  display: flex; align-items: center; gap: 8px; width: 100%;
+  box-sizing: border-box; min-height: 44px; padding: 10px 13px;
+  text-align: left; cursor: pointer; font-size: 15px; color: #16303a;
+  background: rgba(255, 255, 255, 0.82);
+  border: 1px solid rgba(22, 48, 58, 0.16); border-radius: 14px;
+  box-shadow: 0 6px 18px -12px rgba(28, 78, 88, 0.35);
+}
+.admin-page .admin-select-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.95);
+}
+.admin-select-btn > .admin-select-btn-label {
+  flex: 1; min-width: 0; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap;
+}
+.admin-select-btn > svg {
+  flex: none; width: 16px; height: 16px; color: #256b73;
+}
+.admin-select-menu {
+  position: absolute; left: 0; right: 0; top: calc(100% + 6px);
+  z-index: 31; padding: 6px; display: flex; flex-direction: column; gap: 2px;
+  background: rgba(250, 253, 253, 0.97);
+  backdrop-filter: blur(18px) saturate(1.4);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  border: 1px solid rgba(57, 144, 155, 0.22); border-radius: 14px;
+  box-shadow: 0 18px 40px -14px rgba(28, 78, 88, 0.45);
+}
+.admin-page .admin-select-menu button {
+  display: flex; align-items: center; gap: 8px; width: 100%;
+  box-sizing: border-box; min-height: 40px; padding: 8px 12px;
+  text-align: left; font-size: 14px; color: #16303a;
+  background: transparent; border: none; border-radius: 9px; cursor: pointer;
+}
+.admin-page .admin-select-menu button:hover,
+.admin-page .admin-select-menu button:focus-visible {
+  background: rgba(57, 144, 155, 0.12);
+}
+.admin-page .admin-select-menu button.on {
+  background: rgba(57, 144, 155, 0.16); font-weight: 700; color: #17444c;
+}
+.admin-select-menu button > span { flex: 1; min-width: 0; }
+.admin-select-menu button > svg {
+  flex: none; width: 16px; height: 16px; color: #256b73;
+}
+.share-pop-backdrop {
+  position: fixed; inset: 0; z-index: 30; background: transparent;
+}
+/* 文件夹树形筛选 */
+.share-filter-folder {
+  position: relative; flex: 1 1 300px; max-width: 440px;
+}
+.share-filter-status { flex: 0 1 168px; min-width: 140px; }
+.admin-page .share-tree-btn { min-height: 48px; }
+.share-tree-btn-text {
+  flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0;
+}
+.share-tree-btn-name {
+  font-size: 15px; font-weight: 600; line-height: 1.35;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.share-tree-btn-path {
+  font-size: 11.5px; color: #5c6b70; line-height: 1.3;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.share-tree-panel {
+  position: absolute; left: 0; top: calc(100% + 6px); z-index: 31;
+  width: min(440px, calc(100vw - 48px)); box-sizing: border-box;
+  padding: 10px; display: flex; flex-direction: column; gap: 8px;
+  background: rgba(250, 253, 253, 0.97);
+  backdrop-filter: blur(18px) saturate(1.4);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  border: 1px solid rgba(57, 144, 155, 0.22); border-radius: 16px;
+  box-shadow: 0 22px 48px -16px rgba(28, 78, 88, 0.5);
+}
+.share-tree-panel > input {
+  width: 100%; box-sizing: border-box; min-height: 42px;
+  background-color: rgba(255, 255, 255, 0.9);
+  border: 1px solid rgba(22, 48, 58, 0.16); border-radius: 12px;
+  padding: 9px 13px; font-size: 14px; color: #16303a;
+}
+.share-tree {
+  list-style: none; margin: 0; padding: 0;
+  max-height: min(46vh, 380px); overflow-y: auto;
+  display: flex; flex-direction: column; gap: 2px;
+}
+.share-tree-row { display: flex; align-items: center; min-width: 0; }
+.admin-page .share-tree-exp {
+  flex: none; width: 32px; height: 40px; min-height: 40px; padding: 0;
+  background: transparent; border: none; border-radius: 8px;
+  color: #4d6a70; font-size: 13px; cursor: pointer;
+}
+.admin-page .share-tree-exp:hover:not(:disabled) {
+  background: rgba(57, 144, 155, 0.12);
+}
+.share-tree-exp-spacer { flex: none; width: 32px; }
+.admin-page .share-tree-main {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px;
+  min-height: 40px; padding: 6px 10px; text-align: left;
+  background: transparent; border: none; border-radius: 10px;
+  font-size: 14px; color: #16303a; cursor: pointer;
+}
+.admin-page .share-tree-main:hover:not(:disabled),
+.admin-page .share-tree-main:focus-visible {
+  background: rgba(57, 144, 155, 0.10);
+}
+.admin-page .share-tree-main.on {
+  background: rgba(57, 144, 155, 0.16); font-weight: 700; color: #17444c;
+}
+.share-tree-text {
+  flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0;
+}
+.share-tree-name {
+  flex: 1; min-width: 0; line-height: 1.35;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.share-tree-text .share-tree-name { flex: none; }
+.share-tree-path {
+  font-size: 11.5px; font-weight: 400; color: #5c6b70; line-height: 1.3;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.share-tree-count {
+  flex: none; font-size: 12px; color: #4d6a70;
+  background: rgba(57, 144, 155, 0.10); border-radius: 999px;
+  padding: 1px 8px; font-variant-numeric: tabular-nums;
+}
+.share-tree-check { flex: none; width: 16px; height: 16px; color: #256b73; }
+.share-tree-empty {
+  padding: 14px 6px; text-align: center; font-size: 13px; color: #5c6b70;
+}
+@media (max-width: 768px) {
+  .share-create {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "folder folder"
+      "code code"
+      "expiry nocode"
+      "generate generate";
+  }
+  .admin-page .share-create-btn { width: 100%; }
+  .share-filter-folder { flex: 1 1 100%; max-width: none; }
+  .share-filter-status { flex: 1 1 150px; }
+  .share-tree-panel { width: 100%; }
 }
 </style>
