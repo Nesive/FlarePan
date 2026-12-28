@@ -273,6 +273,11 @@ html[data-skin="starship"] .ctrl-search input[type="search"] {
      28px 高盒子，行盒完整落入，手机端同样生效（仍 ≥16px，不触发 iOS 聚焦放大）。 */
   height: 28px;
   font-size: 18px;
+  line-height: 24px;
+  /* flex 子项默认 min-width:auto 会按 placeholder 撑宽溢出窄屏，
+     允许收缩，清除钮/计数出现时输入区让位而非挤出容器。 */
+  flex: 1;
+  min-width: 0;
 }
 html[data-skin="starship"] .chart {
   max-width: 1060px;

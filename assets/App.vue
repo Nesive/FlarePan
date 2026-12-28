@@ -110,13 +110,13 @@
         aria-label="回到网盘首页"
         @click.prevent="goHome">
         <img
-          src="/assets/homescreen.png?v=20261228-07"
+          src="/assets/homescreen.png?v=20261228-08"
           alt="FlarePan"
           style="height: 24px" />
         <h1 class="app-title" style="font-size: 20px;margin: 0 25px 0 8px; user-select: none;">FlarePan</h1>
       </a>
 
-      <span v-if="!shareMode || shareState === 'ready'" class="search-wrap">
+      <span v-if="!shareMode || shareState === 'ready'" class="search-wrap" :class="{ 'has-search': !!search }">
         <input
           type="search"
           v-model="search"
@@ -1275,7 +1275,7 @@ const PTR_MAX_PULL = 80;
 
 // 版本戳：与 assets/version.json、index/admin.html __PAN_VERSION
 // 同步 bump；不一致时前台挂载即循环 reload（2026-11-04 教训）。
-const APP_VERSION = '20261228-07';
+const APP_VERSION = '20261228-08';
 
 // 后台组件懒加载：前台访客不下载 Admin（预编译 .mjs + admin.css
 // 只在 /admin 入口加载），进后台才拉取。
@@ -1442,10 +1442,10 @@ export default {
     // 900/44KB）；URL 与 index.html 预加载完全一致，避免重复下载。
     backgroundImageUrl: (typeof window !== 'undefined'
         && window.innerWidth <= 768)
-      ? '/assets/bg-light-900.webp?v=20261228-07'
+      ? '/assets/bg-light-900.webp?v=20261228-08'
       : (typeof window !== 'undefined' && window.innerWidth <= 1280)
-        ? '/assets/bg-light-1280.webp?v=20261228-07'
-        : '/assets/bg-light-1600.webp?v=20261228-07',
+        ? '/assets/bg-light-1280.webp?v=20261228-08'
+        : '/assets/bg-light-1600.webp?v=20261228-08',
     // 转码用源文件 key（VideoPlayer 播错时凭它请求 /transcode/）。
     videoKey: '',
     // 站内 PDF 预览：浮层，不走新标签页，不碰播放器。
@@ -7171,6 +7171,12 @@ html[data-skin="starship"] .ship .dot:not(.dot-bad) {
 }
 .search-wrap input[type="search"] {
   min-height: 42px;
+}
+/* 清除钮+计数只在有搜索词时出现，右侧预留内边距也只在那时加。
+   此前恒定预留 118/104px，空态下 360px 安卓视口文字区只剩约
+   90px，placeholder「🍿 搜索当前分享」被截成「搜索当…」
+   （2026-12-28 安卓 Brave 实报；iOS 视口较宽未暴露）。 */
+.search-wrap.has-search input[type="search"] {
   padding-right: 118px;
 }
 .search-clear {
@@ -7427,7 +7433,7 @@ html[data-skin="starship"] .ship .dot:not(.dot-bad) {
 @media (max-width: 480px) {
   .chip-label { max-width: 110px; }
   .crumbs .here, .crumbs a, .crumbs .cur { max-width: 120px; }
-  .search-wrap input[type="search"] { padding-right: 104px; }
+  .search-wrap.has-search input[type="search"] { padding-right: 104px; }
   .search-wrap .search-clear { right: 64px; }
 }
 

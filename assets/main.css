@@ -101,6 +101,18 @@ input[type="search"] {
   box-sizing: border-box;
   /* iOS Safari：输入框字号 < 16px 时点按会整页放大，写死 16px 防放大。 */
   font-size: 16px;
+  /* 写死行高：ZhuZiAWan 与 emoji 回退字体在安卓 Chromium 的
+     normal 行盒高于内容区（42-16=26px），placeholder 会被上下
+     裁切；24px 行盒完整落入内容区，双端一致。 */
+  line-height: 24px;
+}
+/* 安卓 Chromium 的原生清除钮会与自有清除钮/计数叠在一起，
+   统一隐藏，只留自有控件（iOS 同样受益）。 */
+input[type="search"]::-webkit-search-cancel-button,
+input[type="search"]::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+  display: none;
 }
 .file-item {
   width: 100%;

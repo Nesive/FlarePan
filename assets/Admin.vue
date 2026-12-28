@@ -2,7 +2,7 @@
   <div class="admin-page">
     <!-- 登录页：整页表单，杜绝遮罩冒泡误关 -->
     <div v-if="view === 'login'" class="admin-login">
-      <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261228-07" alt="" />FlarePan 管理后台</a></h1>
+      <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261228-08" alt="" />FlarePan 管理后台</a></h1>
       <form class="admin-form" @submit.prevent="doLogin">
         <label for="admin-login-user">账号
           <input id="admin-login-user" ref="loginUserInput" v-model="loginUser" placeholder="账号" autocomplete="username" autofocus />
@@ -30,7 +30,7 @@
     <!-- 控制台 -->
     <div v-else class="admin-console">
       <div class="admin-bar">
-        <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261228-07" alt="" />FlarePan 管理后台</a></h1>
+        <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261228-08" alt="" />FlarePan 管理后台</a></h1>
         <span v-if="user" class="admin-who">当前账号：{{ user }}</span>
         <button @click="doLogout" class="admin-btn">退出</button>
       </div>
@@ -127,7 +127,7 @@
           <span class="admin-cwd" :title="cwd || '/'">当前目录：{{ cwd || "/" }}</span>
         </div>
         <div class="admin-file-toolbar">
-          <label class="admin-file-search">
+          <label class="admin-file-search" :class="{ 'has-search': !!fileSearch }">
             <span class="admin-sr-only">搜索全部文件</span>
             <input v-model="fileSearch" type="search" placeholder="搜索全部文件" aria-label="搜索全部文件" />
             <button v-if="fileSearch" type="button" class="admin-search-clear" aria-label="清除搜索" @click="fileSearch = ''">✕</button>
@@ -7052,7 +7052,10 @@ export default {
 .admin-file-search input {
   flex: 1; min-width: 0; width: 100%; box-sizing: border-box;
   background-color: #f5f5f5; border: none; border-radius: 16px;
-  padding: 10px 48px 10px 14px; font-size: 15px; color: #2c2c2c;
+  padding: 10px 14px; font-size: 16px; line-height: 24px; color: #2c2c2c;
+}
+.admin-file-search.has-search input {
+  padding-right: 48px;
 }
 .admin-page .admin-search-clear {
   position: absolute; right: 2px; width: 40px; min-height: 40px;
