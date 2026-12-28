@@ -24,7 +24,7 @@ export async function ensureAlbumTable(db) {
     'path TEXT PRIMARY KEY, title TEXT, subtitle TEXT, cover_key TEXT, ' +
     'default_view TEXT, guest_download INTEGER NOT NULL DEFAULT 1, ' +
     'sort TEXT, enabled INTEGER NOT NULL DEFAULT 1, updated_at INTEGER, ' +
-    'music_key TEXT)'
+    'music_key TEXT, preview_cover INTEGER NOT NULL DEFAULT 0)'
   ).run();
   // Pre-0016 installs: add the column once (duplicate-column error
   // on steady state is expected and ignored).
@@ -32,10 +32,27 @@ export async function ensureAlbumTable(db) {
     await db.prepare(
       'ALTER TABLE albums ADD COLUMN music_key TEXT').run();
   } catch (e) { /* already present */ }
+  // Pre-0017 installs: link-preview cover opt-in (default off;
+  // see utils/share-og.ts for the leak policy).
+  try {
+    await db.prepare(
+      'ALTER TABLE albums ADD COLUMN preview_cover ' +
+      'INTEGER NOT NULL DEFAULT 0').run();
+  } catch (e) { /* already present */ }
 }
 
+let albumColumnsReady = false;
 export async function listAlbumRows(db) {
   if (!db) return [];
+  // Self-heal missing columns on the READ path too (2026-12-28:
+  // production albums lacked music_key because migration 0016 was
+  // never applied and only the admin write path ensured columns,
+  // so a saved music choice could never take effect). Once per
+  // isolate; duplicate-column errors are ignored inside.
+  if (!albumColumnsReady) {
+    albumColumnsReady = true;
+    await ensureAlbumTable(db).catch(() => {});
+  }
   try {
     const res = await db.prepare('SELECT * FROM albums').all();
     return (res && res.results) || [];
@@ -63,6 +80,7 @@ export function publicAlbum(row, forPath) {
     defaultView: ALBUM_VIEWS.includes(row.default_view)
       ? row.default_view : 'waterfall',
     guestDownload: row.guest_download !== 0,
+    previewCover: row.preview_cover === 1,
     sort: ALBUM_SORTS.includes(row.sort) ? row.sort : 'date-desc',
     enabled: row.enabled !== 0,
     inherited: !!forPath && row.path !== forPath,

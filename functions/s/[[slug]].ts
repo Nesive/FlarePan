@@ -1,12 +1,21 @@
 // Share landing route. GET /s/<slug> serves the public SPA shell
 // (the precompiled index page) so the client-side share view can
-// read the slug from the path. The slug itself is never validated
-// here: the SPA asks /api/share/<slug> for validity and
-// /api/share/verify for the code, and the folder contents are only
-// ever served through the authenticated children/raw endpoints.
+// read the slug from the path, with server-rendered link-preview
+// meta (utils/share-og.ts): og:title is the album title / folder
+// name / file name, so a pasted share or short link previews as
+// the album instead of the generic drive title. The slug itself
+// is validated only for the preview lookup; the SPA still asks
+// /api/share/<slug> for validity and /api/share/verify for the
+// code, and folder contents are only ever served through the
+// authenticated children/raw endpoints. An unknown, disabled, or
+// expired share gets the untouched generic shell (no title leak).
 // Without this route, the static 404 page would redirect
 // /s/<slug> back to / and drop the slug. No-store: a share page
 // must never be cached across revocation.
+//
+// GET /s/<slug>/cover serves the single preview cover image when
+// the share is live and cover-eligible (no-code share, or the
+// album's 链接预览显示封面 opt-in); see serveShareCover.
 //
 // The shell comes from the ASSETS binding at '/' — NOT
 // '/index.html': Workers Assets answers /index.html with a 307
@@ -20,6 +29,9 @@
 // share pages still load no tracker.
 import { getShareRow } from '@/utils/read-auth';
 import { recordStatInBackground, statsCodeForKey } from '@/utils/share-stats';
+import {
+  escapeHtml, resolveSharePreview, serveShareCover, sharePreviewMeta,
+} from '@/utils/share-og';
 
 const ERROR_SHELL = `<!DOCTYPE html>
 <html lang="zh-CN">
@@ -34,7 +46,33 @@ const ERROR_SHELL = `<!DOCTYPE html>
 </html>
 `;
 
+function parseSlug(context) {
+  const segs = context.params.slug || [];
+  const parts = Array.isArray(segs) ? segs : [segs];
+  return {
+    slug: parts[0] || '',
+    cover: parts.length === 2 && parts[1] === 'cover',
+    validShape: parts.length === 1
+      || (parts.length === 2 && parts[1] === 'cover'),
+  };
+}
+
+async function liveShareRow(db, slug) {
+  const row = db ? await getShareRow(db, slug) : null;
+  if (!row || !row.enabled) return null;
+  const now = Math.floor(Date.now() / 1000);
+  if (row.expiresAt !== null && row.expiresAt <= now) return null;
+  return row;
+}
+
 export async function onRequestGet(context) {
+  const { slug, cover, validShape } = parseSlug(context);
+  const db = context.env['DB'] || null;
+  const bucket = context.env['BUCKET'] || null;
+  if (cover) {
+    const row = await liveShareRow(db, slug);
+    return serveShareCover(db, bucket, row, false);
+  }
   // Aggregate statistics: a live share page load counts as one
   // share_open on the folder's index code. Unknown/disabled/expired
   // slugs and crawler user agents never count; the extraction code
@@ -43,13 +81,8 @@ export async function onRequestGet(context) {
   // to be awaited serially before the shell fetch, adding their full
   // latency to share-page TTFB (2026-12-24 performance batch).
   const statsJob = (async () => {
-    const db = context.env['DB'] || null;
-    const segs = context.params.slug || [];
-    const slug = Array.isArray(segs) ? segs[0] || '' : segs || '';
-    const row = db ? await getShareRow(db, slug) : null;
-    const now = Math.floor(Date.now() / 1000);
-    if (row && row.enabled
-      && (row.expiresAt === null || row.expiresAt > now)) {
+    const row = await liveShareRow(db, slug);
+    if (row) {
       const folderCode = await statsCodeForKey(db, row.prefix, 'folder');
       if (folderCode) {
         recordStatInBackground(context, folderCode, 'share_open');
@@ -59,6 +92,14 @@ export async function onRequestGet(context) {
   if (typeof context.waitUntil === 'function') {
     context.waitUntil(statsJob);
   }
+  // Preview meta resolves in parallel with the shell fetch; any
+  // failure just leaves the generic shell untouched.
+  const previewJob = (async () => {
+    if (!validShape) return null;
+    const row = await liveShareRow(db, slug);
+    if (!row) return null;
+    return resolveSharePreview(db, bucket, row);
+  })().catch(() => null);
   let body = null;
   try {
     const url = new URL(context.request.url);
@@ -79,6 +120,17 @@ export async function onRequestGet(context) {
       },
     });
   }
+  const preview = await previewJob;
+  if (preview && preview.title) {
+    const origin = new URL(context.request.url).origin;
+    const head = '<title>' + escapeHtml(preview.title) + '</title>\n    '
+      + sharePreviewMeta(preview, origin, slug);
+    if (/<title>[^<]*<\/title>/.test(body)) {
+      body = body.replace(/<title>[^<]*<\/title>/, () => head);
+    } else {
+      body = body.replace('</head>', () => '    ' + head + '\n  </head>');
+    }
+  }
   return new Response(body, {
     headers: {
       'Content-Type': 'text/html; charset=utf-8',
@@ -87,7 +139,21 @@ export async function onRequestGet(context) {
   });
 }
 
+export async function onRequestHead(context) {
+  const { slug, cover } = parseSlug(context);
+  if (cover) {
+    const db = context.env['DB'] || null;
+    const bucket = context.env['BUCKET'] || null;
+    const row = await liveShareRow(db, slug);
+    return serveShareCover(db, bucket, row, true);
+  }
+  const res = await onRequestGet(context);
+  return new Response(null, { status: res.status,
+    headers: res.headers });
+}
+
 export async function onRequest(context) {
   if (context.request.method === 'GET') return onRequestGet(context);
+  if (context.request.method === 'HEAD') return onRequestHead(context);
   return new Response('Method Not Allowed', { status: 405 });
 }

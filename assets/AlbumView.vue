@@ -152,7 +152,7 @@
     </Teleport>
     <!-- 沉浸放映（原型 slideshow）：双层交叉淡入 + Ken Burns + 分段进度 -->
     <Teleport to="body">
-    <div v-if="showOn && showCurrent" class="alb-show" ref="showBox" role="dialog" aria-modal="true" aria-label="沉浸放映">
+    <div v-if="showOn && showCurrent" class="alb-show" ref="showBox" role="dialog" aria-modal="true" aria-label="沉浸放映" @pointerdown="onShowTap">
       <div class="alb-show-stage">
         <div v-for="layer in [0, 1]" :key="layer" class="alb-show-layer" :class="{ on: showLayer === layer, alt: layer === 1 }">
           <template v-if="showLayers[layer]">
@@ -191,7 +191,7 @@
         </div>
         <button type="button" class="alb-icon-btn" aria-label="下一张" @click="stepShow(1)"><svg viewBox="0 0 24 24"><path d="m9.5 5.5 6 6.5-6 6.5"/></svg></button>
         <template v-if="album.musicKey">
-          <button type="button" class="alb-icon-btn" :aria-label="musicOn ? '暂停背景音乐' : '播放背景音乐'" @click="toggleMusic">
+          <button type="button" class="alb-icon-btn" :class="{ 'alb-music-err': musicError }" :aria-label="musicError ? '背景音乐加载失败，点按重试' : (musicOn ? '暂停背景音乐' : '播放背景音乐')" :title="musicError ? '背景音乐加载失败，点按重试' : ''" @click="toggleMusic">
             <svg v-if="musicOn" viewBox="0 0 24 24"><path d="M9 18V6l10-2v11.5"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="15.5" r="2.5"/></svg>
             <svg v-else viewBox="0 0 24 24"><path d="M9 18V6l10-2v11.5"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="15.5" r="2.5"/><path d="m4 4 16 16"/></svg>
           </button>
@@ -248,7 +248,7 @@ export default {
       slideDir: 0, ratios: {}, exifInfo: null,
       thumbOverrides: {}, backfillDone: 0, backfillTotal: 0,
       viewerOriginal: false,
-      musicOn: false, musicVolume: 0.6,
+      musicOn: false, musicVolume: 0.6, musicError: false,
     };
   },
   computed: {
@@ -426,6 +426,7 @@ export default {
   beforeUnmount() {
     window.removeEventListener('keydown', this._onKey);
     this.stopShow();
+    if (this._showAudio) { this._showAudio.remove(); this._showAudio = null; }
     this._backfillStop = true;
     if (this._sentinelObserver) this._sentinelObserver.disconnect();
   },
@@ -823,26 +824,65 @@ export default {
     startMusic() {
       // Created and played synchronously inside the click handler
       // that opened the slideshow, so iOS Safari's user-gesture
-      // requirement for audio is satisfied. No music configured (or
-      // playback refused) stays silent, never an error.
+      // requirement for audio is satisfied. The element lives in
+      // the DOM (hidden): detached Audio elements are unreliable
+      // on iOS Safari. A failed element is recreated on retry
+      // instead of replaying a dead one, and failures surface on
+      // the music button instead of staying silently mute
+      // (2026-12-28 field report).
       if (!this.album.musicKey) return;
+      if (this._showAudio
+          && this._showAudioKey !== this.album.musicKey) {
+        this._showAudio.pause();
+        this._showAudio.remove();
+        this._showAudio = null;
+      }
       if (!this._showAudio) {
-        const audio = new Audio(this.rawUrl(this.album.musicKey));
+        const audio = document.createElement('audio');
+        audio.className = 'alb-show-audio';
+        audio.src = this.rawUrl(this.album.musicKey);
         audio.loop = true;
         audio.preload = 'auto';
-        audio.addEventListener('play', () => { this.musicOn = true; });
-        audio.addEventListener('pause', () => { this.musicOn = false; });
-        audio.addEventListener('error', () => { this.musicOn = false; });
+        audio.setAttribute('playsinline', '');
+        audio.addEventListener('play', () => {
+          this.musicOn = true; this.musicError = false;
+        });
+        audio.addEventListener('pause', () => {
+          this.musicOn = false;
+        });
+        audio.addEventListener('error', () => {
+          this.musicOn = false; this.musicError = true;
+        });
+        document.body.appendChild(audio);
         this._showAudio = audio;
+        this._showAudioKey = this.album.musicKey;
       }
+      this._showAudio.muted = false;
       this._showAudio.volume = this.musicVolume;
       const played = this._showAudio.play();
-      if (played && played.catch) played.catch(() => {
+      if (played && played.catch) played.catch((err) => {
         this.musicOn = false;
+        // Autoplay-policy refusal (slideshow auto-started without
+        // a gesture) is not a load failure: the first tap inside
+        // the slideshow retries via onShowTap.
+        if (!err || err.name !== 'NotAllowedError') {
+          this.musicError = true;
+        }
       });
+    },
+    onShowTap() {
+      if (this.showOn && this.album.musicKey && !this.musicOn
+          && !this.musicError) {
+        this.startMusic();
+      }
     },
     toggleMusic() {
       if (!this.album.musicKey) return;
+      if (this.musicError && this._showAudio) {
+        this._showAudio.remove();
+        this._showAudio = null;
+        this.musicError = false;
+      }
       if (this._showAudio && !this._showAudio.paused) {
         this._showAudio.pause();
       } else {
@@ -1192,7 +1232,7 @@ html[data-skin="starship"] .alb-badge-solid { background: #00e5ff; color: #03222
 .alb-ov-top { display: flex; align-items: center; gap: 12px; padding: 14px clamp(14px, 3vw, 28px); }
 .alb-counter { font-size: 13.5px; color: rgba(255,255,255,0.75); letter-spacing: 0.08em; white-space: nowrap; }
 .alb-ov-fname { font-size: 14.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.alb-icon-btn { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); color: #fff; cursor: pointer; transition: all 0.2s; flex: none; }
+.alb-icon-btn { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); color: #fff; cursor: pointer; transition: all 0.2s; flex: none; }
 .alb-icon-btn:hover { background: rgba(255,255,255,0.22); }
 .alb-icon-btn svg { width: 19px; height: 19px; }
 .alb-stage { position: relative; flex: 1; display: grid; place-items: center; min-height: 0; padding: 0 clamp(8px, 6vw, 92px); overflow: hidden; }
@@ -1242,8 +1282,10 @@ html[data-skin="starship"] .alb-badge-solid { background: #00e5ff; color: #03222
 .alb-show-bar { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; display: flex; align-items: center; gap: 12px; padding: 16px clamp(16px, 3vw, 30px) calc(16px + env(safe-area-inset-bottom, 0px)); }
 .alb-show-bar .alb-icon-btn svg { fill: currentColor; stroke: none; }
 .alb-music-vol { width: 84px; accent-color: #fff; cursor: pointer; }
-.alb-segments { flex: 1; display: flex; gap: 5px; }
-.alb-segments i { flex: 1; height: 3.5px; border-radius: 99px; background: rgba(255,255,255,0.3); overflow: hidden; position: relative; }
+.alb-show-audio { display: none; }
+.alb-icon-btn.alb-music-err { border-color: rgba(255,120,120,0.85); color: #ffb4b4; }
+.alb-segments { flex: 1; min-width: 0; display: flex; gap: 5px; }
+.alb-segments i { flex: 1; min-width: 0; height: 3.5px; border-radius: 99px; background: rgba(255,255,255,0.3); overflow: hidden; position: relative; }
 .alb-segments i b { position: absolute; inset: 0; background: #fff; transform-origin: left; transform: scaleX(0); }
 .alb-segments i.done b { transform: scaleX(1); }
 .alb-segments i.now b { animation: alb-seg-fill 3600ms linear both; }
@@ -1263,7 +1305,22 @@ html[data-skin="starship"] .alb-badge-solid { background: #00e5ff; color: #03222
   .alb-seg button { flex: 1; justify-content: center; padding: 8px 6px; }
   .alb-stage { padding: 0 6px; }
   .alb-main, .alb-main-video { max-height: calc(100dvh - 300px); }
-  .alb-nav { width: 38px; height: 38px; }
+  .alb-nav { width: 44px; height: 44px; }
+  /* Slideshow bar on phones: segments take their own row so
+     prev/pause/next/music can never be pushed off-screen by a
+     long segment strip (2026-12-28 field report); volume slider
+     hides (iOS ignores element volume anyway). */
+  .alb-show-bar { flex-wrap: wrap; gap: 8px 10px;
+    padding: 12px calc(14px + env(safe-area-inset-right, 0px))
+      calc(12px + env(safe-area-inset-bottom, 0px))
+      calc(14px + env(safe-area-inset-left, 0px)); }
+  .alb-show-bar .alb-segments { order: -1; flex-basis: 100%; }
+  .alb-show-bar .alb-icon-btn { width: 44px; height: 44px; }
+  .alb-show-bar .alb-music-vol { display: none; }
+  .alb-show-cap { bottom: calc(124px + env(safe-area-inset-bottom, 0px));
+    left: calc(18px + env(safe-area-inset-left, 0px));
+    right: calc(18px + env(safe-area-inset-right, 0px)); }
+  .alb-show-top { padding-top: calc(14px + env(safe-area-inset-top, 0px)); }
   .alb-exifbar { gap: 9px 18px; }
   .alb-exif-actions { margin-left: 0; width: 100%; }
   .alb-act { flex: 1; justify-content: center; padding: 10px 8px; }

@@ -121,23 +121,25 @@ export async function onRequestPost(context) {
     ? body.defaultView : 'waterfall';
   const sort = ALBUM_SORTS.includes(body.sort) ? body.sort : 'date-desc';
   const guest = body.guestDownload === false ? 0 : 1;
+  const previewCover = body.previewCover === true ? 1 : 0;
   const enabled = body.enabled === false ? 0 : 1;
   await ensureAlbumTable(db);
   await db.prepare(
     'INSERT INTO albums (path,title,subtitle,cover_key,default_view,' +
-    'guest_download,sort,enabled,updated_at,music_key) ' +
-    'VALUES (?,?,?,?,?,?,?,?,?,?) ' +
+    'guest_download,sort,enabled,updated_at,music_key,preview_cover) ' +
+    'VALUES (?,?,?,?,?,?,?,?,?,?,?) ' +
     'ON CONFLICT(path) DO UPDATE SET title=excluded.title,' +
     'subtitle=excluded.subtitle,cover_key=excluded.cover_key,' +
     'default_view=excluded.default_view,' +
     'guest_download=excluded.guest_download,sort=excluded.sort,' +
     'enabled=excluded.enabled,updated_at=excluded.updated_at,' +
-    'music_key=excluded.music_key'
+    'music_key=excluded.music_key,preview_cover=excluded.preview_cover'
   ).bind(path, title, subtitle, coverKey, view, guest, sort, enabled,
-    Date.now(), musicKey).run();
+    Date.now(), musicKey, previewCover).run();
   return json({ ok: true, album: publicAlbum({
     path, title, subtitle, cover_key: coverKey, default_view: view,
     guest_download: guest, sort, enabled, music_key: musicKey,
+    preview_cover: previewCover,
   }, path) });
 }
 

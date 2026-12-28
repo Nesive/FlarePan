@@ -84,6 +84,13 @@
             </div>
             <button type="button" class="alba-switch" role="switch" :aria-checked="String(form.guestDownload)" aria-label="允许访客下载原图" @click="form.guestDownload = !form.guestDownload"></button>
           </div>
+          <div class="alba-switch-row">
+            <div>
+              <div class="alba-switch-t">链接预览显示封面</div>
+              <div class="alba-switch-d">{{ form.previewCover ? '分享链接发到微信/Telegram 等，预览卡带封面图（带提取码也显示）' : '预览卡只显示相册标题；无提取码的分享仍带封面' }}</div>
+            </div>
+            <button type="button" class="alba-switch" role="switch" :aria-checked="String(form.previewCover)" aria-label="链接预览显示封面" @click="form.previewCover = !form.previewCover"></button>
+          </div>
           <label class="alba-field"><span>相册标题</span><input v-model="form.title" type="text" maxlength="40" placeholder="留空用文件夹名" /></label>
           <label class="alba-field"><span>副标题</span><input v-model="form.subtitle" type="text" maxlength="60" placeholder="例如：2026 年的旅行与日常" /></label>
           <div class="alba-field"><span>封面</span>
@@ -115,14 +122,14 @@
             <div v-if="form.musicKey" class="alba-music-now">
               <span class="alba-music-name">{{ form.musicKey.split('/').pop() }}</span>
               <audio :src="rawUrl(form.musicKey)" controls preload="none"></audio>
-              <button type="button" class="alba-btn ghost" @click="form.musicKey = ''">清除</button>
+              <button type="button" class="alba-btn ghost" @click="pickMusic('')">清除</button>
             </div>
             <p v-else class="alba-hint">未设置，放映时保持安静。可选网盘内任意音频，分享访客放映时同样播放。</p>
             <input v-model="musicSearch" type="text" placeholder="搜索网盘内音频" aria-label="搜索网盘内音频" />
             <div v-if="musicOptions.length" class="alba-music-list" role="listbox" aria-label="可选背景音乐">
               <button v-for="k in musicOptions" :key="k" type="button" role="option"
                 :class="{ on: form.musicKey === k }" :aria-selected="String(form.musicKey === k)"
-                @click="form.musicKey = k">
+                @click="pickMusic(k)">
                 <span>{{ k.split('/').pop() }}</span><small>{{ k }}</small>
               </button>
             </div>
@@ -160,6 +167,7 @@
               <span class="alba-chip">默认 {{ viewLabel(form.defaultView) }}</span>
               <span class="alba-chip">{{ sortLabel }}</span>
               <span class="alba-chip">{{ form.guestDownload ? '访客可下载原图' : '访客仅查看' }}</span>
+              <span class="alba-chip">{{ form.previewCover ? '链接预览带封面' : '链接预览仅标题' }}</span>
               <span v-if="form.musicKey" class="alba-chip">放映音乐 {{ form.musicKey.split('/').pop() }}</span>
             </div>
           </template>
@@ -199,7 +207,7 @@ export default {
       coverCandidates: [], coverThumbUrls: {}, mediaCounts: { photos: 0, videos: 0 },
       form: { enabled: true, title: '', subtitle: '', coverKey: '',
         musicKey: '', defaultView: 'waterfall', sort: 'date-desc',
-        guestDownload: true },
+        guestDownload: true, previewCover: false },
     };
   },
   computed: {
@@ -383,10 +391,11 @@ export default {
             subtitle: a.subtitle || '', coverKey: a.coverKey || '',
             musicKey: a.musicKey || '',
             defaultView: a.defaultView, sort: a.sort,
-            guestDownload: a.guestDownload }
+            guestDownload: a.guestDownload,
+            previewCover: !!a.previewCover }
         : { enabled: true, title: '', subtitle: '', coverKey: '',
             musicKey: '', defaultView: 'waterfall', sort: 'date-desc',
-            guestDownload: true };
+            guestDownload: true, previewCover: false };
       this.coverCandidates = [];
       this.mediaCounts = { photos: 0, videos: 0 };
       if (!this.selected) return;
@@ -422,7 +431,16 @@ export default {
         }
       } catch (e) { /* 封面候选拉不到不阻塞设置 */ }
     },
-    async save() {
+    // Music choice saves immediately (2026-12-28: picking a track
+    // and leaving without the save button silently lost it, and
+    // the slideshow stayed silent). Other fields save with it,
+    // matching the live preview the admin already sees.
+    pickMusic(key) {
+      this.form.musicKey = key;
+      this.save(key ? '背景音乐已保存，放映时自动播放'
+        : '背景音乐已清除');
+    },
+    async save(doneMsg) {
       this.busy = true; this.msg = '';
       try {
         const res = await fetch('/api/admin/albums', {
@@ -439,9 +457,9 @@ export default {
           else this.albums.push(data.album);
           this.albums.sort((a, b) => a.path.localeCompare(b.path));
         }
-        this.msg = this.form.enabled
+        this.msg = doneMsg || (this.form.enabled
           ? '已保存，打开该文件夹就是相册页'
-          : '已保存，该文件夹恢复普通列表（不再继承上级相册）';
+          : '已保存，该文件夹恢复普通列表（不再继承上级相册）');
       } catch (e) {
         this.msg = '保存失败，请重试';
       } finally { this.busy = false; }
