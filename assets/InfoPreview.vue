@@ -15,10 +15,10 @@
       </div>
       <div class="info-note">{{ note }}</div>
       <div class="info-actions">
-        <a v-if="!file.noDownload" class="info-btn info-btn-primary" :href="downloadUrl(file.url)" download>
+        <button v-if="!file.noDownload" type="button" class="info-btn info-btn-primary" @click="$emit('download', file)">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0 4.5-4.5M12 15 7.5 10.5M5 20h14"/></svg>
           <span>下载{{ file.sizeText ? ' · ' + file.sizeText : '' }}</span>
-        </a>
+        </button>
         <div class="info-actions-row">
           <a v-if="file.webViewLink" class="info-btn info-btn-secondary" :href="file.webViewLink" target="_blank" rel="noopener">在 Google Drive 中打开</a>
           <button class="info-btn info-btn-ghost" @click="$emit('close')">关闭</button>
@@ -49,7 +49,7 @@ export default {
     file: { type: Object, required: true },
   },
 
-  emits: ['close'],
+  emits: ['close', 'download'],
 
   methods: {
     downloadUrl,

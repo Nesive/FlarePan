@@ -110,7 +110,7 @@
         aria-label="回到网盘首页"
         @click.prevent="goHome">
         <img
-          src="/assets/homescreen.png?v=20261229-03"
+          src="/assets/homescreen.png?v=20261229-04"
           alt="FlarePan"
           style="height: 24px" />
         <h1 class="app-title" style="font-size: 20px;margin: 0 25px 0 8px; user-select: none;">FlarePan</h1>
@@ -349,7 +349,7 @@
         :album-folders="albumFolders" :share-mode="shareMode"
         :can-manage="canManageMain"
         @open-folder="onFolderClick" @open-other="openFile"
-        @download="downloadFile"
+        @download="(f, o) => downloadFile(f, o)"
         @copy-link="(f) => copyLink('/raw/' + f.key.split('/').map(encodeURIComponent).join('/'), 'file:' + f.key)"
         @refresh="refreshAlbum" />
       <ul v-if="!globalSearchActive && !album" class="file-list">
@@ -734,7 +734,12 @@
     <InfoPreview
       v-if="infoFile"
       :file="infoFile"
+      @download="downloadInfoFile"
       @close="closeInfo" />
+    <WechatGuide
+      v-if="wechatGuide"
+      :file="wechatGuide"
+      @close="wechatGuide = null" />
     <Dialog aria-label="分享文件夹" :model-value="showShareCreate" @update:model-value="($event) => { if (!$event) showShareCreate = false; }">
       <div class="dav-write-dialog">
         <div class="dav-modal-title">分享文件夹</div>
@@ -1011,6 +1016,8 @@ const VideoPlayer = defineAsyncComponent(() => import('./VideoPlayer.vue'));
 const TextPreview = defineAsyncComponent(() => import('./TextPreview.vue'));
 const ImagePreview = defineAsyncComponent(() => import('./ImagePreview.vue'));
 const AlbumView = defineAsyncComponent(() => import('./AlbumView.vue'));
+// 微信引导层懒加载：非微信或不下载时永不下发（2026-12-29）。
+const WechatGuide = defineAsyncComponent(() => import('./WechatGuide.vue'));
 const loadInfoPreview = () => import('./InfoPreview.vue');
 const InfoPreview = defineAsyncComponent(loadInfoPreview);
 // 挂载模块懒加载（2026-12-22 性能批次 A）：dav-mounts / drive-mounts
@@ -1275,7 +1282,7 @@ const PTR_MAX_PULL = 80;
 
 // 版本戳：与 assets/version.json、index/admin.html __PAN_VERSION
 // 同步 bump；不一致时前台挂载即循环 reload（2026-11-04 教训）。
-const APP_VERSION = '20261229-03';
+const APP_VERSION = '20261229-04';
 
 // 后台组件懒加载：前台访客不下载 Admin（预编译 .mjs + admin.css
 // 只在 /admin 入口加载），进后台才拉取。
@@ -1442,10 +1449,10 @@ export default {
     // 900/44KB）；URL 与 index.html 预加载完全一致，避免重复下载。
     backgroundImageUrl: (typeof window !== 'undefined'
         && window.innerWidth <= 768)
-      ? '/assets/bg-light-900.webp?v=20261229-03'
+      ? '/assets/bg-light-900.webp?v=20261229-04'
       : (typeof window !== 'undefined' && window.innerWidth <= 1280)
-        ? '/assets/bg-light-1280.webp?v=20261229-03'
-        : '/assets/bg-light-1600.webp?v=20261229-03',
+        ? '/assets/bg-light-1280.webp?v=20261229-04'
+        : '/assets/bg-light-1600.webp?v=20261229-04',
     // 转码用源文件 key（VideoPlayer 播错时凭它请求 /transcode/）。
     videoKey: '',
     // 站内 PDF 预览：浮层，不走新标签页，不碰播放器。
@@ -1465,6 +1472,7 @@ export default {
     imageIndex: 0,
     // 兜底卡片：无专属查看器的格式点开落到这里，站内给下载。
     infoFile: null,
+    wechatGuide: null,
     // ---- WebDAV 挂载（v1 只读）----
     // 配置只存 localStorage（davMounts）；当前挂载只存 sessionStorage。
     davMounts,
@@ -2141,7 +2149,42 @@ export default {
       }
     },
 
-    async downloadFile(item) {
+    // 微信内下载引导（2026-12-29 原型）：APK/大文件/不可预览格式
+    // 在微信里点下载会被拦或无反应，改弹引导层指向右上角菜单；
+    // 图片/音视频/PDF/文本等可预览或小文件不打扰，非微信直下。
+    wechatGuideFor(name, size, url) {
+      const ua = navigator.userAgent || '';
+      if (!/MicroMessenger/i.test(ua)) return null;
+      const ext = (String(name || '').split('.').pop() || '').toLowerCase();
+      const previewable = ['jpg','jpeg','png','gif','webp','avif','svg',
+        'mp3','m4a','aac','wav','ogg','flac','mp4','mov','webm','pdf',
+        'txt','md'].includes(ext);
+      const big = Number(size) >= 20 * 1024 * 1024;
+      if (ext !== 'apk' && previewable && !big) return null;
+      if (ext !== 'apk' && !big && ['doc','docx','xls','xlsx','ppt','pptx'].includes(ext)) return null;
+      return {
+        name: name || '文件',
+        ext: (ext || 'FILE').toUpperCase().slice(0, 5),
+        isApk: ext === 'apk',
+        isIOS: /iPhone|iPad|iPod/i.test(ua),
+        sizeText: size ? this.formatSize(size) : '',
+        url: new URL(url, window.location.origin).href,
+      };
+    },
+
+    downloadInfoFile(file) {
+      const guide = this.wechatGuideFor(file.name, file.size, downloadUrl(file.url));
+      if (guide) { this.infoFile = null; this.wechatGuide = guide; return; }
+      const a = document.createElement('a');
+      a.href = downloadUrl(file.url);
+      a.download = '';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      showPanToast('已开始下载');
+    },
+
+    async downloadFile(item, opts) {
       // 右键菜单下载：先预检，401 弹登录框、登录成功后继续下载；
       // 已登录或公开文件直接触发浏览器下载（保留 download 行为，
       // 不加 target="_blank"：iOS 会忽略 download 并新标签页打开）。
@@ -2161,8 +2204,14 @@ export default {
       }
       const st = await this.precheckRaw(key);
       if (st === 401) {
-        this.openLoginModal(() => this.downloadFile(item));
+        this.openLoginModal(() => this.downloadFile(item, opts));
         return;
+      }
+      if (!opts || !opts.skipWechatGuide) {
+        const guide = this.wechatGuideFor(
+          this.fileDisplayName(item), item.size,
+          downloadUrl('/raw/' + key.split('/').map(encodeURIComponent).join('/')));
+        if (guide) { this.wechatGuide = guide; return; }
       }
       const a = document.createElement('a');
       a.href = downloadUrl('/raw/' + key.split('/').map(encodeURIComponent).join('/'));
@@ -2170,6 +2219,7 @@ export default {
       document.body.appendChild(a);
       a.click();
       a.remove();
+      if (!opts || !opts.quiet) showPanToast('已开始下载');
     },
 
 
@@ -5534,6 +5584,7 @@ export default {
         key: file.key,
         name: this.fileDisplayName(file),
         sizeText: this.fileSizeText(file),
+        size: file.size || 0,
         type: this.fileContentType(file),
         url: this.fileViewUrl(file),
         webViewLink: (file.customMetadata && file.customMetadata.webViewLink) || '',
@@ -5871,6 +5922,7 @@ export default {
     ImagePreview,
     InfoPreview,
     AlbumView,
+    WechatGuide,
   },
 };
 </script>

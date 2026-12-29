@@ -30,6 +30,7 @@
         <button type="button" :class="{ on: view === 'timeline' }" @click="setView('timeline')"><svg viewBox="0 0 24 24"><path d="M6 3v18"/><circle cx="6" cy="7" r="2"/><circle cx="6" cy="16.5" r="2"/><path d="M11 7h9M11 16.5h6"/></svg>时间线</button>
         <button type="button" @click="startShow"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="13" rx="2.5"/><path d="m10.5 9 4.5 2.5-4.5 2.5Z"/><path d="M8.5 21h7"/></svg>沉浸放映</button>
       </div>
+      <button v-if="canDownload" type="button" class="alb-select-btn" :class="{ on: selectMode }" @click="toggleSelectMode">{{ selectMode ? '取消选择' : '多选保存' }}</button>
       <span class="alb-spacer"></span>
       <span v-if="backfillTotal && !shareMode" class="alb-sort-note">正在生成缩略图 {{ backfillDone }}/{{ backfillTotal }}</span>
       <span class="alb-sort-note"><svg viewBox="0 0 24 24"><path d="M7 4v13m0 0L3.8 13.8M7 17l3.2-3.2M17 20V7m0 0 3.2 3.2M17 7l-3.2 3.2"/></svg>{{ sortLabel }}</span>
@@ -37,7 +38,7 @@
 
     <div v-if="view === 'waterfall'" class="alb-masonry">
       <button v-for="(f, i) in visibleMedia" :key="f.key" type="button" class="alb-tile"
-        :style="{ '--i': i }" :aria-label="baseName(f.key)" @click="openViewer(f)">
+        :style="{ '--i': i }" :aria-label="baseName(f.key)" @click="tileClick(f)">
         <img v-if="isPhoto(f) && !isHeic(f)" :src="thumbUrl(f)" :alt="baseName(f.key)" :loading="i < 6 ? 'eager' : 'lazy'" :fetchpriority="i < 2 ? 'high' : 'auto'" decoding="async" :width="tileW(f)" :height="tileH(f)" @load="onTileLoad(f, $event)" />
         <img v-else-if="isVideo(f) && posterUrl(f)" :src="posterUrl(f)" :alt="baseName(f.key)" loading="lazy" decoding="async" />
         <video v-else-if="isVideo(f)" :src="rawUrl(f.key) + '#t=0.1'" preload="metadata" muted playsinline @loadedmetadata="onVideoMeta(f, $event)"></video>
@@ -45,6 +46,7 @@
         <span v-if="album.coverKey && f.key === album.coverKey" class="alb-cover-flag"><svg viewBox="0 0 24 24"><path d="m12 4 2.3 4.8 5.2.7-3.8 3.6.9 5.2L12 15.8l-4.6 2.5.9-5.2L4.5 9.5l5.2-.7Z"/></svg>封面</span>
         <span v-if="isVideo(f)" class="alb-play-orb"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5Z"/></svg></span>
         <span v-if="isVideo(f)" class="alb-dur"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5Z"/></svg>{{ durations[f.key] || '视频' }}</span>
+        <span v-if="selectMode" class="alb-check" :class="{ on: selectedKeys[f.key] }"><svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span>
         <span class="alb-shade"></span>
         <span class="alb-cap"><span class="alb-cap-t">{{ baseName(f.key) }}</span><span class="alb-cap-d">{{ capDate(f) }}</span></span>
       </button>
@@ -63,7 +65,7 @@
         <div class="alb-tl-grid">
           <button v-for="(f, i) in g.items" :key="f.key" type="button" class="alb-tile alb-tile-tl"
             :class="{ wide: ratios[f.key] > 1.45 }" :style="{ '--i': i }"
-            :aria-label="baseName(f.key)" @click="openViewer(f)">
+            :aria-label="baseName(f.key)" @click="tileClick(f)">
             <img v-if="isPhoto(f) && !isHeic(f)" :src="thumbUrl(f)" :alt="baseName(f.key)" :loading="i < 6 ? 'eager' : 'lazy'" :fetchpriority="i < 2 ? 'high' : 'auto'" decoding="async" :width="tileW(f)" :height="tileH(f)" @load="onTileLoad(f, $event)" />
             <img v-else-if="isVideo(f) && posterUrl(f)" :src="posterUrl(f)" :alt="baseName(f.key)" loading="lazy" decoding="async" />
         <video v-else-if="isVideo(f)" :src="rawUrl(f.key) + '#t=0.1'" preload="metadata" muted playsinline @loadedmetadata="onVideoMeta(f, $event)"></video>
@@ -71,7 +73,8 @@
             <span v-if="album.coverKey && f.key === album.coverKey" class="alb-cover-flag"><svg viewBox="0 0 24 24"><path d="m12 4 2.3 4.8 5.2.7-3.8 3.6.9 5.2L12 15.8l-4.6 2.5.9-5.2L4.5 9.5l5.2-.7Z"/></svg>封面</span>
             <span v-if="isVideo(f)" class="alb-play-orb"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5Z"/></svg></span>
             <span v-if="isVideo(f)" class="alb-dur"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5Z"/></svg>{{ durations[f.key] || '视频' }}</span>
-            <span class="alb-shade"></span>
+            <span v-if="selectMode" class="alb-check" :class="{ on: selectedKeys[f.key] }"><svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span>
+        <span class="alb-shade"></span>
             <span class="alb-cap"><span class="alb-cap-t">{{ baseName(f.key) }}</span><span class="alb-cap-d">{{ capDate(f) }}</span></span>
           </button>
         </div>
@@ -141,14 +144,38 @@
         <div v-if="exifPlaceText" class="alb-exif-item"><svg viewBox="0 0 24 24"><path d="M12 21s-6.5-5.4-6.5-10.4A6.5 6.5 0 0 1 12 4a6.5 6.5 0 0 1 6.5 6.6C18.5 15.6 12 21 12 21Z"/><circle cx="12" cy="10.4" r="2.3"/></svg><span><small>地点</small>{{ exifPlaceText }}</span></div>
         <div class="alb-exif-item"><svg viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6Z"/><path d="M14 3v4h4"/></svg><span><small>文件</small>{{ formatSize(current.size) }}<template v-if="isVideo(current) && durations[current.key]"> · {{ durations[current.key] }}</template></span></div>
         <div class="alb-exif-actions">
-          <button v-if="canDownload" type="button" class="alb-act primary" @click="$emit('download', current)"><svg viewBox="0 0 24 24"><path d="M12 4v11m0 0 4.5-4.5M12 15 7.5 10.5M4.5 19.5h15"/></svg>下载原图</button>
+          <button v-if="canDownload" type="button" class="alb-act primary" @click="saveCurrent"><svg viewBox="0 0 24 24"><path d="M12 4v11m0 0 4.5-4.5M12 15 7.5 10.5M4.5 19.5h15"/></svg>保存原图</button>
           <button type="button" class="alb-act" @click="$emit('copy-link', current)"><svg viewBox="0 0 24 24"><path d="M10.5 13.5a4 4 0 0 0 5.7 0l3-3a4 4 0 1 0-5.7-5.7l-1.5 1.5"/><path d="M13.5 10.5a4 4 0 0 0-5.7 0l-3 3a4 4 0 1 0 5.7 5.7l1.5-1.5"/></svg>复制链接</button>
           <button v-if="canManage && isPhoto(current)" type="button" class="alb-act" @click="setCover(current)"><svg viewBox="0 0 24 24"><path d="m12 4 2.3 4.8 5.2.7-3.8 3.6.9 5.2L12 15.8l-4.6 2.5.9-5.2L4.5 9.5l5.2-.7Z"/></svg>设为封面</button>
         </div>
       </div>
+      <div v-if="saveHint" class="alb-save-hint" @click="saveHint = false">
+        <span class="alb-save-ring"><i></i></span>
+        <b>长按图片保存到相册</b>
+        <small>在弹出的菜单里选择「保存图片」</small>
+      </div>
       <div v-if="coverMsg" class="alb-toast">{{ coverMsg }}</div>
     </div>
 
+    </Teleport>
+    <Teleport to="body">
+      <div v-if="selectMode" class="alb-batch-bar" role="region" aria-label="批量保存">
+        <span>已选 {{ selectedCount }} 张</span>
+        <button type="button" class="alb-batch-clear" @click="selectedKeys = {}">清空</button>
+        <button type="button" class="alb-batch-save" :disabled="!selectedCount" @click="saveSelected">保存已选</button>
+      </div>
+      <div v-if="batchSheet" class="alb-batch-sheet" role="dialog" aria-modal="true" aria-label="批量保存说明">
+        <div class="alb-batch-shade" @click="batchSheet = false"></div>
+        <div class="alb-batch-card">
+          <h2>微信内逐张保存</h2>
+          <p>微信里无法一次保存多张。点「开始逐张保存」后，长按图片保存到相册，再滑到下一张。</p>
+          <div class="alb-batch-actions">
+            <button type="button" class="alb-batch-ghost" @click="batchSheet = false">取消</button>
+            <button type="button" class="alb-batch-save" @click="startBatchSave">开始逐张保存</button>
+          </div>
+        </div>
+      </div>
+      <div v-if="saveToast" class="alb-save-toast" role="status">{{ saveToast }}</div>
     </Teleport>
     <!-- 沉浸放映（原型 slideshow）：双层交叉淡入 + Ken Burns + 分段进度 -->
     <Teleport to="body">
@@ -249,6 +276,8 @@ export default {
       thumbOverrides: {}, backfillDone: 0, backfillTotal: 0,
       viewerOriginal: false,
       musicOn: false, musicVolume: 0.6, musicError: false,
+      selectMode: false, selectedKeys: {}, saveHint: false,
+      batchSheet: false, saveToast: '',
     };
   },
   computed: {
@@ -314,6 +343,9 @@ export default {
     },
     current() {
       return this.viewerIndex >= 0 ? this.media[this.viewerIndex] : null;
+    },
+    selectedCount() {
+      return Object.keys(this.selectedKeys).filter((k) => this.selectedKeys[k]).length;
     },
     canDownload() {
       // 分享访客受「访客下载」开关控制；登录账号不受影响。
@@ -606,6 +638,53 @@ export default {
       }, { rootMargin: '1200px' });
       this._sentinelObserver.observe(el);
     },
+    isWechat() { return /MicroMessenger/i.test(navigator.userAgent || ''); },
+    tileClick(f) {
+      if (!this.selectMode) { this.openViewer(f); return; }
+      this.selectedKeys = { ...this.selectedKeys,
+        [f.key]: !this.selectedKeys[f.key] };
+    },
+    toggleSelectMode() {
+      this.selectMode = !this.selectMode;
+      if (!this.selectMode) this.selectedKeys = {};
+    },
+    showSaveToast(text) {
+      this.saveToast = text;
+      clearTimeout(this._saveToastTimer);
+      this._saveToastTimer = setTimeout(() => { this.saveToast = ''; }, 2600);
+    },
+    saveCurrent() {
+      if (!this.current) return;
+      if (this.isWechat() && this.isPhoto(this.current) && !this.isHeic(this.current)) {
+        this.viewerOriginal = true;
+        this.saveHint = true;
+        return;
+      }
+      this.$emit('download', this.current,
+        { skipWechatGuide: true, quiet: true });
+      this.coverMsg = '已开始保存原图';
+    },
+    saveSelected() {
+      const list = this.media.filter((f) => this.selectedKeys[f.key]);
+      if (!list.length) return;
+      if (this.isWechat()) { this.batchSheet = true; return; }
+      list.forEach((f, i) => {
+        setTimeout(() => this.$emit('download', f,
+          { skipWechatGuide: true, quiet: true }), i * 400);
+      });
+      this.showSaveToast('已开始保存 ' + list.length + ' 张');
+      this.toggleSelectMode();
+    },
+    startBatchSave() {
+      const first = this.media.find((f) => this.selectedKeys[f.key]);
+      this.batchSheet = false;
+      if (!first) return;
+      this.openViewer(first);
+      if (this.isPhoto(first) && !this.isHeic(first)) {
+        this.viewerOriginal = true;
+        this.saveHint = true;
+      }
+    },
     openViewer(f) {
       this.viewerIndex = this.media.findIndex((m) => m.key === f.key);
       this.zoom = 1; this.panX = 0; this.panY = 0;
@@ -627,7 +706,7 @@ export default {
         }
       });
     },
-    closeViewer() { this.viewerIndex = -1; document.body.style.overflow = ''; },
+    closeViewer() { this.viewerIndex = -1; this.saveHint = false; document.body.style.overflow = ''; },
     step(d) {
       if (!this.media.length) return;
       this.viewerIndex = (this.viewerIndex + d + this.media.length)
@@ -1325,6 +1404,35 @@ html[data-skin="starship"] .alb-badge-solid { background: #00e5ff; color: #03222
   .alb-exif-actions { margin-left: 0; width: 100%; }
   .alb-act { flex: 1; justify-content: center; padding: 10px 8px; }
 }
+.alb-select-btn { padding: 8px 16px; border-radius: 999px; border: 1px solid var(--alb-line); background: var(--alb-glass-strong); color: var(--alb-ink2); font: inherit; font-size: 13.5px; cursor: pointer; min-height: 38px; }
+.alb-select-btn.on { background: var(--alb-accent); color: var(--alb-on-accent); }
+.alb-check { position: absolute; top: 10px; right: 10px; z-index: 3; width: 28px; height: 28px; border-radius: 50%; border: 2px solid rgba(255,255,255,.9); background: rgba(8,24,29,.35); color: transparent; display: flex; align-items: center; justify-content: center; }
+.alb-check svg { width: 16px; height: 16px; }
+.alb-check.on { background: var(--alb-accent); color: #fff; }
+.alb-main { -webkit-touch-callout: default; }
+.alb-save-hint { position: absolute; inset: 0; z-index: 6; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: #fff; background: rgba(4,16,20,.45); text-align: center; animation: alb-rise .3s ease both; }
+.alb-save-hint b { font-size: 20px; }
+.alb-save-hint small { color: rgba(255,255,255,.85); font-size: 13px; }
+.alb-save-ring { position: relative; width: 64px; height: 64px; border-radius: 50%; border: 2px solid rgba(255,255,255,.9); margin-bottom: 6px; }
+.alb-save-ring i { position: absolute; inset: -2px; border-radius: 50%; border: 2px solid rgba(255,255,255,.9); animation: alb-save-pulse 1.6s ease-out infinite; }
+@keyframes alb-save-pulse { 0% { transform: scale(.8); opacity: 1; } 100% { transform: scale(1.35); opacity: 0; } }
+.alb-batch-bar { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 900; display: flex; align-items: center; gap: 14px; padding: 10px 12px 10px 20px; border-radius: 999px; background: rgba(10,28,34,.94); color: #fff; box-shadow: 0 18px 44px -12px rgba(0,0,0,.55); font-family: "ZhuZiAWan", -apple-system, sans-serif; white-space: nowrap; }
+.alb-batch-clear { background: none; border: 0; color: rgba(255,255,255,.75); font: inherit; cursor: pointer; min-height: 40px; }
+.alb-batch-save { border: 0; border-radius: 999px; padding: 10px 20px; background: #2f8b96; color: #fff; font: inherit; font-weight: 700; cursor: pointer; min-height: 44px; }
+.alb-batch-save:disabled { opacity: .45; cursor: default; }
+.alb-batch-sheet { position: fixed; inset: 0; z-index: 1100; font-family: "ZhuZiAWan", -apple-system, sans-serif; }
+.alb-batch-shade { position: absolute; inset: 0; background: rgba(8,20,24,.66); }
+.alb-batch-card { position: absolute; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); width: min(400px, calc(100vw - 40px)); box-sizing: border-box; padding: 22px; border-radius: 24px; background: rgba(255,255,255,.96); color: #173f45; box-shadow: 0 24px 60px rgba(0,0,0,.35); animation: alb-batch-rise .34s cubic-bezier(.22,.9,.3,1) both; }
+@keyframes alb-batch-rise { from { opacity: 0; transform: translate(-50%, 16px); } to { opacity: 1; transform: translate(-50%, 0); } }
+.alb-batch-card h2 { margin: 0 0 8px; font-size: 19px; }
+.alb-batch-card p { margin: 0; color: #41666d; font-size: 14px; line-height: 1.65; }
+.alb-batch-actions { display: flex; gap: 10px; margin-top: 18px; }
+.alb-batch-actions button { flex: 1; }
+.alb-batch-ghost { border: 1px solid rgba(47,139,150,.4); background: transparent; color: #256b73; border-radius: 999px; font: inherit; font-weight: 700; cursor: pointer; min-height: 44px; }
+html[data-skin="starship"] .alb-batch-card { background: rgba(10,18,38,.94); color: #e8f6ff; border: 1px solid rgba(0,229,255,.35); }
+html[data-skin="starship"] .alb-batch-card p { color: #9fc6d8; }
+html[data-skin="starship"] .alb-batch-save { background: #00b8cc; color: #02131a; }
+.alb-save-toast { position: fixed; left: 50%; bottom: calc(86px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 950; background: rgba(10,28,34,.94); color: #fff; padding: 10px 20px; border-radius: 999px; font-size: 14px; font-family: "ZhuZiAWan", -apple-system, sans-serif; white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) {
   .alb *, .alb *::before, .alb *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
