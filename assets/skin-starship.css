@@ -1632,6 +1632,9 @@ html[data-skin="starship"] .stats-table tbody tr:hover {
 }
 html[data-skin="starship"] .stats-path { color: #8b9bb8; }
 html[data-skin="starship"] .stats-direct-note { color: #f2cc60; }
+html[data-skin="starship"] .stats-hover-preview { background: rgba(10,18,36,0.92); border-color: rgba(0,229,255,0.28); box-shadow: 0 18px 44px rgba(0,0,0,0.6), 0 0 24px rgba(0,229,255,0.18); }
+html[data-skin="starship"] .stats-hover-preview-name { color: #a8c6d8; }
+html[data-skin="starship"] .stats-hover-preview-close { background: linear-gradient(135deg, #00b8d4, #7c5cff); }
 html[data-skin="starship"] .stats-rank-num { color: #8b9bb8; }
 html[data-skin="starship"] .stats-rank-num.is-top { color: #00e5ff; }
 html[data-skin="starship"] .stats-totals .admin-ov-label { color: #a8b3bd; }

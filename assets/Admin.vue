@@ -2,7 +2,7 @@
   <div class="admin-page">
     <!-- 登录页：整页表单，杜绝遮罩冒泡误关 -->
     <div v-if="view === 'login'" class="admin-login">
-      <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261229-02" alt="" />FlarePan 管理后台</a></h1>
+      <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261229-03" alt="" />FlarePan 管理后台</a></h1>
       <form class="admin-form" @submit.prevent="doLogin">
         <label for="admin-login-user">账号
           <input id="admin-login-user" ref="loginUserInput" v-model="loginUser" placeholder="账号" autocomplete="username" autofocus />
@@ -30,7 +30,7 @@
     <!-- 控制台 -->
     <div v-else class="admin-console">
       <div class="admin-bar">
-        <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261229-02" alt="" />FlarePan 管理后台</a></h1>
+        <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261229-03" alt="" />FlarePan 管理后台</a></h1>
         <span v-if="user" class="admin-who">当前账号：{{ user }}</span>
         <button @click="doLogout" class="admin-btn">退出</button>
       </div>
@@ -794,10 +794,19 @@
                   </tr>
                 </thead>
                 <tbody>
-                  <tr v-for="(r, i) in statsFileRows" :key="r.code">
+                  <tr v-for="(r, i) in statsFileRows" :key="r.code"
+                    @pointerenter="statsPreviewEnter(r, $event)"
+                    @pointermove="statsPreviewMove($event)"
+                    @pointerleave="statsPreviewLeave">
                     <td class="stats-rank" data-label="排名"><span class="stats-rank-num" :class="{ 'is-top': i < 3 }">{{ i + 1 }}</span></td>
                     <td class="stats-name" data-label="文件 / 文件夹">
-                      <span class="stats-kind-icon" aria-hidden="true">
+                      <button v-if="statsPreviewSrc(r)" type="button"
+                        class="stats-kind-icon stats-preview-btn"
+                        :aria-label="'预览 ' + (r.name || '')"
+                        @click.stop="statsPreviewToggle(r, $event)">
+                        <MimeIcon :name="r.name || r.key || ''" :content-type="statsContentType(r)" :size="22" />
+                      </button>
+                      <span v-else class="stats-kind-icon" aria-hidden="true">
                         <MimeIcon v-if="r.kind === 'folder'" folder :size="22" />
                         <MimeIcon v-else :name="r.name || r.key || ''" :content-type="statsContentType(r)" :size="22" />
                       </span>
@@ -1478,6 +1487,20 @@ pass = &lt;你的密码&gt;</pre>
       <button class="admin-undo-btn" @click="runPermUndo">撤销</button>
       <button class="admin-undo-btn" @click="dismissPermUndo" aria-label="关闭">×</button>
     </div>
+    <!-- 统计排行悬浮预览：桌面跟随行、手机点按图标居中。 -->
+    <div v-if="statsPreview" class="stats-hover-preview"
+      :class="{ pinned: statsPreviewPinned }"
+      :style="statsPreviewPinned ? {} : { left: statsPreview.x + 'px', top: statsPreview.y + 'px' }"
+      role="img" :aria-label="statsPreview.name">
+      <img :src="statsPreview.src" :alt="statsPreview.name"
+        @error="statsPreviewError" />
+      <span class="stats-hover-preview-name">{{ statsPreview.name }}</span>
+      <button v-if="statsPreviewPinned" type="button"
+        class="stats-hover-preview-close" aria-label="关闭预览"
+        @click="statsPreviewClose">×</button>
+    </div>
+    <div v-if="statsPreviewPinned" class="stats-hover-preview-mask"
+      @click="statsPreviewClose"></div>
     <!-- 删除撤销条：与前台一致，10 秒后才真正删除。 -->
     <div v-if="pendingDelete" class="admin-undo-bar" role="status">
       <span class="admin-undo-text">已删除「{{ pendingDelete.name }}」，10 秒后真正删除</span>
@@ -1491,7 +1514,7 @@ import { defineAsyncComponent } from 'vue';
 import MimeIcon from './MimeIcon.vue';
 
 const AlbumAdmin = defineAsyncComponent(() => import('./AlbumAdmin.vue'));
-import { resolveFileType } from '/assets/file-type.mjs';
+import { resolveFileType, albumMediaKind } from '/assets/file-type.mjs';
 import {
   beginClipboardCopy,
   checkExistingKeys,
@@ -1669,6 +1692,8 @@ export default {
     statsRange: '30d',
     statsSort: 'downloads',
     statsTrendDay: '',
+    statsPreview: null,
+    statsPreviewPinned: false,
     statsRanges: [
       { id: 'today', label: '今天' },
       { id: '7d', label: '7 天' },
@@ -4273,6 +4298,59 @@ export default {
     statsContentType(r) {
       return resolveFileType(r.name || r.key || '', r.contentType || '')
         .contentType;
+    },
+
+    // 排行悬浮预览：图片用 640w 缩略图（无缩略图回落原图，
+    // HEIC 浏览器解不了且无缩略图时不预览）；视频只用海报帧。
+    statsPreviewSrc(r) {
+      if (!r || r.kind === 'folder' || !r.key) return '';
+      const media = albumMediaKind(r.name || r.key);
+      if (!media) return '';
+      if (r.previewThumb) return r.previewThumb;
+      if (media !== 'photo') return '';
+      if (/\.(heic|heif|tif|tiff)$/i.test(r.name || r.key)) return '';
+      return '/raw/' + r.key.split('/').map(encodeURIComponent).join('/');
+    },
+    statsPreviewPos(e) {
+      const w = 264, h = 300, pad = 12;
+      let x = e.clientX + 18, y = e.clientY - 40;
+      if (x + w > window.innerWidth - pad) x = e.clientX - w - 18;
+      x = Math.max(pad, x);
+      y = Math.max(pad, Math.min(y, window.innerHeight - h - pad));
+      return { x, y };
+    },
+    statsPreviewEnter(r, e) {
+      if (this.statsPreviewPinned) return;
+      if (e.pointerType && e.pointerType !== 'mouse') return;
+      const src = this.statsPreviewSrc(r);
+      if (!src) return;
+      this.statsPreview = { src, name: r.name || '', ...this.statsPreviewPos(e) };
+    },
+    statsPreviewMove(e) {
+      if (!this.statsPreview || this.statsPreviewPinned) return;
+      Object.assign(this.statsPreview, this.statsPreviewPos(e));
+    },
+    statsPreviewLeave() {
+      if (!this.statsPreviewPinned) this.statsPreview = null;
+    },
+    statsPreviewToggle(r, e) {
+      const src = this.statsPreviewSrc(r);
+      if (!src) return;
+      if (this.statsPreviewPinned && this.statsPreview
+        && this.statsPreview.src === src) {
+        this.statsPreviewClose();
+        return;
+      }
+      this.statsPreviewPinned = true;
+      this.statsPreview = { src, name: r.name || '', x: 0, y: 0 };
+    },
+    statsPreviewClose() {
+      this.statsPreview = null;
+      this.statsPreviewPinned = false;
+    },
+    statsPreviewError() {
+      // 加载失败静默消失，不破版、不报错。
+      this.statsPreviewClose();
     },
 
     shareTitle(s) {
@@ -7241,6 +7319,16 @@ export default {
 .stats-file-name { min-width: 0; font-size: 14px; font-weight: 600; line-height: 1.45; overflow-wrap: anywhere; }
 .stats-path { display: block; min-width: 0; font-size: 12px; color: #84929a; overflow-wrap: anywhere; line-height: 1.45; }
 .stats-direct-note { color: #a16207; }
+.stats-preview-btn { background: none; border: none; padding: 0; min-height: 0; cursor: zoom-in; border-radius: 9px; }
+.stats-hover-preview { position: fixed; z-index: 400; width: 264px; pointer-events: none; background: rgba(255,255,255,0.92); border: 1px solid rgba(0,0,0,0.08); border-radius: 14px; box-shadow: 0 18px 44px rgba(15,40,50,0.28); padding: 8px; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); animation: stats-preview-in 0.14s ease-out; }
+.stats-hover-preview img { display: block; width: 100%; max-height: 248px; object-fit: contain; border-radius: 9px; background: rgba(0,0,0,0.05); }
+.stats-hover-preview-name { display: block; margin-top: 6px; font-size: 12px; color: #44565e; overflow-wrap: anywhere; line-height: 1.4; }
+.stats-hover-preview.pinned { pointer-events: auto; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(88vw, 420px); z-index: 402; }
+.stats-hover-preview.pinned img { max-height: 68vh; }
+.stats-hover-preview-close { position: absolute; top: -12px; right: -12px; width: 36px; height: 36px; min-height: 36px; border-radius: 50%; border: none; background: rgb(44,125,134); color: #fff; font-size: 20px; line-height: 1; cursor: pointer; box-shadow: 0 6px 18px rgba(15,40,50,0.35); }
+.stats-hover-preview-mask { position: fixed; inset: 0; z-index: 401; background: rgba(10,25,32,0.45); }
+@keyframes stats-preview-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.stats-hover-preview.pinned { animation: none; }
 .stats-num { text-align: right !important; white-space: nowrap; font-size: 15px; font-variant-numeric: tabular-nums; }
 .stats-downloads, .stats-album-views { font-weight: 650; }
 .admin-page .stats-table .stats-sort { display: inline-flex; align-items: center; justify-content: flex-end; width: 100%; background: none; padding: 4px 0; min-height: 0; font-size: 12px; font-weight: 500; color: inherit; cursor: pointer; border-radius: 6px; white-space: nowrap; }

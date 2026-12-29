@@ -48,6 +48,8 @@
 
 import { ensureIndexEntry, INDEX_CODE_RE } from '@/utils/file-index';
 import { mirrorStatToInsightFlare } from '@/utils/insightflare-mirror';
+import { albumThumbsForKeys, rawUrlForKey } from '@/utils/album-thumbs';
+import { albumMediaKind } from '@/utils/file-type';
 
 export const STAT_EVENTS = [
   'share_create', 'share_open', 'download', 'dav_download',
@@ -268,6 +270,22 @@ export async function leaderboard(db, range, sort) {
     || b.downloads - a.downloads || b.davDownloads - a.davDownloads
     || b.opens - a.opens
     || a.code.localeCompare(b.code));
+  // Hover preview (2026-12-29): photo/video rows carry their 640w
+  // album thumbnail (video = poster frame) so the admin ranking
+  // can preview without downloading originals. Registry lookup is
+  // one chunked query; missing thumb -> no previewThumb, the UI
+  // falls back to the original for photos only.
+  try {
+    const mediaKeys = rows
+      .filter((r) => r.kind !== 'folder' && r.key
+        && albumMediaKind(r.name || r.key))
+      .map((r) => r.key);
+    const thumbs = await albumThumbsForKeys(db, mediaKeys);
+    for (const r of rows) {
+      const t = r.key ? thumbs.get(r.key) : null;
+      if (t && t.thumb_key) r.previewThumb = rawUrlForKey(t.thumb_key);
+    }
+  } catch (e) { /* preview is best-effort */ }
   // Totals: downloads counted on file rows only (folder rows carry
   // share-attributed downloads of the same events).
   const totals = {
