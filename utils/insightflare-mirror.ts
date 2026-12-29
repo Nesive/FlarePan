@@ -61,6 +61,80 @@ export function deviceClass(ua) {
   return 'unknown';
 }
 
+// Coarse OS/browser (name + major version) from UA; raw UA never leaves.
+export function coarseClient(ua) {
+  const v = ua || '';
+  let os = '', osVersion = '';
+  const pick = (re) => { const m = v.match(re); return m ? m[1] : ''; };
+  if (/iPhone|iPad|iPod/.test(v)) { os = 'iOS'; osVersion = pick(/OS (\d+)[_.]/); }
+  else if (/Android/.test(v)) { os = 'Android'; osVersion = pick(/Android (\d+)/); }
+  else if (/Mac OS X/.test(v)) { os = 'macOS'; osVersion = pick(/Mac OS X (\d+)[_.]/); }
+  else if (/Windows NT/.test(v)) { os = 'Windows'; osVersion = pick(/Windows NT (\d+)/); }
+  else if (/Linux/.test(v)) { os = 'Linux'; }
+  let browser = '', browserVersion = '';
+  if (/MicroMessenger/.test(v)) { browser = 'WeChat'; browserVersion = pick(/MicroMessenger\/(\d+)/); }
+  else if (/Edg\//.test(v)) { browser = 'Edge'; browserVersion = pick(/Edg\/(\d+)/); }
+  else if (/OPR\//.test(v)) { browser = 'Opera'; browserVersion = pick(/OPR\/(\d+)/); }
+  else if (/Firefox\//.test(v)) { browser = 'Firefox'; browserVersion = pick(/Firefox\/(\d+)/); }
+  else if (/CriOS\//.test(v)) { browser = 'Chrome'; browserVersion = pick(/CriOS\/(\d+)/); }
+  else if (/Chrome\//.test(v)) { browser = 'Chrome'; browserVersion = pick(/Chrome\/(\d+)/); }
+  else if (/Safari\//.test(v)) { browser = 'Safari'; browserVersion = pick(/Version\/(\d+)/); }
+  const out = {};
+  if (os) out.os = os;
+  if (osVersion) out.osVersion = osVersion;
+  if (browser) out.browser = browser;
+  if (browserVersion) out.browserVersion = browserVersion;
+  return out;
+}
+
+const PAGE_TEMPLATES = {
+  share_open: '/s/share', album_view: '/s/album',
+  download: '/download', dav_download: '/dav/download',
+  share_create: '/share/create',
+};
+
+// Coarse visitor dimensions from request.cf + headers (2026-12-29).
+// Region to province/state + city, timezone, language, referrer host
+// only, UTM values, page template. Never raw IP/UA/URL/code/file name.
+export function coarseDimensions(context, event) {
+  const req = context.request;
+  const cf = req.cf || {};
+  const out = { pageTemplate: PAGE_TEMPLATES[event] || '/s/share' };
+  const put = (k, val, re) => {
+    const t = String(val || '').trim();
+    if (t && re.test(t)) out[k] = t;
+  };
+  put('country', cf.country, /^[A-Z]{2}$/);
+  put('region', cf.region, /^[\p{L}\p{N} .'-]{1,64}$/u);
+  put('regionCode', cf.regionCode, /^[A-Za-z0-9-]{1,16}$/);
+  put('city', cf.city, /^[\p{L}\p{N} .'-]{1,64}$/u);
+  put('continent', cf.continent, /^[A-Z]{2}$/);
+  put('timezone', cf.timezone, /^[A-Za-z]+(?:\/[A-Za-z_+-]+){0,2}$/);
+  const lang = (req.headers.get('Accept-Language') || '').split(',')[0];
+  put('language', lang, /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})?$/);
+  Object.assign(out, coarseClient(req.headers.get('User-Agent') || ''));
+  try {
+    const url = new URL(req.url);
+    put('hostname', url.hostname, /^(?:[a-z0-9-]+\.)+[a-z]{2,}$/);
+    put('utmSource', url.searchParams.get('utm_source'), /^[A-Za-z0-9._-]{1,64}$/);
+    put('utmMedium', url.searchParams.get('utm_medium'), /^[A-Za-z0-9._-]{1,64}$/);
+    put('utmCampaign', url.searchParams.get('utm_campaign'), /^[A-Za-z0-9._-]{1,64}$/);
+    const ref = req.headers.get('Referer') || '';
+    if (ref) {
+      const host = new URL(ref).hostname.toLowerCase();
+      if (host && host !== url.hostname) {
+        put('referrerHost', host, /^(?:[a-z0-9-]+\.)+[a-z]{2,}$/);
+      }
+    }
+  } catch { /* dimensions are best-effort */ }
+  const vw = Number(req.headers.get('sec-ch-viewport-width'));
+  if (vw > 0) {
+    out.screenBucket = vw < 768 ? 'small' : vw < 1280 ? 'medium'
+      : vw < 1920 ? 'large' : 'xlarge';
+  }
+  return out;
+}
+
 export async function mirrorStatToInsightFlare(context, code, event, day) {
   try {
     const env = context.env || {};
@@ -84,6 +158,7 @@ export async function mirrorStatToInsightFlare(context, code, event, day) {
         indexCodeHash: await sha256Hex(`${salt}\ncode\n${code}`),
         day,
         device: deviceClass(ua),
+        ...coarseDimensions(context, event),
       },
     };
     const body = JSON.stringify(payload);

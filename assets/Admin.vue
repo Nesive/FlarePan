@@ -2,7 +2,7 @@
   <div class="admin-page">
     <!-- 登录页：整页表单，杜绝遮罩冒泡误关 -->
     <div v-if="view === 'login'" class="admin-login">
-      <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261228-09" alt="" />FlarePan 管理后台</a></h1>
+      <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261229-02" alt="" />FlarePan 管理后台</a></h1>
       <form class="admin-form" @submit.prevent="doLogin">
         <label for="admin-login-user">账号
           <input id="admin-login-user" ref="loginUserInput" v-model="loginUser" placeholder="账号" autocomplete="username" autofocus />
@@ -30,7 +30,7 @@
     <!-- 控制台 -->
     <div v-else class="admin-console">
       <div class="admin-bar">
-        <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261228-09" alt="" />FlarePan 管理后台</a></h1>
+        <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261229-02" alt="" />FlarePan 管理后台</a></h1>
         <span v-if="user" class="admin-who">当前账号：{{ user }}</span>
         <button @click="doLogout" class="admin-btn">退出</button>
       </div>
@@ -780,7 +780,7 @@
 
           <template v-if="statsFileRows.length">
             <div class="stats-rank-head">
-              <span>文件排行</span>
+              <span>文件排行 · 前15名</span>
               <span class="stats-rank-legend">{{ statsSortNote }}</span>
             </div>
             <div class="stats-table-wrap">
@@ -817,7 +817,7 @@
 
           <template v-if="statsAlbumRows.length">
             <div class="stats-rank-head stats-album-head">
-              <span>相册排行</span>
+              <span>相册排行 · 前15名</span>
               <span class="stats-rank-legend">本期相册浏览共 {{ stats.totals.albumViews || 0 }} 次</span>
             </div>
             <div class="stats-table-wrap">
@@ -1814,7 +1814,8 @@ export default {
         .filter((r) => (r.albumViews || 0) > 0);
       return rows.sort((a, b) =>
         (b.albumViews || 0) - (a.albumViews || 0)
-        || b.opens - a.opens || a.code.localeCompare(b.code));
+        || b.opens - a.opens || a.code.localeCompare(b.code))
+        .slice(0, 15);
     },
     statsFileRows() {
       const rows = ((this.stats && this.stats.rows) || [])
@@ -1825,7 +1826,8 @@ export default {
       }[this.statsSort] || ((r) => this.statsTotalDownloads(r));
       return rows.sort((a, b) => keyOf(b) - keyOf(a)
         || this.statsTotalDownloads(b) - this.statsTotalDownloads(a)
-        || b.opens - a.opens || a.code.localeCompare(b.code));
+        || b.opens - a.opens || a.code.localeCompare(b.code))
+        .slice(0, 15);
     },
     statsSortNote() {
       const names = {
