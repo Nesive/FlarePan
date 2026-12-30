@@ -8,7 +8,8 @@
 // /api/share/<slug> for validity and /api/share/verify for the
 // code, and folder contents are only ever served through the
 // authenticated children/raw endpoints. An unknown, disabled, or
-// expired share gets the untouched generic shell (no title leak).
+// expired share gets one unified Chinese 404 page (same response for
+// every invalid state, no title or cover leak).
 // Without this route, the static 404 page would redirect
 // /s/<slug> back to / and drop the slug. No-store: a share page
 // must never be cached across revocation.
@@ -42,6 +43,43 @@ const ERROR_SHELL = `<!DOCTYPE html>
   </head>
   <body>
     <p>分享页面暂时无法打开，请稍后刷新重试。</p>
+  </body>
+</html>
+`;
+
+const SHARE_SECURITY_HEADERS = {
+  'X-Frame-Options': 'SAMEORIGIN',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+};
+
+const NOT_FOUND_SHELL = `<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex" />
+    <title>分享不存在或已失效 - FlarePan</title>
+    <style>
+      *{margin:0;padding:0;box-sizing:border-box}
+      body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#f4f6f8;color:#1c2430;padding:1rem}
+      main{background:#ffffff;border:1px solid #dde4ea;border-radius:14px;padding:2rem;width:100%;max-width:380px;text-align:center}
+      h1{font-size:1.125rem;font-weight:600;margin-bottom:.625rem}
+      p{font-size:.875rem;color:#5b6b7a;line-height:1.7;margin-bottom:1.25rem}
+      a{display:inline-block;padding:.55rem 1.4rem;background:#1c2430;color:#ffffff;border-radius:9px;font-size:.875rem;font-weight:500;text-decoration:none}
+      @media (prefers-color-scheme:dark){
+        body{background:#0d1117;color:#e6edf3}
+        main{background:#161b22;border-color:#2a3441}
+        p{color:#9aa7b4}
+        a{background:#e6edf3;color:#0d1117}
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>分享不存在或已失效</h1>
+      <p>请确认链接是否完整，或向分享者重新索取。</p>
+      <a href="/">回到首页</a>
+    </main>
   </body>
 </html>
 `;
@@ -80,8 +118,18 @@ export async function onRequestGet(context) {
   // Statistics run entirely in the background: the two D1 reads used
   // to be awaited serially before the shell fetch, adding their full
   // latency to share-page TTFB (2026-12-24 performance batch).
+  const row = validShape ? await liveShareRow(db, slug) : null;
+  if (!row) {
+    return new Response(NOT_FOUND_SHELL, {
+      status: 404,
+      headers: {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-store',
+        ...SHARE_SECURITY_HEADERS,
+      },
+    });
+  }
   const statsJob = (async () => {
-    const row = await liveShareRow(db, slug);
     if (row) {
       const folderCode = await statsCodeForKey(db, row.prefix, 'folder');
       if (folderCode) {
@@ -95,9 +143,6 @@ export async function onRequestGet(context) {
   // Preview meta resolves in parallel with the shell fetch; any
   // failure just leaves the generic shell untouched.
   const previewJob = (async () => {
-    if (!validShape) return null;
-    const row = await liveShareRow(db, slug);
-    if (!row) return null;
     return resolveSharePreview(db, bucket, row);
   })().catch(() => null);
   let body = null;
@@ -117,6 +162,7 @@ export async function onRequestGet(context) {
       headers: {
         'Content-Type': 'text/html; charset=utf-8',
         'Cache-Control': 'no-store',
+        ...SHARE_SECURITY_HEADERS,
       },
     });
   }
@@ -135,6 +181,7 @@ export async function onRequestGet(context) {
     headers: {
       'Content-Type': 'text/html; charset=utf-8',
       'Cache-Control': 'no-store',
+      ...SHARE_SECURITY_HEADERS,
     },
   });
 }

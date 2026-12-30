@@ -30,3 +30,6 @@
   Cache-Control: public, max-age=30, stale-while-revalidate=300
 /admin/
   Cache-Control: public, max-age=30, stale-while-revalidate=300
+/*
+  X-Frame-Options: SAMEORIGIN
+  Referrer-Policy: strict-origin-when-cross-origin
