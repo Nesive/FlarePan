@@ -2,7 +2,7 @@
   <div class="admin-page">
     <!-- 登录页：整页表单，杜绝遮罩冒泡误关 -->
     <div v-if="view === 'login'" class="admin-login">
-      <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261229-04" alt="" />FlarePan 管理后台</a></h1>
+      <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261230-01" alt="" />FlarePan 管理后台</a></h1>
       <form class="admin-form" @submit.prevent="doLogin">
         <label for="admin-login-user">账号
           <input id="admin-login-user" ref="loginUserInput" v-model="loginUser" placeholder="账号" autocomplete="username" autofocus />
@@ -30,7 +30,7 @@
     <!-- 控制台 -->
     <div v-else class="admin-console">
       <div class="admin-bar">
-        <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261229-04" alt="" />FlarePan 管理后台</a></h1>
+        <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261230-01" alt="" />FlarePan 管理后台</a></h1>
         <span v-if="user" class="admin-who">当前账号：{{ user }}</span>
         <button @click="doLogout" class="admin-btn">退出</button>
       </div>
@@ -1503,7 +1503,7 @@ pass = &lt;你的密码&gt;</pre>
       @click="statsPreviewClose"></div>
     <!-- 删除撤销条：与前台一致，10 秒后才真正删除。 -->
     <div v-if="pendingDelete" class="admin-undo-bar" role="status">
-      <span class="admin-undo-text">已删除「{{ pendingDelete.name }}」，10 秒后真正删除</span>
+      <span class="admin-undo-text">已删除「{{ pendingDelete.name }}」，{{ pendingDelete.remaining }} 秒后真删</span>
       <button class="admin-undo-btn" @click="undoPendingDelete">撤销</button>
     </div>
   </div>
@@ -2745,9 +2745,38 @@ export default {
       return { ok: res.ok, status: res.status, data };
     },
 
+    clearPendingDeleteTimers(pending) {
+      if (!pending) return;
+      clearTimeout(pending.timer);
+      clearInterval(pending.tick);
+    },
+
+    // 倒计时与到期执行。注意：pending 赋进响应式 data 后读回的是
+    // Vue3 代理对象，与原始对象恒等比较永远不相等（2026-12-30
+    // 撤销条超时不消失根因），必须用 token 判同一项。
     armPendingDeleteTimer(pending, delayMs) {
+      pending.token = pending.token
+        || (Date.now() + '-' + Math.random());
+      const token = pending.token;
+      const deadline = pending.executeAfter
+        || (Date.now() + Math.max(0, delayMs));
+      pending.executeAfter = deadline;
+      pending.remaining = Math.max(
+        0, Math.ceil((deadline - Date.now()) / 1000));
+      clearInterval(pending.tick);
+      pending.tick = setInterval(() => {
+        if (!this.pendingDelete
+            || this.pendingDelete.token !== token) {
+          clearInterval(pending.tick);
+          return;
+        }
+        this.pendingDelete.remaining = Math.max(
+          0, Math.ceil((deadline - Date.now()) / 1000));
+      }, 250);
       pending.timer = setTimeout(async () => {
-        if (this.pendingDelete !== pending) return;
+        clearInterval(pending.tick);
+        if (!this.pendingDelete
+            || this.pendingDelete.token !== token) return;
         this.pendingDelete = null;
         const r = await this.pendingDeleteApi(
           { action: 'execute-due' }).catch(() => null);
@@ -2759,7 +2788,7 @@ export default {
         } else {
           this.actionError = '删除执行失败，文件已恢复到列表';
         }
-      }, Math.max(0, delayMs));
+      }, Math.max(0, deadline - Date.now()));
     },
 
     async restorePendingDelete() {
@@ -2769,13 +2798,24 @@ export default {
           { cache: 'no-store' });
         if (!res.ok) return;
         const data = await this.readJson(res);
-        const rows = data.pending || [];
-        if (!rows.length) return;
+        const all = data.pending || [];
+        const rows = all.filter((r) => r.executeAfter > Date.now());
+        if (!rows.length) {
+          // 已过期不恢复撤销条，直接触发服务端真删。
+          if (all.length) {
+            this.pendingDeleteApi({ action: 'execute-due' })
+              .catch(() => {});
+          }
+          return;
+        }
         const first = rows[0];
         const pending = {
           name: first.key.replace(/\/+$/, '').split('/').pop(),
           ids: rows.map((r) => r.id),
           timer: null,
+          tick: null,
+          remaining: Math.max(
+            0, Math.ceil((first.executeAfter - Date.now()) / 1000)),
           executeAfter: first.executeAfter,
         };
         this.pendingDelete = pending;
@@ -2803,7 +2843,9 @@ export default {
       }
       const queued = r.data.queued[0];
       const pending = {
-        name, ids: [queued.id], timer: null,
+        name, ids: [queued.id], timer: null, tick: null,
+        remaining: Math.max(
+          0, Math.ceil((queued.executeAfter - Date.now()) / 1000)),
         executeAfter: queued.executeAfter,
       };
       this.pendingDelete = pending;
@@ -2816,7 +2858,7 @@ export default {
     async flushPendingDelete() {
       const pending = this.pendingDelete;
       if (!pending) return;
-      clearTimeout(pending.timer);
+      this.clearPendingDeleteTimers(pending);
       this.pendingDelete = null;
       const wait = Math.max(0,
         (pending.executeAfter || Date.now()) - Date.now());
@@ -2834,8 +2876,16 @@ export default {
     async undoPendingDelete() {
       const pending = this.pendingDelete;
       if (!pending) return;
-      clearTimeout(pending.timer);
+      this.clearPendingDeleteTimers(pending);
       this.pendingDelete = null;
+      if (pending.executeAfter
+          && Date.now() >= pending.executeAfter) {
+        // 已到点：撤销失效，触发真删。
+        this.pendingDeleteApi({ action: 'execute-due' })
+          .catch(() => {});
+        this.actionError = '删除已执行，无法撤销';
+        return;
+      }
       const r = await this.pendingDeleteApi(
         { action: 'cancel', ids: pending.ids }).catch(() => null);
       this.fetchFilesAdmin();
@@ -7465,7 +7515,7 @@ export default {
   position: fixed; left: 50%; transform: translateX(-50%);
   bottom: calc(24px + env(safe-area-inset-bottom, 0px)); z-index: 210;
   display: flex; align-items: center; gap: 14px;
-  max-width: calc(100vw - 32px); box-sizing: border-box;
+  width: max-content; max-width: calc(100vw - 32px); box-sizing: border-box;
   padding: 10px 12px 10px 18px; border-radius: 14px;
   background: #2c2c2c; color: #ffffff;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35); font-size: 15px;
@@ -7474,7 +7524,7 @@ export default {
   min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .admin-page .admin-undo-btn {
-  flex: none; min-height: 40px; padding: 8px 20px; border-radius: 999px;
+  flex: none; min-width: 76px; white-space: nowrap; min-height: 40px; padding: 8px 20px; border-radius: 999px;
   background: #2c7d86; color: #ffffff; font-weight: 700;
 }
 /* 分享卡/概览/统计类型图标：复用 MimeIcon 图形，徽章配色与

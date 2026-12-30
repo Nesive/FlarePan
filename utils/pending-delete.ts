@@ -164,9 +164,10 @@ export async function cancelPendingDeletes(db, ids) {
   for (const id of ids.slice(0, 100)) {
     const res = await db
       .prepare(
-        "DELETE FROM pending_deletes WHERE id = ? AND status = 'pending'"
+        "DELETE FROM pending_deletes WHERE id = ? "
+        + "AND status = 'pending' AND execute_after > ?"
       )
-      .bind(id)
+      .bind(id, Date.now())
       .run();
     cancelled += Number(res.meta && res.meta.changes) || 0;
   }

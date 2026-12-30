@@ -110,7 +110,7 @@
         aria-label="回到网盘首页"
         @click.prevent="goHome">
         <img
-          src="/assets/homescreen.png?v=20261229-04"
+          src="/assets/homescreen.png?v=20261230-01"
           alt="FlarePan"
           style="height: 24px" />
         <h1 class="app-title" style="font-size: 20px;margin: 0 25px 0 8px; user-select: none;">FlarePan</h1>
@@ -778,7 +778,7 @@
       </div>
     </Dialog>
     <div v-if="pendingDelete" class="undo-bar" role="status">
-      <span class="undo-text">已删除「{{ pendingDelete.name }}」，10 秒后真正删除</span>
+      <span class="undo-text">已删除「{{ pendingDelete.name }}」，{{ pendingDelete.remaining }} 秒后真删</span>
       <button type="button" class="undo-btn" @click="undoPendingDelete">撤销</button>
     </div>
     <Dialog aria-label="登录" :model-value="showLogin" @update:model-value="onLoginDialogToggle" class="login-dialog">
@@ -1282,7 +1282,7 @@ const PTR_MAX_PULL = 80;
 
 // 版本戳：与 assets/version.json、index/admin.html __PAN_VERSION
 // 同步 bump；不一致时前台挂载即循环 reload（2026-11-04 教训）。
-const APP_VERSION = '20261229-04';
+const APP_VERSION = '20261230-01';
 
 // 后台组件懒加载：前台访客不下载 Admin（预编译 .mjs + admin.css
 // 只在 /admin 入口加载），进后台才拉取。
@@ -1449,10 +1449,10 @@ export default {
     // 900/44KB）；URL 与 index.html 预加载完全一致，避免重复下载。
     backgroundImageUrl: (typeof window !== 'undefined'
         && window.innerWidth <= 768)
-      ? '/assets/bg-light-900.webp?v=20261229-04'
+      ? '/assets/bg-light-900.webp?v=20261230-01'
       : (typeof window !== 'undefined' && window.innerWidth <= 1280)
-        ? '/assets/bg-light-1280.webp?v=20261229-04'
-        : '/assets/bg-light-1600.webp?v=20261229-04',
+        ? '/assets/bg-light-1280.webp?v=20261230-01'
+        : '/assets/bg-light-1600.webp?v=20261230-01',
     // 转码用源文件 key（VideoPlayer 播错时凭它请求 /transcode/）。
     videoKey: '',
     // 站内 PDF 预览：浮层，不走新标签页，不碰播放器。
@@ -4440,9 +4440,38 @@ export default {
       return { ok: res.ok, status: res.status, data };
     },
 
+    clearPendingDeleteTimers(pending) {
+      if (!pending) return;
+      clearTimeout(pending.timer);
+      clearInterval(pending.tick);
+    },
+
+    // 倒计时与到期执行。pending 赋进响应式 data 后读回的是 Vue3
+    // 代理对象，与原始对象恒等比较永远不相等（2026-12-30 撤销条
+    // 超时不消失根因），必须用 token 判同一项。
     armPendingDeleteTimer(pending, delayMs) {
+      pending.token = pending.token
+        || (Date.now() + '-' + Math.random());
+      const token = pending.token;
+      const deadline = pending.executeAfter
+        || (Date.now() + Math.max(0, delayMs));
+      pending.executeAfter = deadline;
+      pending.remaining = Math.max(
+        0, Math.ceil((deadline - Date.now()) / 1000));
+      clearInterval(pending.tick);
+      pending.tick = setInterval(() => {
+        if (!this.pendingDelete
+            || this.pendingDelete.token !== token) {
+          clearInterval(pending.tick);
+          return;
+        }
+        this.pendingDelete.remaining = Math.max(
+          0, Math.ceil((deadline - Date.now()) / 1000));
+      }, 250);
       pending.timer = setTimeout(async () => {
-        if (this.pendingDelete !== pending) return;
+        clearInterval(pending.tick);
+        if (!this.pendingDelete
+            || this.pendingDelete.token !== token) return;
         this.pendingDelete = null;
         if (pending.ids) {
           const r = await this.pendingDeleteApi(
@@ -4458,7 +4487,7 @@ export default {
         } else if (pending.execute) {
           await pending.execute();
         }
-      }, Math.max(0, delayMs));
+      }, Math.max(0, deadline - Date.now()));
     },
 
     // 刷新/重登录后恢复撤销条：服务端仍有未到期待删就继续倒计时，
@@ -4470,8 +4499,15 @@ export default {
           { cache: 'no-store' });
         if (!res.ok) return;
         const data = await res.json().catch(() => ({}));
-        const rows = data.pending || [];
-        if (!rows.length) return;
+        const all = data.pending || [];
+        const rows = all.filter((r) => r.executeAfter > Date.now());
+        if (!rows.length) {
+          if (all.length) {
+            this.pendingDeleteApi({ action: 'execute-due' })
+              .catch(() => {});
+          }
+          return;
+        }
         const first = rows[0];
         const name = first.key.replace(/\/+$/, '').split('/').pop();
         const pending = {
@@ -4479,6 +4515,9 @@ export default {
           rel: first.key,
           ids: rows.map((r) => r.id),
           timer: null,
+          tick: null,
+          remaining: Math.max(
+            0, Math.ceil((first.executeAfter - Date.now()) / 1000)),
           executeAfter: first.executeAfter,
         };
         this.pendingDelete = pending;
@@ -4519,7 +4558,10 @@ export default {
             this.showToast(davErrorText(result.status, 'DELETE'));
           }
         };
-        const pending = { name, rel, timer: null, execute };
+        const pending = {
+          name, rel, timer: null, tick: null, remaining: 5,
+          executeAfter: Date.now() + 5000, execute,
+        };
         this.pendingDelete = pending;
         this.armPendingDeleteTimer(pending, 5000);
         return;
@@ -4539,7 +4581,9 @@ export default {
       }
       const queued = r.data.queued[0];
       const pending = {
-        name, rel, ids: [queued.id], timer: null,
+        name, rel, ids: [queued.id], timer: null, tick: null,
+        remaining: Math.max(
+          0, Math.ceil((queued.executeAfter - Date.now()) / 1000)),
         executeAfter: queued.executeAfter,
       };
       this.pendingDelete = pending;
@@ -4551,7 +4595,7 @@ export default {
     async flushPendingDelete() {
       const pending = this.pendingDelete;
       if (!pending) return;
-      clearTimeout(pending.timer);
+      this.clearPendingDeleteTimers(pending);
       this.pendingDelete = null;
       if (pending.ids) {
         // 立即真删：把到期时间视为已到——服务端 execute-due 只执行
@@ -4575,8 +4619,15 @@ export default {
     async undoPendingDelete() {
       const pending = this.pendingDelete;
       if (!pending) return;
-      clearTimeout(pending.timer);
+      this.clearPendingDeleteTimers(pending);
       this.pendingDelete = null;
+      if (pending.ids && pending.executeAfter
+          && Date.now() >= pending.executeAfter) {
+        this.pendingDeleteApi({ action: 'execute-due' })
+          .catch(() => {});
+        this.showToast('删除已执行，无法撤销');
+        return;
+      }
       if (pending.ids) {
         const r = await this.pendingDeleteApi(
           { action: 'cancel', ids: pending.ids }).catch(() => null);
@@ -7457,6 +7508,7 @@ html[data-skin="starship"] .ship .dot:not(.dot-bad) {
   display: flex;
   align-items: center;
   gap: 14px;
+  width: max-content;
   max-width: calc(100vw - 32px);
   box-sizing: border-box;
   padding: 10px 12px 10px 20px;
@@ -7468,12 +7520,15 @@ html[data-skin="starship"] .ship .dot:not(.dot-bad) {
   font-size: 15px;
 }
 .undo-text {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .undo-btn {
   flex: none;
+  min-width: 76px;
+  white-space: nowrap;
   min-height: 40px;
   padding: 8px 20px;
   border-radius: 999px;
@@ -7483,6 +7538,8 @@ html[data-skin="starship"] .ship .dot:not(.dot-bad) {
   cursor: pointer;
 }
 @media (max-width: 480px) {
+  .undo-bar { gap: 10px; padding: 8px 10px 8px 16px; font-size: 14px; }
+  .undo-btn { padding: 8px 16px; }
   .chip-label { max-width: 110px; }
   .crumbs .here, .crumbs a, .crumbs .cur { max-width: 120px; }
   .search-wrap.has-search input[type="search"] { padding-right: 104px; }
