@@ -6,6 +6,10 @@
 # `wrangler secret put` and never belong in this file.
 
 name = "flarepan"
+# Keep the workers.dev subdomain off; serve via a custom domain instead.
+# Without this, `wrangler deploy` re-opens the workers.dev entry point.
+# Set to true only if you have no custom domain and need the workers.dev URL.
+workers_dev = false
 compatibility_date = "2026-11-03"
 compatibility_flags = ["nodejs_compat"]
 main = "dist/index.js"
