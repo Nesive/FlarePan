@@ -17,6 +17,13 @@ import {
   sessionCookieHeader,
 } from '@/utils/read-auth';
 import {
+  clientIp,
+  rateClearDb,
+  rateHitDb,
+  ratePeekDb,
+  tooManyRequests,
+} from '@/utils/rate-limit';
+import {
   handlePrismBackchannelLogout,
   handlePrismCallback,
   handlePrismLogin,
@@ -50,7 +57,18 @@ export async function onRequestPost(context) {
     if (typeof username !== 'string' || typeof password !== 'string') {
       return json({ error: 'bad_request' }, 400);
     }
+    // Anti-brute-force (2026-12-31): 30 attempts/min/IP, and 10
+    // failures per IP+account inside 15 minutes locks further
+    // attempts from that IP until the window ends. The lock is
+    // per IP, so the owner on another network is never locked
+    // out, and a successful login clears the failure bucket.
+    const ip = clientIp(context.request);
     const db = context.env['DB'] || null;
+    const attempt = await rateHitDb(db, `login:${ip}`, 30, 60000);
+    if (attempt.limited) return tooManyRequests(attempt.retryAfterSec);
+    const failKey = `loginfail:${ip}:${username.toLowerCase()}`;
+    const locked = await ratePeekDb(db, failKey, 10, 15 * 60000);
+    if (locked.limited) return tooManyRequests(locked.retryAfterSec);
     const identity = await authenticateLogin(
       context.env,
       db,
@@ -58,8 +76,10 @@ export async function onRequestPost(context) {
       password
     );
     if (!identity) {
+      await rateHitDb(db, failKey, 10, 15 * 60000);
       return json({ error: '账号或密码错误' }, 401);
     }
+    await rateClearDb(db, failKey);
     const value = await createSessionValue(context.env, identity.user);
     return json(
       { ok: true, user: identity.user, isAdmin: identity.isAdmin },

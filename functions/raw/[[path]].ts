@@ -30,6 +30,7 @@ import {
   getProtectionConfig,
   getReadIdentity,
   isBrowserNavigation,
+  isProtectedPath,
   shareGrantCovers,
   verifyShareGrant,
 } from '@/utils/read-auth';
@@ -241,6 +242,41 @@ async function handle(context) {
       edgeCachePutObject(context, keyUrl.toString(), response);
       return response;
     }
+  }
+  // Public-file edge cache (2026-12-31 anti-abuse): repeat full
+  // downloads of public files (or files under a no-code share
+  // that allows guest download, already enforced above) are
+  // served from the Cache API instead of re-reading R2. Safety:
+  // authorization for THIS request already passed above, so a
+  // revoked share, a changed extraction code or a newly
+  // protected folder answers 401/403 before any cache match;
+  // the key embeds the object ETag, so an overwrite misses and
+  // fetches fresh bytes; a deleted object 404s on the head check
+  // above before matching. Range requests bypass (media seeking
+  // and resumable downloads always read R2). Protected files
+  // reached by account or coded share are never cached here.
+  const publicCacheable = !isThumbnail && !albumThumb && head
+    && head.size <= 256 * 1024 * 1024
+    && !context.request.headers.get('Range')
+    && (!isProtectedPath(path, config.protected)
+      || (grant && grant.codeRequired === false
+        && shareGrantCovers(grant, path)));
+  if (publicCacheable) {
+    const etag = (head.httpEtag || '').replace(/"/g, '');
+    const keyUrl = new URL(context.request.url);
+    keyUrl.search = `?v=${encodeURIComponent(etag)}`;
+    const hit = await edgeCacheMatchObject(
+      context.request, keyUrl.toString(), 'private, no-cache');
+    if (hit) return hit;
+    const response = await serveR2Object(
+      context, bucket, path, extraHeaders, head);
+    if (context.request.method === 'GET' && response.status === 200) {
+      edgeCachePutObject(context, keyUrl.toString(), response, 3600);
+      const headers = new Headers(response.headers);
+      headers.set('X-Pan-Cache', 'MISS');
+      return new Response(response.body, { status: 200, headers });
+    }
+    return response;
   }
   return serveR2Object(context, bucket, path, extraHeaders, head);
 }

@@ -1364,7 +1364,8 @@ export async function verifyShareGrant(context, db) {
     if (!row || !row.enabled) return null;
     const now = Math.floor(Date.now() / 1000);
     if (row.expiresAt !== null && row.expiresAt <= now) return null;
-    return { slug: row.slug, prefix: row.prefix };
+    return { slug: row.slug, prefix: row.prefix,
+      codeRequired: row.codeRequired };
   } catch {
     return null;
   }

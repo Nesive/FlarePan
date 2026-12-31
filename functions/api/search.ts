@@ -32,6 +32,7 @@
 // so explicitly when the caller is inside a mount.
 
 import { parseBucketPath } from '@/utils/bucket';
+import { clientIp, rateHitDb, tooManyRequests } from '@/utils/rate-limit';
 import { isFolderMarker } from '@/utils/folder-marker';
 import { resolveFileType } from '@/utils/file-type';
 import {
@@ -103,6 +104,18 @@ export async function onRequestGet(context) {
       ]);
     if (config.corrupted) return configCorruptResponse();
     const rules = permConfig.corrupted ? [] : permConfig.rules;
+    // Anti-abuse (2026-12-31): each search scans R2 list pages,
+    // so cap it per identity (share slug for visitors, IP for
+    // anonymous) at 30/min — far above human typing pace.
+    const searchKey = identity
+      ? `search:user:${identity.user}`
+      : grant
+        ? `search:share:${grant.slug}`
+        : `search:ip:${clientIp(context.request)}`;
+    const searchLimit = await rateHitDb(db, searchKey, 30, 60000);
+    if (searchLimit.limited) {
+      return tooManyRequests(searchLimit.retryAfterSec);
+    }
 
     const visible = (key) => {
       if (isInternalKey(key)) return false;

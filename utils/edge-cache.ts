@@ -177,12 +177,13 @@ export async function edgeCacheMatchObject(request, keyUrl, clientCC) {
 
 // Stores a clone of a 200 object response at the edge via waitUntil.
 // Range (206) and error responses are never stored.
-export function edgeCachePutObject(context, keyUrl, response) {
+export function edgeCachePutObject(context, keyUrl, response, sMaxAge) {
   const cache = defaultCache();
   if (!cache || !response || response.status !== 200) return;
   try {
     const headers = new Headers(response.headers);
-    headers.set('Cache-Control', 'public, s-maxage=86400');
+    headers.set('Cache-Control',
+      `public, s-maxage=${sMaxAge || 86400}`);
     headers.delete('X-Pan-Cache');
     const stored = new Response(response.clone().body, {
       status: 200, headers });
