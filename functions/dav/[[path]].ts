@@ -49,7 +49,6 @@ import {
   getDavIdentity,
   isDavDisabledIdentity,
   isProtectedPath,
-  listingHidesProtected,
 } from '@/utils/read-auth';
 
 const DAV_HEADERS = {
@@ -236,18 +235,15 @@ rules) {
 
   // Collection self.
   responses.push(propXml(selfHref, displayName, 'collection', null));
-  // An unauthenticated PROPFIND (depth 1) on a folder whose listing
-  // would hide protected entries answers 401, not a filtered 207:
-  // challenge-response clients send the first request without
-  // credentials and only retry after a 401, so a silent filtered
-  // listing leaves them stuck on public folders forever.
-  if (
-    depth === 1 &&
-    !identity &&
-    listingHidesProtected(path, protectedList)
-  ) {
-    return authRequiredResponse();
-  }
+  // An unauthenticated PROPFIND (depth 1) answers a filtered 207
+  // with only the public entries, never a 401 challenge: clients
+  // configured without an account must be able to browse the public
+  // folders, and a 401 here traps them in a login-prompt loop /
+  // "permission insufficient" even though public content exists.
+  // Clients configured WITH an account send Basic credentials (after
+  // the 401 challenge on a protected path, or preemptively) and get
+  // their permitted folders in the same listing. Protected entries
+  // are hidden below by the canReadPath/canTraversePath filtering.
   if (depth === 1) {
     const prefix = path ? `${path}/` : '';
     const { objects, folders } = await listDir(bucket, prefix);
