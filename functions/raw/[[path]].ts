@@ -91,25 +91,6 @@ async function handle(context) {
   if (!isThumbnail && isPendingDeleteKey(pending, authPath)) {
     return notFound();
   }
-  // Index-code alias fallback: a pre-index long link (or an old Sink
-  // short link pointing at one) names the object's previous path.
-  // When the object itself is gone but an alias exists, redirect to
-  // the stable /f/<code> link, which resolves the current path.
-  // Protection is enforced at the destination, as for any link.
-  if (!isThumbnail && !albumThumb && !head) {
-    const entry = await resolveAlias(db, path);
-    if (entry) {
-      const u = new URL(context.request.url);
-      return new Response(null, {
-        status: 302,
-        headers: {
-          Location: `${u.origin}/f/${entry.code}`,
-          'Cache-Control': 'no-store',
-        },
-      });
-    }
-    return notFound();
-  }
   let grant = null;
   if (!isThumbnail) {
     if (config.corrupted) return configCorruptResponse();
@@ -154,6 +135,27 @@ async function handle(context) {
     }
   }
 
+  // Index-code alias fallback (after the auth check above, so a
+  // protected path answers 401/403 whether or not the object
+  // exists — existence of protected names is not public either): a pre-index long link (or an old Sink
+  // short link pointing at one) names the object's previous path.
+  // When the object itself is gone but an alias exists, redirect to
+  // the stable /f/<code> link, which resolves the current path.
+  // Protection is enforced at the destination, as for any link.
+  if (!isThumbnail && !albumThumb && !head) {
+    const entry = await resolveAlias(db, path);
+    if (entry) {
+      const u = new URL(context.request.url);
+      return new Response(null, {
+        status: 302,
+        headers: {
+          Location: `${u.origin}/f/${entry.code}`,
+          'Cache-Control': 'no-store',
+        },
+      });
+    }
+    return notFound();
+  }
   // Album guest-download switch: a share visitor (authorized by the
   // grant alone, no account) may preview an album whose owner turned
   // guest download off, but the download itself is refused here, not

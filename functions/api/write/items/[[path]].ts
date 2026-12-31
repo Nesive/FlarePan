@@ -2,7 +2,15 @@ import { get_auth_status } from '@/utils/auth';
 import { notFound, parseBucketPath } from '@/utils/bucket';
 import { hasFolderMarkerSegment } from '@/utils/folder-marker';
 import { resolveUploadContentType } from '@/utils/media-types';
-import { requireAdminCookie } from '@/utils/read-auth';
+import {
+  canReadPath,
+  canWritePath,
+  getPermissionsConfig,
+  getProtectionConfig,
+  getReadIdentity,
+  getSessionIdentity,
+  isProtectedPath,
+} from '@/utils/read-auth';
 import {
   checkUpload,
   recordUpload,
@@ -18,9 +26,37 @@ import {
 } from '@/utils/file-index';
 import { clearPendingFileDeleteForUpload } from '@/utils/pending-delete';
 
+// Write gate shared by every verb on this route (single PUT, DELETE,
+// and the multipart create/complete POSTs): the legacy env/GUEST
+// check, an admin session cookie, or a session account holding a
+// write rule on the target path. The multipart POSTs previously had
+// no gate at all, so an anonymous caller could create and complete
+// an upload over any key (including protected folders) while the
+// single-PUT path next to it answered 401 — fail-open by omission.
+async function writeAllowed(context, path) {
+  try {
+    if (get_auth_status(context)) return true;
+  } catch { /* malformed legacy credential: fall through to cookie */ }
+  const db = context.env['DB'] || null;
+  if (!db) return false;
+  const identity = await getSessionIdentity(context, db);
+  if (!identity) return false;
+  if (identity.isAdmin) return true;
+  const permConfig = await getPermissionsConfig(db);
+  const rules = permConfig.corrupted ? [] : permConfig.rules;
+  return canWritePath(path, identity, rules);
+}
+
+function writeDenied() {
+  // No Basic challenge: web UI calls must not pop the browser's
+  // native login dialog (DAV keeps its own challenge).
+  return new Response('没有操作权限', { status: 401 });
+}
+
 export async function onRequestPostCreateMultipart(context) {
   const [bucket, path] = parseBucketPath(context);
   if (!bucket) return notFound();
+  if (!(await writeAllowed(context, path))) return writeDenied();
 
   // "_$folder$" is a reserved segment: no upload may be named that,
   // and nothing may be stored under a marker path.
@@ -94,6 +130,7 @@ export async function onRequestPostCreateMultipart(context) {
 export async function onRequestPostCompleteMultipart(context) {
   const [bucket, path] = parseBucketPath(context);
   if (!bucket) return notFound();
+  if (!(await writeAllowed(context, path))) return writeDenied();
 
   const request: Request = context.request;
   const url = new URL(request.url);
@@ -178,35 +215,14 @@ export async function onRequestPutMultipart(context) {
 }
 
 export async function onRequestPut(context) {
-  if (!get_auth_status(context)) {
-    // The admin UI logs in by cookie session, not Basic, so a valid
-    // admin cookie is accepted here too (admins always have write
-    // access). Anything else keeps the original 401 exactly.
-    const db = context.env['DB'] || null;
-    let adminOk = false;
-    if (db) {
-      const gate = await requireAdminCookie(context, db);
-      if (!(gate instanceof Response)) adminOk = true;
-    }
-    if (!adminOk) {
-      // No Basic challenge here: this is a web UI call, and a
-      // challenge would make the browser pop its native login dialog.
-      // (DAV keeps its own challenge; see utils/read-auth.ts.)
-      const header = new Headers();
-      return new Response('没有操作权限', {
-          status: 401,
-          headers: header,
-      });
-    }
-  }
+  const [bucket, path] = parseBucketPath(context);
+  if (!bucket) return notFound();
+  if (!(await writeAllowed(context, path))) return writeDenied();
   const url = new URL(context.request.url);
 
   if (new URLSearchParams(url.search).has('uploadId')) {
     return onRequestPutMultipart(context);
   }
-
-  const [bucket, path] = parseBucketPath(context);
-  if (!bucket) return notFound();
 
   // "_$folder$" is a reserved segment (see create-multipart above).
   if (hasFolderMarkerSegment(path)) {
@@ -264,6 +280,25 @@ export async function onRequestPut(context) {
     if (hasFolderMarkerSegment(sourceName)) {
       return new Response('invalid_key', { status: 400 });
     }
+    // Copying reads the source: write access to the destination must
+    // not become a way to exfiltrate a protected file into a public
+    // folder. A protected source needs the same read check as /raw/
+    // (admin cookie, or an account with a read/write rule on it).
+    // The legacy env/GUEST write check alone never grants this.
+    if (db) {
+      const config = await getProtectionConfig(db);
+      if (config.corrupted) return writeDenied();
+      if (isProtectedPath(sourceName, config.protected)) {
+        const [permConfig, reader] = await Promise.all([
+          getPermissionsConfig(db),
+          getReadIdentity(context, db),
+        ]);
+        const rules = permConfig.corrupted ? [] : permConfig.rules;
+        if (!canReadPath(sourceName, reader, config.protected, rules)) {
+          return writeDenied();
+        }
+      }
+    }
     const source = await bucket.get(sourceName);
     content = source.body;
     Object.assign(customMetadata, source.customMetadata || {});
@@ -311,16 +346,9 @@ export async function onRequestPut(context) {
 }
 
 export async function onRequestDelete(context) {
-  if (!get_auth_status(context)) {
-    // No Basic challenge here either (see the PUT handler above).
-    const header = new Headers();
-    return new Response('没有操作权限', {
-        status: 401,
-        headers: header,
-    });
-  }
   const [bucket, path] = parseBucketPath(context);
   if (!bucket) return notFound();
+  if (!(await writeAllowed(context, path))) return writeDenied();
 
   await bucket.delete(path);
   await removeLedgerRow(context.env['DB'] || null, path);

@@ -46,7 +46,7 @@ import {
   getDavSettings,
   getPermissionsConfig,
   getProtectionConfig,
-  getReadIdentity,
+  getDavIdentity,
   isDavDisabledIdentity,
   isProtectedPath,
   listingHidesProtected,
@@ -564,7 +564,7 @@ export async function onRequest(context) {
   // no protected path, admins are unaffected.
   const permConfig = await getPermissionsConfig(db);
   const rules = permConfig.corrupted ? [] : permConfig.rules;
-  const identity = await getReadIdentity(context, db);
+  const identity = await getDavIdentity(context, db);
 
   // An enabled account with davEnabled=false may not use DAV at all
   // (401), even on public paths.

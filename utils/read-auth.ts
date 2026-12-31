@@ -1709,9 +1709,11 @@ export async function getSessionIdentity(context, db) {
   return verifySessionValue(context.env, cookieValue, db);
 }
 
-// Cookie session first, then Basic Auth. Used by reads (children, raw,
-// DAV) and by the shorten proxy's protected-target check. Second
-// argument is the D1 binding (or null when unbound).
+// Cookie session first, then Basic Auth. Used by web reads (children,
+// raw, search, transcode) and by the shorten proxy's protected-target
+// check: on the web the ambient session cookie is the identity the
+// user sees in the UI. Second argument is the D1 binding (or null
+// when unbound).
 export async function getReadIdentity(context, db) {
   const fromCookie = await getSessionIdentity(context, db);
   if (fromCookie) return fromCookie;
@@ -1720,6 +1722,28 @@ export async function getReadIdentity(context, db) {
   // Basic Auth against the same resolution as login: accounts table
   // first (enabled rows only, exact hash), env admin as fallback.
   return authenticateUser(context.env, db, basic.user, basic.password);
+}
+
+// DAV identity: an explicit Authorization header is the credential
+// the DAV client was configured with, so it wins outright and the
+// ambient web session cookie is ignored. Without this, a browser or
+// file-manager environment that also carries an fd_read_session
+// cookie (e.g. the admin or a reader logged into the web UI on the
+// same origin) silently overrides the Basic account the user typed
+// into the DAV client: a no-rule account then sees the cookie
+// account's protected folders, and a wrong Basic password is never
+// reported. A presented-but-invalid Authorization header resolves
+// to null (the DAV handler answers 401) and never falls back to the
+// cookie. Only when no Authorization header is sent at all does the
+// session cookie apply, preserving browser-based DAV access.
+export async function getDavIdentity(context, db) {
+  const authHeader = context.request.headers.get('Authorization') || '';
+  if (authHeader) {
+    const basic = parseBasicAuth(context.request);
+    if (!basic) return null;
+    return authenticateUser(context.env, db, basic.user, basic.password);
+  }
+  return getSessionIdentity(context, db);
 }
 
 // Login helper shared by /api/auth/login: accounts table or legacy
@@ -1738,7 +1762,7 @@ export async function authenticateLogin(env, db, username, password) {
 // DAV rejects such callers with 401 even on public paths: the account
 // itself is valid, but it is not allowed to use DAV at all.
 export async function isDavDisabledIdentity(context, db) {
-  const identity = await getReadIdentity(context, db);
+  const identity = await getDavIdentity(context, db);
   if (!identity || identity.isAdmin || identity.davEnabled) return false;
   return true;
 }
