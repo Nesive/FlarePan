@@ -2,7 +2,7 @@
   <div class="admin-page">
     <!-- 登录页：整页表单，杜绝遮罩冒泡误关 -->
     <div v-if="view === 'login'" class="admin-login">
-      <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261231-04" alt="" />FlarePan 管理后台</a></h1>
+      <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20270102-01" alt="" />FlarePan 管理后台</a></h1>
       <form class="admin-form" @submit.prevent="doLogin">
         <label for="admin-login-user">账号
           <input id="admin-login-user" ref="loginUserInput" v-model="loginUser" placeholder="账号" autocomplete="username" autofocus />
@@ -30,7 +30,7 @@
     <!-- 控制台 -->
     <div v-else class="admin-console">
       <div class="admin-bar">
-        <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20261231-04" alt="" />FlarePan 管理后台</a></h1>
+        <h1><a class="admin-home-link" href="/" title="回到网盘首页" aria-label="回到网盘首页"><img src="/assets/homescreen.png?v=20270102-01" alt="" />FlarePan 管理后台</a></h1>
         <span v-if="user" class="admin-who">当前账号：{{ user }}</span>
         <button @click="doLogout" class="admin-btn">退出</button>
       </div>
@@ -70,7 +70,7 @@
               <div class="admin-skel admin-skel-line"></div>
               <div class="admin-skel admin-skel-line short"></div>
             </div>
-            <div v-else-if="overviewError && !overview" class="admin-error">{{ overviewError }} <button @click="loadOverview">重试</button></div>
+            <div v-else-if="overviewError && !overview" class="admin-error">{{ overviewError }} <button @click="loadOverview(true)">重试</button></div>
             <div v-else-if="overview">
               <div class="admin-ov-grid">
                 <div class="admin-ov-card">
@@ -2482,7 +2482,7 @@ export default {
 
     // 概览：四个数 + 最近动态（GET /api/admin/overview）。
     async loadOverview(force) {
-      if (this.overviewLoading && !force) return;
+      if (this.overviewLoading && force !== true) return;
       const seq = ++this.overviewSeq;
       this.hydrateOverviewCache();
       this.overviewLoading = true;

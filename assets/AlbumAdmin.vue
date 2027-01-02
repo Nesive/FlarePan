@@ -136,7 +136,7 @@
             <p v-else class="alba-hint">网盘里暂无可选音频文件</p>
           </div>
           <div class="alba-actions">
-            <button type="button" class="alba-btn primary" :disabled="busy" @click="save">{{ busy ? '保存中…' : '保存相册设置' }}</button>
+            <button type="button" class="alba-btn primary" :disabled="busy" @click="save()">{{ busy ? '保存中…' : '保存相册设置' }}</button>
             <button v-if="existing" type="button" class="alba-btn ghost" :disabled="busy" @click="removeMark">移除标记（恢复继承/普通列表）</button>
           </div>
           <div v-if="msg" class="alba-msg">{{ msg }}</div>
@@ -457,7 +457,7 @@ export default {
           else this.albums.push(data.album);
           this.albums.sort((a, b) => a.path.localeCompare(b.path));
         }
-        this.msg = doneMsg || (this.form.enabled
+        this.msg = (typeof doneMsg === 'string' && doneMsg) || (this.form.enabled
           ? '已保存，打开该文件夹就是相册页'
           : '已保存，该文件夹恢复普通列表（不再继承上级相册）');
       } catch (e) {
